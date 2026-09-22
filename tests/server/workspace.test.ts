@@ -174,6 +174,7 @@ describe('encrypted workspace and protected HTTP',()=>{
    expect((await fetch(origin+'/moneywave-mark.png',{headers:{Origin:'https://evil.invalid'}})).status).toBe(403);
    expect((await fetch(origin+'/unknown.png',{headers:{Cookie:cookie}})).status).toBe(404);
    const data=await (await fetch(origin+'/api/workspace',{headers:{Cookie:cookie}})).json();
+   expect(await(await fetch(origin+'/api/capital-history',{headers:{Cookie:cookie}})).json()).toEqual([]);
    const budgetComparison=await(await fetch(origin+'/api/budget-years',{headers:{Cookie:cookie}})).json();
    expect(budgetComparison.revision).toBe(data.revision);
    expect(budgetComparison.years).toContainEqual(expect.objectContaining({year:2090,plan:156000,actual:11800,complete:false,variance:null}));
@@ -208,6 +209,18 @@ describe('encrypted workspace and protected HTTP',()=>{
    const history=await(await fetch(origin+'/api/capital-history',{headers:{Cookie}})).json();
    expect(period.capital).toMatchObject({asOf:'2090-02-28',bankNetMinor:'10000',cryptoMinor:'20000',knownNetMinor:'30000'});
    expect(history.find((p:{asOf:string})=>p.asOf==='2090-02-28')).toMatchObject({bankMinor:'10000',cryptoMinor:'20000',knownMinor:period.capital.knownNetMinor});
+   expect(history.at(-1)).toMatchObject({asOf:'2090-03-05',partialMonth:true,bankMinor:'10000',cryptoMinor:'0',missingCount:1});
+   await db.run("INSERT INTO fx_rate_cache(base_currency,quote_currency,requested_date,rate_text,source,publication_date) VALUES ('USD','EUR','2090-03-04','0.8','ECB','2090-03-04')");
+   await crypto.save({...observation,observedAt:'2090-03-04T10:00:00.000Z',usdMinor:25000,evidenceSha256:'c'.repeat(64),parts:[{label:'SYNTHETIC updated NAV',quantity:'125',usdMinor:25000},{label:'SYNTHETIC unpriced NFT',quantity:'1',usdMinor:null}]});
+   await new CryptoStore(db,()=>new Date('2090-03-07')).save({...observation,observedAt:'2090-03-06T10:00:00.000Z',usdMinor:50000,evidenceSha256:'d'.repeat(64),parts:[{label:'SYNTHETIC later NAV',quantity:'125',usdMinor:50000}]});
+   const refreshed=await(await fetch(origin+'/api/capital-history',{headers:{Cookie}})).json();
+   const current=await(await fetch(origin+'/api/period?period=all',{headers:{Cookie}})).json();
+   expect(refreshed).toHaveLength(2);
+   expect(refreshed[0]).toEqual(history[0]);
+   expect(refreshed.at(-1)).toMatchObject({asOf:current.capital.asOf,partialMonth:true,bankMinor:current.capital.bankNetMinor,cryptoMinor:'20000',knownMinor:current.capital.knownNetMinor,valuedCount:2,missingCount:0,cryptoUnpricedCount:1});
+   expect(current.capital.crypto).toHaveLength(1);
+   expect(current.capital.crypto[0].observedAt).toBe('2090-03-04T10:00:00.000Z');
+   expect((await(await fetch(origin+'/api/period?period=2090-02',{headers:{Cookie}})).json()).capital).toEqual(period.capital);
    expect((await store.read()).revision).toBe(1);
   }finally{await new Promise<void>(done=>server.close(()=>done()));}
  });
@@ -230,6 +243,9 @@ describe('encrypted workspace and protected HTTP',()=>{
      expect(view.months).toHaveLength(2);
     }
    }
+   const history=await(await fetch(origin+'/api/capital-history',{headers:{Cookie}})).json();
+   expect(history).toHaveLength(1);
+   expect(history[0]).toMatchObject({asOf:today,partialMonth:true,bankMinor:'0',cryptoMinor:'10000',knownMinor:'10000',valuedCount:1,missingCount:0});
    today='2092-03-05';
    const empty=await(await fetch(origin+'/api/period?period=last12',{headers:{Cookie}})).json();
    expect(empty.months).toEqual([]);expect(empty.availableRange).toBeNull();expect(empty.currentCapital.crypto).toHaveLength(1);
@@ -290,10 +306,10 @@ describe('encrypted workspace and protected HTTP',()=>{
    else for(const day of ['2090-01-31','2090-02-28'])await db.run("INSERT INTO balance_snapshots (id,account_id,balance_minor,currency,observed_at,evidence_kind) VALUES (?,?,?,'EUR',?,'statement')",[`${id}-${day}`,id,amount,day]);
   }
   await db.run("INSERT INTO accounts (id,provider_id,owner_scope,account_type,currency,display_name) VALUES ('foreign-missing','wise','PERSONAL','card','USD','SYNTHETIC unknown balance')");
-  const centers=new FinanceCenters(db,()=>new Date('2090-03-01'));
+  let today='2090-03-01';const now=()=>new Date(today),centers=new FinanceCenters(db,now);
   const original=await centers.capital('2090-02-28','EUR');
   expect(original.knownNetMinor).toBe('56000');
-  const server=createWorkspaceServer({store,sourceCurrent:true,now:()=>new Date('2090-03-01'),staticDirectory:resolve('src/web'),centers});
+  const server=createWorkspaceServer({store,sourceCurrent:true,now,staticDirectory:resolve('src/web'),centers});
   await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));const address=server.address();if(!address||typeof address==='string')throw new Error('NO_ADDRESS');const origin=`http://127.0.0.1:${address.port}`;
   try{
    const landing=await fetch(origin),Cookie=landing.headers.get('set-cookie')!.split(';')[0];
@@ -302,13 +318,17 @@ describe('encrypted workspace and protected HTTP',()=>{
    expect(annual.capital.positions.map((p:{id:string})=>p.id).sort()).toEqual(['cash','foreign','foreign-debt','foreign-missing']);
    expect(annual.net).toBe(11800);expect(annual.income).toBe(100000);expect(annual.tax).toBe(1000);expect(annual.bank).toBe(40);
    const history=await(await fetch(origin+'/api/capital-history',{headers:{Cookie}})).json();
-   expect(history).toHaveLength(2);
+   expect(history).toHaveLength(3);
+   expect(history.at(-1)).toMatchObject({asOf:today,partialMonth:true});
    for(const point of history){
-    const month=await(await fetch(origin+`/api/period?period=${point.asOf.slice(0,7)}`,{headers:{Cookie}})).json();
+    const month=await(await fetch(origin+`/api/period?period=${point.partialMonth?'all':point.asOf.slice(0,7)}`,{headers:{Cookie}})).json();
     expect(point).toMatchObject({knownMinor:'11000',valuedCount:3,missingCount:1});
     expect(point.knownMinor).toBe(month.capital.knownNetMinor);
    }
    expect(await centers.capital('2090-02-28','EUR')).toEqual(original);
+   today='2090-02-28';
+   const monthEnd=await(await fetch(origin+'/api/capital-history',{headers:{Cookie}})).json();
+   expect(monthEnd).toEqual(history.slice(0,2));
   }finally{await new Promise<void>(done=>server.close(()=>done()));}
  });
 });

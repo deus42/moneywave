@@ -1,6 +1,13 @@
 # Decisions
 
-Current presentation scope is defined by MW-030, MW-031 and MW-032. MW-029 records the earlier website removal; retained processing and privacy boundaries still apply.
+## MW-037: Restore Waves with complete credits and labelled hypotheses
+
+- **Date:** 2026-09-22
+- **Authorization:** requester explicitly asked to see account linkage, all incoming transactions and possible cash/third-party paths using the supplied monthly cash history.
+- **Decision:** add Waves beside the report workspace, reading canonical ledger/movement evidence and imported monthly cash facts. Existing groups retain their authority; bounded local heuristic candidates are visibly separate and do not alter financial records. Monthly cash residuals retain interval precision and may suggest possible sources without inventing a dated movement or asserting gross income.
+- **Boundary:** no external AI, Google acquisition, imports, schema changes or automatic confirmation. Native exact amounts, unknown rates, source conflicts and alternative explanations remain visible. See [Waves specification](specs/waves-account-linkage.md).
+
+Current presentation scope is defined by MW-030, MW-031, MW-032 and MW-037. MW-029 records the earlier website removal; retained processing and privacy boundaries still apply.
 
 ## MW-001: Local-only by default
 
@@ -113,6 +120,7 @@ Current presentation scope is defined by MW-030, MW-031 and MW-032. MW-029 recor
 - **Date:** 2026-09-03
 - **Decision:** Search free-form transaction descriptions through a same-origin, CSRF-protected POST with parameterized SQL and bounded server pagination. Do not encode search text in GET parameters or navigation state that reaches access logs.
 - **Consequence:** the transaction screen can search the complete local ledger while private descriptions stay out of URLs, browser history, analytics, and standard request logs.
+- **Navigation clarification — 2026-09-22:** at the requester's explicit direction, operation clicks put the existing record ID in `transaction` so a copied URL or reload reopens the detail. This permits the record reference in browser URL history, not private descriptions, amounts, category filters or drafts. Existing owner-only access and no-referrer behavior remain required.
 
 ## MW-017: A ledger entry belongs to at most one movement group
 
@@ -256,3 +264,10 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Decision:** The overview shows taxes, bank costs and the FX estimate as one amount, and the income remainder is shown after that FX estimate so the displayed lines add up. A read-only savings projection compares balances of the workspace savings accounts (foreign personal accounts and cash; not PrivatBank, monobank or FOP) on the day before the period and at each month end. Each account change is split into money that stayed and EUR revaluation; unknown balances stay unknown, never zero.
 - **Explanation:** remainder after FX − change on the excluded accounts − transfers without an established purpose = expected savings. Actual savings and the unexplained difference are shown separately and are never labelled as spending or fees. Crypto is excluded until historical balances exist.
 - **Boundary:** no schema, import, matching or correction changes; page reads use only the existing capital read model.
+
+## MW-036: Owner-triggered public crypto price refresh
+
+- **Date/authorization:** 2026-09-22; requester asked for a small manual crypto price refresh control.
+- **Decision:** extend MW-034 with an explicit protected POST for fixed public Binance quotes. The macOS host fetches market data via fixed operations on the private attach channel; container networking and SQL write permissions remain unchanged. A bounded local public-only cache retains quote evidence/time without touching SQLCipher, wallet captures, reports or manual decisions.
+- **Valuation:** apply current-day quotes to explicitly identified captured quantities; USDT converts through quoted EUR/USDT, never assumed USD parity. Unsupported components retain labelled captured valuations when available; missing values remain missing. Historical cutoffs/monthly evidence are preserved.
+- **Verification:** public-only targets/payload, cache validation/failure/coalescing, decimal/current-only projection, protected HTTP, broker/restart, UI desktop/mobile and unchanged financial evidence.

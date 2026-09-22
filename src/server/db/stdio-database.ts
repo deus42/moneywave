@@ -1,9 +1,10 @@
 import { serialize, deserialize } from 'node:v8';
 import { createInterface } from 'node:readline';
 import type { EncryptedDatabase, SqlParameter, RunResult } from './database';
+import type { CryptoQuoteSource,CryptoQuotes } from '../../../scripts/crypto-market-quotes';
 
 /** Docker attach is a local, unlogged pipe to the macOS SQLCipher owner. */
-export async function connectHostDatabase():Promise<EncryptedDatabase>{
+export async function connectHostDatabase():Promise<EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource}>{
   const pending=new Map<number,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();let nextId=0,closed=false;
   let ready!:()=>void;const connected=new Promise<void>(resolve=>{ready=resolve;});
   const lines=createInterface({input:process.stdin});
@@ -26,7 +27,8 @@ export async function connectHostDatabase():Promise<EncryptedDatabase>{
   }
   await connected;
   const heartbeat=setInterval(()=>{void call('ping').catch(()=>undefined);},5000);heartbeat.unref();
-  const database:EncryptedDatabase={
+  const database:EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource}={
+    cryptoQuotes:{read:()=>call('cryptoQuotesRead') as Promise<CryptoQuotes|null>,refresh:()=>call('cryptoQuotesRefresh') as Promise<CryptoQuotes>},
     path:'host:moneywave.db',
     run:(sql,parameters)=>call('run',sql,parameters) as Promise<RunResult>,
     get:<T>(sql:string,parameters?:readonly SqlParameter[])=>call('get',sql,parameters) as Promise<T|undefined>,

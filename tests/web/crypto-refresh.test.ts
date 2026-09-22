@@ -1,0 +1,75 @@
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {describe,expect,it,vi} from 'vitest';
+
+const source=readFileSync('src/web/app.js','utf8');
+const api=source.slice(source.indexOf('async function api('),source.indexOf('function formError('));
+const refresh=source.slice(source.indexOf('function cryptoRefreshState('),source.indexOf('const quoteTime='));
+const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status});
+function fixture(initialCode:string|null='SESSION_REQUIRED'){
+ const workspace={csrf:'synthetic-old-token',revision:7,state:{note:'SYNTHETIC unsaved edit'}},original={capital:{synthetic:1},currentCapital:{synthetic:1},cryptoQuoteTime:'before',other:'preserved'};
+ const button={disabled:false,classList:{toggle:vi.fn()},setAttribute:vi.fn(),focus:vi.fn()};
+ let attempts=0;
+ const fetcher=vi.fn(async(path:string,options?:RequestInit):Promise<Response>=>{
+  if(path==='/api/crypto/refresh'){
+   attempts++;
+   if(attempts===1&&initialCode)return json({error:initialCode},initialCode==='SESSION_REQUIRED'?401:initialCode==='CRYPTO_QUOTES_UNAVAILABLE'?503:403);
+   if((options?.headers as Record<string,string>)['X-Moneywave-Csrf']!==(initialCode?'synthetic-fresh-token':'synthetic-old-token'))return json({error:'CHANGE_DENIED'},403);
+   return json({capturedAt:'after'});
+  }
+  if(path==='/')return new Response('SYNTHETIC bootstrap');
+  if(path==='/api/workspace')return json({csrf:'synthetic-fresh-token',revision:8,state:{note:'SYNTHETIC server edit'}});
+  if(path.startsWith('/api/period?'))return json({capital:{synthetic:2},currentCapital:{synthetic:2},cryptoQuoteTime:'after'});
+  if(path==='/api/capital-history')return json([{synthetic:2}]);
+  throw new Error('UNEXPECTED_TEST_REQUEST');
+ });
+ const context={workspace,view:original,capitalHistory:[{synthetic:1}],period:'2090-05',generation:1,refreshingCrypto:false,activePanel:null,
+  fetch:fetcher,notice:vi.fn(),render:vi.fn(),document:{activeElement:{matches:()=>true},querySelectorAll:()=>[button],querySelector:()=>button}};
+ const run=runInNewContext(api+'\n'+refresh+'\nrefreshCrypto',context) as ()=>Promise<void>;
+ return {run,context,fetcher,button,original,paths:()=>fetcher.mock.calls.map(([path])=>path)};
+}
+
+describe('manual crypto refresh session recovery',()=>{
+ it.each(['SESSION_REQUIRED','CHANGE_DENIED'])('renews %s once without replacing local state or selection',async code=>{
+  const f=fixture(code),state=f.context.workspace.state;
+  await f.run();
+  expect(f.paths()).toEqual(['/api/crypto/refresh','/','/api/workspace','/api/crypto/refresh','/api/period?period=2090-05','/api/capital-history']);
+  expect(f.fetcher.mock.calls[1][1]).toEqual({credentials:'same-origin',cache:'no-store'});
+  expect(f.context.workspace).toEqual({csrf:'synthetic-fresh-token',revision:7,state});
+  expect(f.context.workspace.state).toBe(state);expect(f.context.period).toBe('2090-05');
+  expect(f.context.view).toEqual({...f.original,capital:{synthetic:2},currentCapital:{synthetic:2},cryptoQuoteTime:'after'});
+  expect(f.context.capitalHistory).toEqual([{synthetic:2}]);expect(f.context.notice).toHaveBeenLastCalledWith('Курси криптовалют оновлено');
+  expect(f.button.disabled).toBe(false);expect(f.button.focus).toHaveBeenCalledOnce();
+ });
+ it.each(['CRYPTO_QUOTES_UNAVAILABLE','REQUEST_DENIED'])('does not renew or replay a provider/identity failure: %s',async code=>{
+  const f=fixture(code);await f.run();
+  expect(f.paths()).toEqual(['/api/crypto/refresh']);expect(f.context.view).toBe(f.original);
+  expect(f.context.capitalHistory).toEqual([{synthetic:1}]);expect(f.context.render).not.toHaveBeenCalled();expect(f.button.disabled).toBe(false);
+ });
+ it('stops after one unsuccessful recovery and preserves prior estimates',async()=>{
+  const f=fixture(),base=f.fetcher.getMockImplementation()!;
+  f.fetcher.mockImplementation((path,options)=>path==='/api/crypto/refresh'?Promise.resolve(json({error:'SESSION_REQUIRED'},401)):base(path,options));
+  await f.run();
+  expect(f.paths()).toEqual(['/api/crypto/refresh','/','/api/workspace','/api/crypto/refresh']);
+  expect(f.context.view).toBe(f.original);expect(f.context.notice).toHaveBeenLastCalledWith('Не вдалося відновити сесію. Онови сторінку та спробуй ще раз.');
+ });
+ it('stops if the owner-protected bootstrap refuses access',async()=>{
+  const f=fixture(),base=f.fetcher.getMockImplementation()!;
+  f.fetcher.mockImplementation((path,options)=>path==='/'?Promise.resolve(json({error:'REQUEST_DENIED'},403)):base(path,options));
+  await f.run();expect(f.paths()).toEqual(['/api/crypto/refresh','/']);expect(f.context.workspace.csrf).toBe('synthetic-old-token');expect(f.context.view).toBe(f.original);
+ });
+ it('distinguishes successful quotes from a failed display reload and leaves both old views intact',async()=>{
+  const f=fixture(null),base=f.fetcher.getMockImplementation()!;
+  f.fetcher.mockImplementation((path,options)=>path==='/api/capital-history'?Promise.resolve(json({error:'REQUEST_FAILED'},500)):base(path,options));
+  await f.run();expect(f.context.view).toBe(f.original);expect(f.context.capitalHistory).toEqual([{synthetic:1}]);
+  expect(f.context.notice).toHaveBeenLastCalledWith('Курси оновлено, але не вдалося завантажити нову оцінку. Онови сторінку.');
+  expect(f.paths()).not.toContain('/');
+ });
+ it('keeps the busy control disabled and coalesces repeated clicks throughout renewal',async()=>{
+  const f=fixture(),base=f.fetcher.getMockImplementation()!;let release!:()=>void;
+  f.fetcher.mockImplementation(async(path,options)=>{if(path==='/')await new Promise<void>(resolve=>{release=resolve;});return base(path,options);});
+  const pending=f.run();await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
+  expect(f.button.disabled).toBe(true);await f.run();expect(f.paths()).toEqual(['/api/crypto/refresh','/']);
+  release();await pending;expect(f.paths().filter(path=>path==='/api/crypto/refresh')).toHaveLength(2);expect(f.button.disabled).toBe(false);
+ });
+});

@@ -13,6 +13,15 @@ const directories:string[]=[];
 afterEach(async()=>{await Promise.all(directories.splice(0).map(path=>rm(path,{recursive:true,force:true})));});
 async function scratch(){const path=await mkdtemp(join(tmpdir(),'moneywave-container-synthetic-'));directories.push(path);return path;}
 describe('container key and shared store boundary',()=>{
+  it('accepts only fixed public quote operations with no caller URLs, payload or symbols',async()=>{
+    const {allowedCryptoCommand}=await import(pathToFileURL(resolve('scripts/stage-supervisor.mjs')).href);
+    for(const method of ['cryptoQuotesRead','cryptoQuotesRefresh']){
+      expect(allowedCryptoCommand({method,sql:'',parameters:[]})).toBe(true);
+      expect(allowedCryptoCommand({method,sql:'https://evil.invalid',parameters:[]})).toBe(false);
+      expect(allowedCryptoCommand({method,sql:'',parameters:['PRIVATE']})).toBe(false);
+    }
+    expect(allowedCryptoCommand({method:'fetch',sql:'',parameters:[]})).toBe(false);
+  });
   it('restricts the host query channel to reads, workspace writes and transaction boundaries',async()=>{
     const {allowedQuery}=await import(pathToFileURL(resolve('scripts/stage-supervisor.mjs')).href);
     expect(allowedQuery('get','SELECT * FROM accounts')).toBe(true);

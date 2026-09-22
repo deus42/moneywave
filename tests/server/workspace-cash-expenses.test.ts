@@ -117,6 +117,9 @@ describe('daily cash expenses (synthetic only)',()=>{
    const saved=await fetch(origin+'/api/change',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json','X-Moneywave-Csrf':w.csrf},body:JSON.stringify(create())});expect(saved.status).toBe(200);
    const period=await(await fetch(origin+'/api/period?period=2090-01',{headers})).json();expect(period.net).toBe(450);expect(period.capital.positions.find((p:{id:string})=>p.id===expense.accountId).nativeMinor).toBe('9550');
    const history=await(await fetch(origin+'/api/capital-history',{headers})).json();expect(history[0].knownMinor).toBe('9550');
+   const current=await(await fetch(origin+'/api/period?period=all',{headers})).json();
+   expect(history.at(-1)).toMatchObject({asOf:'2090-03-12',partialMonth:true,bankMinor:current.capital.bankNetMinor,knownMinor:current.capital.knownNetMinor,missingCount:current.capital.unvaluedCount});
+   expect(history.at(-1).knownMinor).toBe('9550');
   }finally{await new Promise<void>(done=>server.close(()=>done()));}
  });
 });

@@ -6,6 +6,14 @@ type Snapshot={page:string;period:string;category?:string;query?:string;scroll?:
 type Stamp={kind:string;scope:string;id:string;index:number};
 type Options={history:HistoryDouble;listen:(f:(e:{state:Stamp})=>void)=>void;capture:()=>Snapshot;restore:(s:Snapshot)=>void;fallback:()=>Snapshot;url:(s:Snapshot)=>string;dirty:()=>boolean;confirm:(resume:()=>void)=>void;changed:()=>void};
 type Navigation={start:(s:Snapshot)=>void;visit:(s:Snapshot,force?:boolean)=>void;remember:()=>void;back:(force?:boolean)=>void;forward:()=>void;canBack:()=>boolean;canForward:()=>boolean;previous:()=>Snapshot|undefined};
+type RouteOptions={defaults:Snapshot;pages:Record<string,string>;validPeriod:(value:string|null)=>boolean};
+const source=readFileSync('src/web/navigation.js','utf8').replaceAll('export function ','function ');
+const {createNavigation,navigationUrl,readNavigationUrl}=runInNewContext(source+'\n({createNavigation,navigationUrl,readNavigationUrl})',{crypto,structuredClone,URLSearchParams}) as {
+ createNavigation:(o:Options)=>Navigation;
+ navigationUrl:(s:Snapshot)=>string;
+ readNavigationUrl:(search:string,options:RouteOptions)=>Snapshot;
+};
+const routeOptions:RouteOptions={defaults:{page:'overview',period:'all',category:'',query:'',panel:null,scroll:0},pages:{overview:'Overview',transactions:'Operations',budget:'Budget',events:'Events',cash:'Cash'},validPeriod:value=>['2090','all'].includes(value??'')};
 class HistoryDouble {
  entries:{state:Stamp;url:string}[]=[];position=-1;listeners:((e:{state:Stamp})=>void)[]=[];
  get state(){return this.entries[this.position]?.state;}
@@ -14,11 +22,10 @@ class HistoryDouble {
  go(delta:number){const next=this.position+delta;if(next<0||next>=this.entries.length)return;this.position=next;for(const listener of this.listeners)listener({state:this.state});}
  back(){this.go(-1);}forward(){this.go(1);}
 }
-function setup(history=new HistoryDouble()){
- const source=readFileSync('src/web/navigation.js','utf8').replace('export function createNavigation','function createNavigation');
- const factory=runInNewContext(source+'\ncreateNavigation',{crypto,structuredClone}) as (o:Options)=>Navigation;
- let current:Snapshot={page:history.state?new URL('http://synthetic'+history.entries[history.position].url).searchParams.get('page')!:'budget',period:'2090',scroll:400},dirty=false,resume:(()=>void)|undefined;
- const navigation=factory({history,listen:f=>history.listeners.push(f),capture:()=>structuredClone(current),restore:s=>{current=s;},fallback:()=>({page:new URL('http://synthetic'+history.entries[history.position].url).searchParams.get('page')!,period:'2090'}),url:s=>'?'+new URLSearchParams({page:s.page,period:s.period}),dirty:()=>dirty,confirm:fn=>{resume=fn;},changed:()=>{}});
+function setup(history=new HistoryDouble(),search='?page=budget&period=2090'){
+ let current:Snapshot=readNavigationUrl(history.entries[history.position]?.url??search,routeOptions),dirty=false,resume:(()=>void)|undefined;
+ if(!history.state&&search==='?page=budget&period=2090')current.scroll=400;
+ const navigation=createNavigation({history,listen:f=>history.listeners.push(f),capture:()=>structuredClone(current),restore:s=>{current=s;},fallback:()=>readNavigationUrl(history.entries[history.position].url,routeOptions),url:navigationUrl,dirty:()=>dirty,confirm:fn=>{resume=fn;},changed:()=>{}});
  navigation.start(current);
  return {history,navigation,get current(){return current;},edit:(s:Partial<Snapshot>)=>{current={...current,...s};},setDirty:(value:boolean)=>{dirty=value;},confirm:()=>{dirty=false;resume?.();}};
 }
@@ -28,12 +35,14 @@ describe('private in-memory navigation with browser history',()=>{
   t.edit({query:'SYNTHETIC private merchant',scroll:160});t.navigation.remember();
   t.navigation.visit({...t.current,panel:{type:'row',id:'synthetic-id'}});
   t.navigation.back();expect(t.current).toMatchObject({page:'transactions',category:'SYNTHETIC gifts',query:'SYNTHETIC private merchant',scroll:160});
-  t.navigation.back();expect(t.navigation.canForward()).toBe(true);expect(t.current).toEqual({page:'budget',period:'2090',scroll:400});
+  t.navigation.back();expect(t.navigation.canForward()).toBe(true);expect(t.current).toMatchObject({page:'budget',period:'2090',scroll:400,panel:null});
   t.navigation.forward();t.navigation.forward();expect(t.current.panel?.id).toBe('synthetic-id');
  });
  it('stores only opaque navigation stamps and safe route URLs in browser history',()=>{
-  const t=setup();t.navigation.visit({page:'transactions',period:'2090',category:'SYNTHETIC sensitive category',query:'SYNTHETIC private description',panel:{type:'row',id:'synthetic-private-id'}});
+  const t=setup();t.navigation.visit({page:'transactions',period:'2090',category:'SYNTHETIC sensitive category',query:'SYNTHETIC private description',panel:{type:'row',id:'synthetic-row-id'}});
   const persisted=JSON.stringify(t.history.entries);expect(persisted).not.toMatch(/sensitive|private|description|category|panel/);expect(t.history.entries).toHaveLength(2);
+  expect(t.history.entries[1].url).toBe('?page=transactions&period=2090&transaction=synthetic-row-id');
+  expect(JSON.stringify(t.history.entries[1].state)).not.toContain('synthetic-row-id');
   t.edit({query:'changed query'});t.navigation.remember();t.navigation.remember();expect(t.history.entries).toHaveLength(2);
  });
  it('bounces browser Back when an edit is dirty and continues only after explicit discard',()=>{
@@ -48,6 +57,28 @@ describe('private in-memory navigation with browser history',()=>{
  });
  it('falls back to the safe page URL after a document reload without persisting private filters',()=>{
   const first=setup();first.navigation.visit({page:'transactions',period:'2090',category:'SYNTHETIC private'});first.history.listeners=[];
-  const next=setup(first.history);expect(next.navigation.canBack()).toBe(true);next.navigation.back();expect(next.current.page).toBe('budget');next.navigation.forward();expect(next.current.category).toBeUndefined();
+  const next=setup(first.history);expect(next.navigation.canBack()).toBe(true);next.navigation.back();expect(next.current.page).toBe('budget');next.navigation.forward();expect(next.current.category).toBe('');
+ });
+ it('reopens the selected operation on reload and from a copied URL, without retaining private filters',()=>{
+  const first=setup();first.navigation.visit({page:'transactions',period:'2090',query:'SYNTHETIC private merchant',panel:{type:'row',id:'cash:synthetic-id'}});
+  const copied=first.history.entries[first.history.position].url;
+  first.history.listeners=[];
+  const reloaded=setup(first.history),newTab=setup(new HistoryDouble(),copied);
+  for(const t of [reloaded,newTab])expect(t.current).toMatchObject({page:'transactions',period:'2090',query:'',panel:{type:'row',id:'cash:synthetic-id'}});
+  reloaded.navigation.back();expect(reloaded.current.panel).toBeNull();reloaded.navigation.forward();expect(reloaded.current.panel?.id).toBe('cash:synthetic-id');
+ });
+ it('removes the operation parameter on list navigation and restores it with browser Back',()=>{
+  const t=setup(new HistoryDouble(),'?transaction=synthetic-row');
+  expect(t.current).toMatchObject({page:'transactions',period:'all',panel:{type:'row',id:'synthetic-row'}});
+  t.navigation.visit({...t.current,panel:null});expect(t.history.entries[t.history.position].url).toBe('?page=transactions&period=all');
+  t.navigation.back();expect(t.current.panel?.id).toBe('synthetic-row');
+ });
+ it('round-trips composite record IDs, preserves the source section, and ignores extra URL data',()=>{
+  for(const id of ['user:synthetic-collection:synthetic-payment','split:synthetic-row:synthetic-part','synthetic/&?=+#']){
+   const url=navigationUrl({page:'cash',period:'2090',panel:{type:'row',id}});
+   expect(readNavigationUrl(url+'&query=private&category=private',routeOptions)).toMatchObject({page:'cash',period:'2090',query:'',category:'',panel:{type:'row',id}});
+  }
+  expect(readNavigationUrl('?page=missing&period=missing&transaction=',routeOptions)).toMatchObject({page:'overview',period:'all',panel:null});
+  expect(navigationUrl({page:'transactions',period:'all',panel:{type:'operationSplit',id:'synthetic-row'}})).toContain('transaction=synthetic-row');
  });
 });

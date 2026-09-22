@@ -6,6 +6,11 @@ import { serialize, deserialize } from 'node:v8';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { PublicCryptoQuotes } from './crypto-market-quotes.ts';
+
+export function allowedCryptoCommand(message){
+  return ['cryptoQuotesRead','cryptoQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
+}
 
 export function allowedQuery(method,sql){
   if(typeof sql!=='string'||sql.length>100000)return false;
@@ -19,6 +24,7 @@ function run(file,args){return new Promise((resolve,reject)=>{
   child.once('error',reject);child.once('close',code=>{const value=Buffer.concat(chunks);for(const chunk of chunks)chunk.fill(0);if(code===0)resolve(value);else reject(new Error('COMMAND_FAILED'));});
 });}
 export async function supervise(config){
+  const quotes=new PublicCryptoQuotes(resolve(config.dataRoot,'public-crypto-quotes.json'));
   const sqlite=createRequire(import.meta.url)(config.driverEntry);
   const docker=args=>run('/opt/homebrew/bin/docker',['--context',config.context,...args]);
   let stopping=false,last='',lastColimaAttempt=0,attached;
@@ -47,7 +53,8 @@ export async function supervise(config){
       attached=spawn('/opt/homebrew/bin/docker',['--context',config.context,'attach','--sig-proxy=false',config.name],{stdio:['pipe','pipe','pipe']});
       attached.stderr.resume();attached.stdin.on('error',()=>{});
       const exited=new Promise(resolve=>{attached.once('error',resolve);attached.once('close',resolve);});
-      const send=value=>attached.stdin.write(serialize(value).toString('base64')+'\n');
+      const channel=attached;
+      const send=value=>{if(!channel.stdin.destroyed&&!channel.stdin.writableEnded)channel.stdin.write(serialize(value).toString('base64')+'\n');};
       const lines=createInterface({input:attached.stdout});
       // Repeated readiness also covers attach during container initialization.
       const greeting=setInterval(()=>send({ready:true}),1000);send({ready:true});
@@ -58,6 +65,11 @@ export async function supervise(config){
           const message=deserialize(Buffer.from(line,'base64'));
           if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error();
           if(message.method==='ping'){send({id:message.id});continue;}
+          if(allowedCryptoCommand(message)){
+            // Public-only work is independent of the SQL queue and never holds a transaction.
+            void quotes[message.method==='cryptoQuotesRead'?'read':'refresh']().then(value=>send({id:message.id,value}),()=>send({id:message.id,error:'CRYPTO_QUOTES_UNAVAILABLE'}));
+            continue;
+          }
           if(!allowedQuery(message.method,message.sql)||!Array.isArray(message.parameters)||message.parameters.some(p=>p!==null&&!Buffer.isBuffer(p)&&!['string','number'].includes(typeof p))){send({id:message.id,error:'STAGE_QUERY_DENIED'});continue;}
           try{
             const read=message.method==='get'||message.method==='all';let value;

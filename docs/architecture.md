@@ -22,6 +22,8 @@ MoneyWave is a local TypeScript financial workspace on pinned Node 24 and pnpm. 
 
 ## System Boundaries
 
+MW-036 adds explicit public crypto-price refresh only: a protected POST requests fixed Binance market symbols from the macOS host. The existing unlogged attach channel exposes fixed quote read/refresh commands, with no caller URLs or financial payload; container egress and database permissions stay unchanged. The host keeps a bounded public-only quote cache alongside runtime state. Offline projections revalue identified captured quantities for current capital and preserve dated snapshot components, historical periods and all financial records.
+
 Future designs should keep these responsibilities independently understandable and testable:
 
 - **Ingestion:** provider-neutral adapter contracts accept explicitly supported local inputs without modifying originals. Current adapters cover PrivatBank personal/FOP, Monobank personal, Erste EUR CSV, and explicitly account-bound Wise EUR XLSX/Revolut EUR CSV files. Wise and Revolut exports omit the owned account identifier; their operator import requires user-confirmed stable local identity instead of inferring it from a filename or counterparty.
@@ -65,6 +67,8 @@ Every derived value must be traceable to canonical local records and the rules u
 - If Codex is unavailable or not signed in, import still succeeds and the affected entries remain `categorization_pending`.
 
 ## Retained read models
+
+`WorkspaceWavesReader` (MW-037) reads the complete ledger, accepted movement groups and monthly cash evidence independently of the spending report. It keeps exact native amounts, all posted credits and existing group membership. Bounded local date/value/description heuristics produce presentation-only alternatives; monthly observation residuals never become ledger entries. Reads remain offline and do not change balances, ownership, links or valuations. See [Waves specification](specs/waves-account-linkage.md).
 
 `FinanceCenters`, `MoneyWaveReadRepository` and `FinanceExplorer` remain framework-independent projections. They preserve exact minor-unit strings, source precedence and account identity. Reads do not trigger imports, rematching or external requests. Integration tests exercise them directly with query-only synthetic databases.
 

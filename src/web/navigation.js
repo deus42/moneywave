@@ -1,4 +1,14 @@
-/** Only opaque stamps enter browser history. Filters and record references stay in memory. */
+/** URLs carry section, period and the selected operation ID; private filters stay in memory. */
+export function navigationUrl(state) {
+ const params=new URLSearchParams({page:state.page,period:state.period});
+ if(['row','operationSplit'].includes(state.panel?.type)&&state.panel.id)params.set('transaction',state.panel.id);
+ return '?'+params;
+}
+export function readNavigationUrl(search,{defaults,pages,validPeriod}) {
+ const params=new URLSearchParams(search),requested=params.get('period'),id=params.get('transaction');
+ return {...defaults,page:Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview',period:validPeriod(requested)?requested:'all',panel:id?{type:'row',id}:null};
+}
+/** Only opaque stamps enter browser history state. Private snapshots stay in memory. */
 export function createNavigation({history,listen,capture,restore,fallback,url,dirty,confirm,changed}) {
  const snapshots=new Map(),positions=new Map();
  let current=null,applying=0,revision=0,reverting=null,forceNext=false;

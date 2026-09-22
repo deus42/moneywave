@@ -26,6 +26,8 @@ export type CryptoObservation=z.infer<typeof cryptoObservationSchema>;
 export interface CryptoPosition extends CryptoObservation {
   eurMinor:string|null;
   fx:{rate:string;source:string;publicationDate:string;stale:boolean}|null;
+  market?:{capturedAt:string;sourceUrl:string;refreshed:number;retained:number;unpriced:number;observedEurMinor:string|null};
+  parts:Array<CryptoObservation['parts'][number]&{asset?:string|null;eurMinor?:string|null;quoteStatus?:'market'|'snapshot'|'unpriced'}>;
 }
 
 /** Explicit captured explorer evidence only; page reads never contact a wallet or provider. */
@@ -65,7 +67,7 @@ export function addCryptoToCapital(base:CapitalView,crypto:CapitalCryptoPosition
   const valued=crypto.filter(p=>p.eurMinor!==null);
   const total=valued.reduce((sum,p)=>sum+BigInt(p.eurMinor!),0n);
   return {...base,bankNetMinor:base.knownNetMinor,crypto,cryptoMinor:total.toString(),
-    cryptoUnpricedCount:crypto.reduce((n,p)=>n+('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length),0),
+    cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),
     knownAssetsMinor:(BigInt(base.knownAssetsMinor)+total).toString(),
     knownNetMinor:(BigInt(base.knownNetMinor)+total).toString(),
     unvaluedCount:base.unvaluedCount+crypto.length-valued.length};

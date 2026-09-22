@@ -1,0 +1,98 @@
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {afterEach,beforeEach,describe,expect,it} from 'vitest';
+import {openEncryptedDatabase,type EncryptedDatabase} from '@/server/db/database';
+import {applyMigrations} from '@/server/db/migrations';
+import {WorkspaceWavesReader,explainCash,type WaveEntry,type WaveAccount} from '@/server/workspace/waves';
+import {initialState,reportSchema} from '@/server/workspace/model';
+import {createWorkspaceServer} from '@/server/workspace/http';
+import {WorkspaceStore} from '@/server/workspace/store';
+import {FinanceCenters} from '@/server/read-model/finance-centers';
+import type {CashMonthObservation} from '@/server/workspace/cash-history';
+
+const report=()=>reportSchema.parse({version:1,coverage:{start:'2090-01-01',end:'2090-03-31',generatedAt:'2090-04-01'},ledgerDigest:'synthetic',sources:[],rows:[],months:['2090-01','2090-02','2090-03'].map(month=>({month,income:0,tax:0,bank:0,netSpending:0,grossSpending:0,partial:false})),plan:{},collections:[]});
+let db:EncryptedDatabase,root:string;
+async function account(id:string,currency='EUR',type='card') {await db.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name) VALUES(?,'synthetic','PERSONAL',?,?,?)",[id,type,currency,`SYNTHETIC ${id}`]);}
+async function entry(id:string,accountId:string,amount:string,kind='transfer_out',date:string|null='2090-02-10',currency='EUR',description='SYNTHETIC transfer'){await db.run('INSERT INTO ledger_entries(id,account_id,amount_minor,currency,direction,occurred_at,entry_kind,private_description) VALUES(?,?,CAST(? AS INTEGER),?,?,?,?,?)',[id,accountId,amount,currency,BigInt(amount)<0n?'debit':'credit',date,kind,description]);}
+async function group(id:string,entries:string[]){await db.run("INSERT INTO movement_groups(id,status,evidence_kind) VALUES(?,'confirmed','synthetic')",[id]);for(const [i,e] of entries.entries())await db.run("INSERT INTO movement_legs(id,movement_group_id,ledger_entry_id,leg_kind,position) SELECT ?,?,id,entry_kind,? FROM ledger_entries WHERE id=?",[`${id}-${i}`,id,i,e]);}
+const read=async(from='2090-01-01',to='2090-03-31',r=report(),state=initialState(r),all=false)=>{await db.exec('PRAGMA query_only=ON');return new WorkspaceWavesReader(db).read({from,to},r,state,'2090-04-01',all);};
+beforeEach(async()=>{root=await mkdtemp(join(tmpdir(),'moneywave-waves-'));db=await openEncryptedDatabase(join(root,'synthetic.db'),Buffer.alloc(32,41));await applyMigrations(db);await db.run("INSERT INTO providers(id,code,display_name) VALUES('synthetic','synthetic','SYNTHETIC')");await account('a');await account('b');await account('cash','EUR','cash');});
+afterEach(async()=>{await db.close();await rm(root,{recursive:true,force:true});});
+
+describe('complete Waves read model',()=>{
+ it('shows every credit once regardless of classification, preserving grouped counterparts outside the selected month',async()=>{
+  await entry('out','a','-1000','transfer_out','2090-01-31');await entry('in','b','1000','transfer_in','2090-02-01');await group('direct',['out','in']);
+  await entry('income','a','5000','business_income');await entry('refund','b','100','terminal_personal_expense');await entry('unknown','b','200','unclassified');await entry('future','b','900','transfer_in','2091-01-01');
+  const result=await read('2090-02-01','2090-02-28');expect(result.counts.credits).toBe(4);
+  const actual=result.routes.filter(r=>r.status!=='hypothesis').flatMap(r=>r.entryIds).filter(id=>result.entries.find(e=>e.id===id)?.direction==='credit');
+  expect(actual.sort()).toEqual(['in','income','refund','unknown']);expect(new Set(actual).size).toBe(actual.length);
+  expect(result.entries.find(e=>e.id==='out')?.inPeriod).toBe(false);expect(result.entries.some(e=>e.id==='future')).toBe(false);
+ });
+ it('retains exact large native integers, multi-leg groups and their fee component once',async()=>{
+  await entry('out','a','-9007199254740993');await entry('in1','b','9007199254740992','transfer_in');await entry('in2','cash','1','transfer_in');await entry('fee','a','-1','explicit_fee');await group('multi',['out','in1','in2','fee']);
+  await db.run("INSERT INTO cost_components(id,movement_group_id,method,amount_minor,currency,estimated) VALUES('fee-cost','multi','explicit_statement_fee',1,'EUR',0)");
+  const r=await read();expect(r.routes).toHaveLength(1);expect(r.routes[0]?.entryIds).toHaveLength(4);expect(r.routes[0]?.costs).toEqual([{method:'explicit_statement_fee',minor:'1',currency:'EUR'}]);expect(r.entries.find(e=>e.id==='out')?.amountMinor).toBe('-9007199254740993');
+ });
+ it('keeps candidate alternatives separate, excludes established expense debits and never persists guesses',async()=>{
+  for(const id of ['one','two'])await entry(id,'a','-1000');await entry('receipt','b','1000','transfer_in');await entry('expense','a','-1000','terminal_personal_expense');await entry('corrected','a','-1000','unclassified');
+  const r=report();r.rows.push({id:'corrected',date:'2090-02-10',eur:1000,group:'SYNTHETIC food',description:'SYNTHETIC',provider:'synthetic',source:'ledger',sourceRefs:[],excluded:false,unresolved:false});
+  const before=await db.all('SELECT * FROM movement_groups');const result=await read(undefined,undefined,r);expect(result.routes.filter(r=>r.status==='hypothesis').map(r=>r.entryIds).sort()).toEqual([['one','receipt'],['two','receipt']]);expect(await db.all('SELECT * FROM movement_groups')).toEqual(before);
+ });
+ it('requires cached EUR evidence for cross-currency hypotheses and keeps it estimated',async()=>{
+  await account('uah','UAH');await entry('debit','uah','-40000','transfer_out',undefined,'UAH');await entry('credit','b','1000','transfer_in');
+  let r=await read();expect(r.counts.hypotheses).toBe(0);await db.exec('PRAGMA query_only=OFF');
+  await db.run("INSERT INTO ledger_entry_valuations(ledger_entry_id,source_currency,target_currency,converted_amount_minor,requested_date,rate_text,source,publication_date,formula_version) VALUES('debit','UAH','EUR',-1000,'2090-02-10','0.025','NBU','2090-02-10','synthetic')");
+  r=await read();expect(r.routes.find(r=>r.status==='hypothesis')).toMatchObject({estimated:true,comparisonCurrency:'EUR',differenceMinor:'0'});
+ });
+ it('uses cash/third-party descriptions only as a labelled possible path and bounds alternative count',async()=>{
+  await entry('out','a','-1000','transfer_out',undefined,'EUR','Transfer to SYNTHETIC PERSON');await entry('receipt','b','1000','transfer_in',undefined,'EUR','Transfer from SYNTHETIC PERSON');
+  for(let i=0;i<7;i++)await entry(`cash-${i}`,'a','-1000','transfer_out',undefined,'EUR','Cash withdrawal SYNTHETIC');
+  const r=await read();expect(r.routes.find(r=>r.id==='candidate:out:receipt')?.via).toBe('third_party');expect(r.counts.hypotheses).toBe(5);expect(r.counts.omittedCandidates).toBe(3);expect(r.routes.some(r=>r.status==='hypothesis'&&r.via==='cash')).toBe(true);
+ });
+ it('excludes already linked direct legs from candidate reuse, unknown dates from calendar windows, and distant pairs',async()=>{
+  await entry('direct-out','a','-1000');await entry('direct-in','b','1000','transfer_in');await group('matched',['direct-out','direct-in']);await entry('unlinked','b','1000','transfer_in');await entry('old','a','-1000','transfer_out','2090-01-01');
+  await db.run("INSERT INTO import_artifacts(id,sha256,encrypted_bytes,size_bytes,parser_kind,parser_version) VALUES('artifact',?,X'01',1,'synthetic','1')",['a'.repeat(64)]);
+  await db.run("INSERT INTO import_batches(id,artifact_id,status,row_count) VALUES('batch','artifact','committed',1)");
+  await db.run("INSERT INTO source_records(id,batch_id,source_row_number,dedupe_fingerprint,row_state) VALUES('source','batch',1,?,'unresolved')",['b'.repeat(64)]);
+  await db.run("INSERT INTO unresolved_observations(id,source_record_id,position,account_id,amount_minor,currency,direction) VALUES('undated','source',0,'b',1000,'EUR','credit')");
+  const r=await read();expect(r.counts.hypotheses).toBe(0);expect(r.counts.undated).toBe(1);expect(r.entries.some(e=>e.id==='pending:undated')).toBe(false);
+  const all=await read(undefined,undefined,report(),undefined,true);expect(all.entries.some(e=>e.id==='pending:undated')).toBe(true);
+ });
+ it('protects the new HTTP endpoint and serves the read-only module',async()=>{
+  await entry('incoming','b','500','business_income','2090-04-01');const store=new WorkspaceStore(db);await store.seed(report());await db.exec('PRAGMA query_only=ON');
+  const server=createWorkspaceServer({store,centers:new FinanceCenters(db),waves:new WorkspaceWavesReader(db),staticDirectory:join(process.cwd(),'src/web'),sourceCurrent:true,now:()=>new Date('2090-04-01')});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+  try{const address=server.address();if(!address||typeof address==='string')throw Error('TEST_ADDRESS');const origin=`http://127.0.0.1:${address.port}`;expect((await fetch(origin+'/api/waves?period=all')).status).toBe(401);const home=await fetch(origin);const cookie=home.headers.get('set-cookie')!.split(';')[0]!;const res=await fetch(origin+'/api/waves?period=all',{headers:{cookie}});expect(res.status).toBe(200);expect((await res.json()).counts.credits).toBe(1);expect((await fetch(origin+'/waves.js')).status).toBe(200);}finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
+ });
+});
+const cashAccount:WaveAccount={id:'cash',name:'SYNTHETIC cash',provider:'cash',currency:'EUR',type:'cash',scope:'PERSONAL'};
+const bankAccount:WaveAccount={...cashAccount,id:'bank',provider:'synthetic',type:'card'};
+const observation=(period:string,amountMinor:string|null,conflicting=false):CashMonthObservation=>({accountId:'cash',seriesId:'synthetic-series',name:'SYNTHETIC cash',currency:'EUR',period,amountMinor,conflicting,sources:[{sheet:'SYNTHETIC',address:'A1'}]});
+const cashEntry=(id:string,amountMinor:string,extra:Partial<WaveEntry>={}):WaveEntry=>({id,accountId:'cash',amountMinor,currency:'EUR',reportMinor:amountMinor,direction:BigInt(amountMinor)<0n?'debit':'credit',date:'2090-02-10',kind:'transfer_in',description:'SYNTHETIC',groupId:null,groupStatus:null,evidence:null,legKind:null,sources:[],sourceMoney:null,sourceConflict:false,cashSignal:null,transferLike:true,inPeriod:true,...extra});
+const explain=(obs:CashMonthObservation[],entries:WaveEntry[]=[],state=initialState(report()))=>explainCash(obs,entries,[cashAccount,bankAccount],state,{from:'2090-01-01',to:'2090-03-31'});
+describe('monthly cash explanations',()=>{
+ it('keeps the first observation unknown, then subtracts recorded movements and adds explicit expenses exactly once',()=>{
+  const state=initialState(report());state.cashExpenses.push({id:'synthetic-expense',accountId:'cash',currency:'EUR',date:'2090-02-11',amountMinor:200,eur:200,category:'SYNTHETIC',description:'SYNTHETIC',rate:'1',rateSource:'identity',publicationDate:'2090-02-11'});
+  const r=explain([observation('2090-01','1000'),observation('2090-02','1800')],[cashEntry('cash-receipt','500')],state);
+  expect(r.find(r=>r.to==='2090-01-31')).toMatchObject({from:null,residualMinor:null});expect(r.find(r=>r.to==='2090-02-28')).toMatchObject({changeMinor:'800',recordedMinor:'500',expensesMinor:'200',residualMinor:'500'});
+ });
+ it('shows gaps as intervals and refuses arithmetic for conflicting or unbound observations',()=>{
+  const r=explain([observation('2090-01','1000'),observation('2090-03','1800')]);expect(r[0]).toMatchObject({from:'2090-02-01',spansMonths:true,residualMinor:'800'});
+  expect(explain([observation('2090-01',null,true),observation('2090-02','1800')])[0]).toMatchObject({conflict:true,residualMinor:null,suggestions:[]});
+  expect(explain([{...observation('2090-01','1000'),accountId:null},{...observation('2090-02','1800'),accountId:null}])[0]?.residualMinor).toBeNull();
+ });
+ it('explains combined possible additions without creating cash or reusing known cash-side movements',()=>{
+  const entries=[cashEntry('source-one','-300',{accountId:'bank'}),cashEntry('source-two','-500',{accountId:'bank'}),cashEntry('already-linked','-800',{accountId:'bank',groupId:'known'}),cashEntry('expense','-800',{accountId:'bank',transferLike:false})];
+  const before=structuredClone(entries),r=explain([observation('2090-01','1000'),observation('2090-02','1800')],entries);
+  expect(r[0]?.suggestions[0]).toMatchObject({entryIds:expect.arrayContaining(['source-one','source-two']),amountMinor:'800',differenceMinor:'0',estimated:false});expect(entries).toEqual(before);expect(r[0]?.suggestions.flatMap(s=>s.entryIds)).not.toContain('already-linked');
+ });
+ it('keeps reductions as net gaps and checks bank credits as possible destinations; zero needs no explanation',()=>{
+  const receipt=cashEntry('bank-receipt','400',{accountId:'bank'});const r=explain([observation('2090-01','1000'),observation('2090-02','600'),observation('2090-03','600')],[receipt]);
+  expect(r.find(r=>r.to==='2090-02-28')).toMatchObject({residualMinor:'-400',suggestions:[{entryIds:['bank-receipt'],amountMinor:'400',differenceMinor:'0',estimated:false}]});expect(r[0]).toMatchObject({residualMinor:'0',suggestions:[]});
+ });
+ it('respects original cash currency and suppresses conflicting source evidence',()=>{
+  const withdrawal=cashEntry('withdrawal','-40000',{accountId:'bank',currency:'UAH',sourceMoney:{minor:'1000',currency:'EUR'},cashSignal:'withdrawal'});
+  expect(explain([observation('2090-01','0'),observation('2090-02','1000')],[withdrawal])[0]?.suggestions[0]).toMatchObject({amountMinor:'1000',estimated:false});
+  expect(explain([observation('2090-01','0'),observation('2090-02','1000')],[{...withdrawal,sourceConflict:true}])[0]?.suggestions).toEqual([]);
+ });
+});

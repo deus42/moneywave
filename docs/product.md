@@ -10,7 +10,7 @@ Replace manual personal-finance spreadsheets with accurate, explainable records 
 
 ## Current delivery boundary
 
-The requester explicitly approved and requested the report-style local website (MW-030). Its current six chapters cover overview, budget, trips/events, purchases, operations and cash. The processing core remains independent of the website.
+The requester explicitly approved and requested the report-style local website (MW-030). Its current seven chapters cover overview, Waves, budget, trips/events, purchases, operations and cash. Waves (MW-037) exposes all canonical credits, recorded account links and separately labelled local hypotheses. The processing core remains independent of the website.
 
 The existing local core retains file ingestion, immutable raw evidence, normalized ledger entries, duplicate detection, account ownership, matching, cash, categorization, FX valuations, costs and read-only reports. CLI imports and derivation operators remain available with their existing privacy and backup gates. The website uses a verified corrected report projection; it does not rewrite source transactions, rematch movements or run imports on page reads.
 
