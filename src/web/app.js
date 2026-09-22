@@ -20,7 +20,7 @@ const fullMonths = ['Січень','Лютий','Березень','Квітен
 let waveData=null,waveAccount='',waveStatus='all',waveQuery='',waveLimit=60;
 const pages = {waves:'Waves',overview:'Огляд',budget:'Бюджет',cash:'Готівка',events:'Поїздки',purchases:'Покупки',transactions:'Операції'};
 let workspace, view, previous, capitalHistory=[], page='overview', period='', category='', query='', allCollections=false, seasonOnly=false, generation=0, selectedRowIds=new Set();
-let transactionLimit=80, budgetFilter='all', budgetSort='spent', collectionQuery='', collectionKind='all', transactionStatus='all', transactionProvider='', formBaseline='';
+let transactionLimit=80, budgetSort='spent', budgetSortDirection='desc', collectionQuery='', collectionKind='all', transactionStatus='all', transactionProvider='', formBaseline='';
 const selectedCapital=()=>view.capital;
 const inPeriod=value=>value.slice(0,7)>=view.range.from.slice(0,7)&&value.slice(0,7)<=view.range.to.slice(0,7);
 const calendarMonths=()=>workspace.calendar?.months??workspace.report.months.map(m=>m.month);
@@ -30,14 +30,14 @@ const nativeAmount=r=>r.nativeMinor!=null&&r.currency?`${new Intl.NumberFormat('
 const usd=minor=>minor===null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(minor/100);
 const detailPage = $('#detail-page');
 let navigation, activePanel=null, navigationRender=0, pendingLeave=null;
-const navigationDefaults={page:'overview',period:'',category:'',query:'',transactionLimit:80,transactionStatus:'all',transactionProvider:'',budgetFilter:'all',budgetSort:'spent',collectionQuery:'',collectionKind:'all',allCollections:false,seasonOnly:false,waveAccount:'',waveStatus:'all',waveQuery:'',waveLimit:60,panel:null,scroll:0,focus:null};
+const navigationDefaults={page:'overview',period:'',category:'',query:'',transactionLimit:80,transactionStatus:'all',transactionProvider:'',budgetSort:'spent',budgetSortDirection:'desc',collectionQuery:'',collectionKind:'all',allCollections:false,seasonOnly:false,waveAccount:'',waveStatus:'all',waveQuery:'',waveLimit:60,panel:null,scroll:0,focus:null};
 function focusSelector(){
  const el=document.activeElement;if(!el||el===document.body)return null;
  if(el.id)return '#'+CSS.escape(el.id);
- for(const attr of ['data-row','data-category','data-collection','data-budget','data-page','data-period','data-wave','data-wave-cash','data-wave-filter'])if(el.hasAttribute(attr))return `[${attr}="${CSS.escape(el.getAttribute(attr))}"]`;
+ for(const attr of ['data-row','data-category','data-collection','data-budget','data-budget-sort','data-page','data-period','data-wave','data-wave-cash','data-wave-filter'])if(el.hasAttribute(attr))return `[${attr}="${CSS.escape(el.getAttribute(attr))}"]`;
  return null;
 }
-function captureNavigation(){return {page,period,category,query,transactionLimit,transactionStatus,transactionProvider,budgetFilter,budgetSort,collectionQuery,collectionKind,allCollections,seasonOnly,waveAccount,waveStatus,waveQuery,waveLimit,panel:activePanel,scroll:window.scrollY,focus:focusSelector()};}
+function captureNavigation(){return {page,period,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,collectionQuery,collectionKind,allCollections,seasonOnly,waveAccount,waveStatus,waveQuery,waveLimit,panel:activePanel,scroll:window.scrollY,focus:focusSelector()};}
 function locationNavigation(){
  return readNavigationUrl(location.search,{defaults:navigationDefaults,pages,validPeriod});
 }
@@ -56,7 +56,7 @@ function requestLeave(resume){
 function clearDetail(){detailPage.hidden=true;detailPage.innerHTML='';$('#screen').hidden=false;$('#periods').hidden=false;$('#page-heading').hidden=false;formBaseline='';pendingLeave=null;document.body.classList.remove('print-preview');$('#print-report').innerHTML='';}
 async function restoreNavigation(state){
  const token=++navigationRender;clearDetail();
- ({page,category,query,transactionLimit,transactionStatus,transactionProvider,budgetFilter,budgetSort,collectionQuery,collectionKind,allCollections,seasonOnly,waveAccount,waveStatus,waveQuery,waveLimit}=state);
+ ({page,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,collectionQuery,collectionKind,allCollections,seasonOnly,waveAccount,waveStatus,waveQuery,waveLimit}=state);
  activePanel=state.panel;
  await selectPeriod(state.period);
  if(token!==navigationRender)return;
@@ -352,13 +352,35 @@ function budgetChanges() {
  const bar=c=>{const w=Math.abs(c.delta)/max*50;return `<svg viewBox="0 0 100 8" preserveAspectRatio="none"><rect class="bg-track" width="100" height="8"/>${c.delta>0?`<rect class="bg-up" x="50" width="${w.toFixed(2)}" height="8"/>`:`<rect class="bg-down" x="${(50-w).toFixed(2)}" width="${w.toFixed(2)}" height="8"/>`}<rect class="bg-axis" x="49.6" width="0.8" height="8"/></svg>`;};
  return `<section class="bg-changes" aria-labelledby="bg-changes-title"><div class="section-head"><div><h2 id="bg-changes-title">${budgetComparisonLabel()}</h2><p class="bg-baseline">Було ${euro(previous.net)} · ${date(previous.from)}–${date(previous.to)} · найбільші зміни за категоріями</p></div><strong class="bg-change-total ${delta>0?'red':delta<0?'green':''}">${signedEuro(delta)}${previous.net>0?`<small>${delta>0?'+':''}${percent(delta,previous.net)}</small>`:''}</strong></div><div class="bg-change-list">${changes.map(c=>`<button class="bg-change" data-category="${esc(c.category)}"><span class="bg-change-name">${esc(categoryName(c.category))}<small>${euro(c.before)} → ${euro(c.current)}</small></span><span class="bg-diverge" aria-hidden="true">${bar(c)}</span><strong class="${c.delta>0?'red':'green'}">${signedEuro(c.delta)}</strong></button>`).join('')}</div>${remainder?`<div class="bg-change-rest"><span>Решта категорій</span><strong class="${remainder>0?'red':'green'}">${signedEuro(remainder)}</strong></div>`:''}</section>`;
 }
+function budgetSortValue(c,key) {
+ if(key==='name')return categoryName(c.category);
+ if(key==='spent')return c.actual;
+ if(key==='usage')return c.plan>0?c.actual/c.plan:null;
+ if(key==='plan')return c.plan>0?c.plan/view.months.length:null;
+ if(key==='difference')return c.plan>0?c.actual-c.plan:null;
+ if(key==='comparison')return previous?c.actual-(previous.categories.find(p=>p.category===c.category)?.actual??0):null;
+ return null;
+}
+function compareBudgetRows(a,b) {
+ const left=budgetSortValue(a,budgetSort),right=budgetSortValue(b,budgetSort);
+ if(left===null||right===null){if(left!==right)return left===null?1:-1;}
+ else {
+  const delta=typeof left==='string'?left.localeCompare(right,'uk'):left-right;
+  if(delta)return budgetSortDirection==='asc'?delta:-delta;
+ }
+ return categoryName(a.category).localeCompare(categoryName(b.category),'uk')||a.category.localeCompare(b.category,'uk');
+}
+function budgetSortHeading(key,label,note='') {
+ const active=budgetSort===key,direction=active&&budgetSortDirection==='asc'?'desc':active?'asc':key==='name'?'asc':'desc';
+ return `<th scope="col"${key==='usage'?' class="bg-bar"':''}${active?` aria-sort="${budgetSortDirection==='asc'?'ascending':'descending'}"`:''}><button type="button" class="bg-sort" data-budget-sort="${key}" aria-label="${esc(label)}: сортувати за ${direction==='asc'?'зростанням':'спаданням'}"><span>${esc(label)}${note?`<small>${esc(note)}</small>`:''}</span><span class="bg-sort-arrow" aria-hidden="true">${active?(budgetSortDirection==='asc'?'↑':'↓'):'↕'}</span></button></th>`;
+}
 function budget() {
  if(!view.months.length)return heading('Бюджет')+periodEmpty();
  const compare=period!=='all';
+ if(!compare&&budgetSort==='comparison'){budgetSort='spent';budgetSortDirection='desc';}
  const all=[...view.categories,...(previous?.categories??[]).filter(p=>!view.categories.some(c=>c.category===p.category)).map(p=>({category:p.category,actual:0,plan:0}))];
- const rows=all.filter(c=>budgetFilter!=='over'||c.plan>0&&c.actual>c.plan).sort((a,b)=>budgetSort==='name'?categoryName(a.category).localeCompare(categoryName(b.category),'uk'):budgetSort==='spent'?b.actual-a.actual:(b.actual-b.plan)-(a.actual-a.plan));
- const over=all.filter(c=>c.plan>0&&c.actual>c.plan).length;
- const amount=rows.reduce((n,c)=>n+c.actual,0)-(budgetFilter==='all'?view.refunds:0),plan=rows.reduce((n,c)=>n+c.plan,0);
+ const rows=all.sort(compareBudgetRows);
+ const amount=rows.reduce((n,c)=>n+c.actual,0)-view.refunds,plan=rows.reduce((n,c)=>n+c.plan,0);
  const columns=compare?7:6;
  const comparisonCell=c=>{
   if(!compare)return '';
@@ -368,9 +390,9 @@ function budget() {
   return `<td class="bg-cmp"><span class="${delta>0?'red':delta<0?'green':'muted'}">${delta===0?'без змін':signedEuro(delta)}</span><small>було ${euro(before)}</small></td>`;
  };
  const row=c=>`<tr class="${c.plan&&c.actual>c.plan?'is-over':''}"><td class="bg-name"><button data-category="${esc(c.category)}">${esc(categoryName(c.category))}</button></td><td class="bg-bar">${budgetBar(c)}</td><td class="bg-spent">${euro(c.actual)}</td>${budgetMonthlyCell(c.plan)}<td class="bg-diff">${budgetDifference(c)}</td>${comparisonCell(c)}<td class="bg-edit"><button class="bg-edit-button" data-budget="${esc(c.category)}" aria-label="Змінити ліміт: ${esc(categoryName(c.category))}" title="Змінити ліміт">${pencilIcon}</button></td></tr>`;
- const refunds=budgetFilter==='all'&&view.refunds?`<tr class="bg-refund"><td class="bg-name">Повернення без категорії</td><td class="bg-bar"></td><td class="bg-spent green">${euro(-view.refunds)}</td><td class="bg-limit">—</td><td class="bg-diff"></td>${compare?'<td class="bg-cmp"></td>':''}<td class="bg-edit"></td></tr>`:'';
- const table=`<div class="table-wrap"><table class="data bg-table"><thead><tr><th>Категорія</th><th class="bg-bar">Використано ліміту</th><th>Витрачено</th><th>Бюджет / міс.${view.months.length>1?'<small>середній · за період</small>':''}</th><th>Різниця</th>${compare?`<th>${budgetComparisonLabel()}</th>`:''}<th><span class="sr">Дії</span></th></tr></thead><tbody>${rows.map(row).join('')}${!rows.length?`<tr><td colspan="${columns}"><div class="empty-state"><h3>Перевищень немає</h3></div></td></tr>`:''}${refunds}</tbody><tfoot><tr><th class="bg-name">${budgetFilter==='over'?'Разом у вибраних':'Разом'}</th><td class="bg-bar">${plan>0?budgetBar({plan,actual:amount}):''}</td><td class="bg-spent">${euro(amount)}</td>${budgetMonthlyCell(plan)}<td class="bg-diff">${budgetDifference({plan,actual:amount})}</td>${compare?`<td class="bg-cmp">${budgetFilter==='all'&&previous?signedEuro(view.net-previous.net):'—'}</td>`:''}<td class="bg-edit"></td></tr></tfoot></table></div>`;
- const toolbar=`<div class="bg-toolbar"><h2>Категорії</h2><div class="bg-toolbar-controls"><div class="segmented" role="group" aria-label="Фільтр бюджету"><button class="chip ${budgetFilter==='all'?'on':''}" data-budget-filter="all" aria-pressed="${budgetFilter==='all'}">Усі <span>${all.length}</span></button><button class="chip ${budgetFilter==='over'?'on':''}" data-budget-filter="over" aria-pressed="${budgetFilter==='over'}">Понад ліміт <span>${over}</span></button></div><select class="select" id="budget-sort" aria-label="Сортування бюджету"><option value="overspend" ${budgetSort==='overspend'?'selected':''}>За перевищенням</option><option value="spent" ${budgetSort==='spent'?'selected':''}>За витратами</option><option value="name" ${budgetSort==='name'?'selected':''}>За назвою</option></select></div></div>`;
+ const refunds=view.refunds?`<tr class="bg-refund"><td class="bg-name">Повернення без категорії</td><td class="bg-bar"></td><td class="bg-spent green">${euro(-view.refunds)}</td><td class="bg-limit">—</td><td class="bg-diff"></td>${compare?'<td class="bg-cmp"></td>':''}<td class="bg-edit"></td></tr>`:'';
+ const table=`<div class="table-wrap"><table class="data bg-table"><thead><tr>${budgetSortHeading('name','Категорія')}${budgetSortHeading('usage','Використано ліміту')}${budgetSortHeading('spent','Витрачено')}${budgetSortHeading('plan','Бюджет / міс.',view.months.length>1?'середній · за період':'')}${budgetSortHeading('difference','Різниця')}${compare?budgetSortHeading('comparison',budgetComparisonLabel()):''}<th class="bg-edit"><span class="sr">Дії</span></th></tr></thead><tbody>${rows.map(row).join('')}${!rows.length?`<tr><td colspan="${columns}"><div class="empty-state"><h3>Немає категорій за цей період</h3></div></td></tr>`:''}${refunds}</tbody><tfoot><tr><th class="bg-name">Разом</th><td class="bg-bar">${plan>0?budgetBar({plan,actual:amount}):''}</td><td class="bg-spent">${euro(amount)}</td>${budgetMonthlyCell(plan)}<td class="bg-diff">${budgetDifference({plan,actual:amount})}</td>${compare?`<td class="bg-cmp">${previous?signedEuro(view.net-previous.net):'—'}</td>`:''}<td class="bg-edit"></td></tr></tfoot></table></div>`;
+ const toolbar='<div class="bg-toolbar"><h2>Категорії</h2></div>';
  return heading('Бюджет',`<div class="budget-heading-actions" role="group" aria-label="Дії бюджету"><button type="button" class="budget-heading-action" data-action="budgetYears" aria-label="Бюджети за роками" title="Бюджети за роками">${periodIcon('calendar')}</button><button type="button" class="budget-heading-action" data-action="categories" aria-label="Налаштування бюджету" title="Налаштування бюджету"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h8m6 0h4M3 17h4m6 0h8"/><circle cx="14" cy="7" r="3"/><circle cx="10" cy="17" r="3"/></svg></button></div>`)+budgetSummary()+`<section class="bg-categories">${toolbar}${table}</section>`+budgetChanges();
 }
 function selectedCollections(kind) {
@@ -845,8 +867,8 @@ function tripPrintReport() {
  return `<div class="print-title">MoneyWave · ${esc(title)}</div><h1>Поїздки й події</h1>${stats([['Витрати',euro(sum,2)],['Записів',selected.length],['Валюта','EUR']])}<p class="quiet">Ціна покупок після повернень. Банківський еквівалент показаний окремо для звірки. Оплати інших людей і депозити виключені з власної вартості.</p><table class="data trip-report-index"><thead><tr><th>Поїздка / подія</th><th>Витрати</th><th>За списаннями</th></tr></thead><tbody>${selected.map(c=>`<tr><td>${esc(c.name)}<small class="subline display-block">${esc(c.dateLabel??(date(c.start)+' — '+date(c.end)))}${c.coverageNote?' · частина витрат':''}</small></td><td>${euro(totals(c).net,2)}</td><td>${euro(totals(c).bankNet,2)}</td></tr>`).join('')}</tbody></table>${selected.map(c=>`<section class="print-trip"><h2>${esc(c.name)}</h2><p class="quiet">${esc(c.dateLabel??(date(c.start)+' — '+date(c.end)))}${c.budget!==null?' · бюджет '+euro(c.budget,2):''}</p>${tripDetails(c,false)}</section>`).join('')}<p class="quiet">MoneyWave · версія правок ${workspace.revision}. Історичні поїздки не розширюють покриття основного звіту про доходи й податки.</p>`;
 }
 function printReport() {
- const priorPage=page,priorAll=allCollections,priorSeason=seasonOnly,priorQuery=collectionQuery,priorKind=collectionKind,priorBudgetFilter=budgetFilter;allCollections=priorPage==='events'&&priorAll;seasonOnly=false;collectionQuery='';collectionKind='all';budgetFilter='all';$('#print-report').innerHTML=priorPage==='events'?tripPrintReport():`<div class="print-title">MoneyWave · ${esc(titlePeriod())}</div>${overview()}<div class="print-break"></div>${budget()}<div class="print-break"></div>${collections('trip')}${selectedCollections('trip').filter(c=>c.kind==='trip').sort((a,b)=>a.start.localeCompare(b.start)).map(c=>`<section class="print-trip"><h2>${esc(c.name)}</h2><p class="quiet">${esc(c.dateLabel??(date(c.start)+' — '+date(c.end)))}${c.budget!==null?' · бюджет '+euro(c.budget,2):''}</p>${tripDetails(c,false)}</section>`).join('')}<div class="print-break"></div>${collections('purchase')}<p class="quiet">Джерела: ${date(workspace.report.coverage.start)}–${date(workspace.report.coverage.end)} · поточна версія правок ${workspace.revision}. Всі суми EUR.</p>`;
- page=priorPage;allCollections=priorAll;seasonOnly=priorSeason;collectionQuery=priorQuery;collectionKind=priorKind;budgetFilter=priorBudgetFilter;
+ const priorPage=page,priorAll=allCollections,priorSeason=seasonOnly,priorQuery=collectionQuery,priorKind=collectionKind;allCollections=priorPage==='events'&&priorAll;seasonOnly=false;collectionQuery='';collectionKind='all';$('#print-report').innerHTML=priorPage==='events'?tripPrintReport():`<div class="print-title">MoneyWave · ${esc(titlePeriod())}</div>${overview()}<div class="print-break"></div>${budget()}<div class="print-break"></div>${collections('trip')}${selectedCollections('trip').filter(c=>c.kind==='trip').sort((a,b)=>a.start.localeCompare(b.start)).map(c=>`<section class="print-trip"><h2>${esc(c.name)}</h2><p class="quiet">${esc(c.dateLabel??(date(c.start)+' — '+date(c.end)))}${c.budget!==null?' · бюджет '+euro(c.budget,2):''}</p>${tripDetails(c,false)}</section>`).join('')}<div class="print-break"></div>${collections('purchase')}<p class="quiet">Джерела: ${date(workspace.report.coverage.start)}–${date(workspace.report.coverage.end)} · поточна версія правок ${workspace.revision}. Всі суми EUR.</p>`;
+ page=priorPage;allCollections=priorAll;seasonOnly=priorSeason;collectionQuery=priorQuery;collectionKind=priorKind;
  $('#print-report').querySelectorAll('details').forEach(d=>d.open=true);
  $('#print-report').querySelectorAll('button,input,select').forEach(b=>b.disabled=true);
  $('#print-report').insertAdjacentHTML('afterbegin','<div class="print-actions"><button class="chip" id="print-back">← Назад до сайту</button><button class="button" id="print-save">Зберегти PDF / Друк</button></div>');
@@ -885,7 +907,7 @@ document.addEventListener('click',async event=>{
  if(b.dataset.rangeMonth){const month=b.dataset.rangeMonth;if(!rangeAnchor){rangeAnchor=month;$('#period-calendar').innerHTML=periodCalendar($('#period-calendar .period-range-picker')?.dataset.right);$(`[data-range-month="${month}"]`)?.focus({preventScroll:true});return;}const [from,to]=[rangeAnchor,month].sort();rangeAnchor=null;const next=from===to?from:from.slice(0,4)===to.slice(0,4)&&from.slice(5)==='01'&&to.slice(5)==='12'?from.slice(0,4):`${from}..${to}`;closePeriodPicker(true);if(next!==period||allCollections||activePanel)await navigate({period:next,allCollections:false,scroll:window.scrollY,focus:'#period-trigger'});return;}
  if(b.dataset.calendarYear){const label=b.getAttribute('aria-label');$('#period-calendar').innerHTML=periodCalendar(b.dataset.calendarYear);const same=$('#period-calendar').querySelector(`[aria-label="${label}"]`);(same&&!same.disabled?same:$('#period-calendar .period-year-option')).focus({preventScroll:true});return;}
  if(b.dataset.period){closePeriodPicker(true);if(b.dataset.period!==period||allCollections||activePanel)await navigate({period:b.dataset.period,allCollections:false,scroll:window.scrollY,focus:b.id===''?'#period-trigger':'#'+CSS.escape(b.id)});return;}
- if(b.dataset.budgetFilter){budgetFilter=b.dataset.budgetFilter;render();document.querySelector(`[data-budget-filter="${budgetFilter}"]`)?.focus({preventScroll:true});return;}
+ if(b.dataset.budgetSort){const key=b.dataset.budgetSort;budgetSortDirection=budgetSort===key?(budgetSortDirection==='asc'?'desc':'asc'):key==='name'?'asc':'desc';budgetSort=key;render();document.querySelector(`[data-budget-sort="${key}"]`)?.focus({preventScroll:true});return;}
  if(b.dataset.category){await navigate({page:'transactions',category:b.dataset.category,query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80});return;}
  if(b.dataset.renameCategory){showPanel({type:'categoryName',category:b.dataset.renameCategory});return;}
  if(b.dataset.budget){showPanel({type:'budget',category:b.dataset.budget});return;}
@@ -902,7 +924,7 @@ document.addEventListener('click',async event=>{
  if(b.dataset.new){showPanel({type:'collection',kind:b.dataset.new});return;}
  if(b.dataset.provider){showPanel({type:'accounts',provider:b.dataset.provider});return;}
  if(b.dataset.delete){await mutate({action:'deleteCollection',id:b.dataset.delete});return;}
- const actions={resetWaves:()=>{waveAccount='';waveStatus='all';waveQuery='';waveLimit=60;render();},moreWaves:()=>{waveLimit+=60;render();},newExpense:()=>showPanel({type:'cashExpense',id:null}),deleteExpense:()=>deleteCashExpense(),back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'}),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),reviewTransfers:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'review',transactionProvider:'',transactionLimit:80}),budgetOver:()=>navigate({page:'budget',budgetFilter:'over'}),crypto:()=>showPanel({type:'crypto'}),refreshCrypto,periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'})};
+ const actions={resetWaves:()=>{waveAccount='';waveStatus='all';waveQuery='';waveLimit=60;render();},moreWaves:()=>{waveLimit+=60;render();},newExpense:()=>showPanel({type:'cashExpense',id:null}),deleteExpense:()=>deleteCashExpense(),back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'}),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),reviewTransfers:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'review',transactionProvider:'',transactionLimit:80}),budgetOver:()=>navigate({page:'budget',budgetSort:'difference',budgetSortDirection:'desc'}),crypto:()=>showPanel({type:'crypto'}),refreshCrypto,periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'})};
  if(actions[b.dataset.action])await actions[b.dataset.action]();
 });
 document.addEventListener('keydown',event=>{
@@ -930,7 +952,6 @@ document.addEventListener('change',async event=>{
  if(event.target.name==='operationType'){updateOperationForm();return;}
  if(event.target.id==='collection-filter'){seasonOnly=event.target.value==='season';collectionKind=seasonOnly?'all':event.target.value;render();$('#collection-filter').focus();return;}
  if(event.target.name==='paymentPrecision'){const input=detailPage.querySelector('[name=paymentDate]');input.type=event.target.value;input.value=event.target.value==='month'?input.dataset.original.slice(0,7):(input.dataset.original.length===10?input.dataset.original:'');return;}
- if(event.target.id==='budget-sort'){budgetSort=event.target.value;render();$('#budget-sort').focus();}
  if(event.target.id==='transaction-status'){transactionStatus=event.target.value;transactionLimit=80;render();$('#transaction-status').focus();}
  if(event.target.id==='bank-filter'){transactionProvider=event.target.value;transactionLimit=80;render();$('#bank-filter').focus();}
  if(event.target.id==='category-filter'){category=event.target.value;transactionLimit=80;render();$('#category-filter').focus();}

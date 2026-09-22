@@ -906,7 +906,11 @@ table.data.ov-budget-table td small{display:block;margin-top:1px;font-size:11.5p
 
 .bg-toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
 .bg-toolbar h2{font-size:16px}
-.bg-toolbar-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.bg-sort{display:inline-flex;align-items:center;gap:5px;padding:5px 0;color:inherit;font:inherit;text-align:inherit;line-height:1.4}
+.bg-sort:hover,.bg-sort:focus-visible,.bg-table th[aria-sort] .bg-sort{color:var(--green)}
+.bg-sort:focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:2px}
+.bg-sort-arrow{flex:none;font-size:13px;opacity:.45}
+.bg-table th[aria-sort] .bg-sort-arrow{opacity:1}
 table.data.bg-table{min-width:0!important}
 table.data.bg-table th,table.data.bg-table td{padding:11px 10px;vertical-align:middle}
 table.data.bg-table th{font-size:11.5px}
@@ -950,7 +954,7 @@ table.data.bg-table tfoot small{font-weight:400}
  .bg-total span{font-size:15px}
  .bg-fact strong{font-size:19px}
  table.data.bg-table,table.data.bg-table tbody,table.data.bg-table tfoot{display:block}
- table.data.bg-table thead{display:none}
+ table.data.bg-table thead{display:block}
  table.data.bg-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"name spent edit" "bar bar bar" "limit limit limit" "diff cmp cmp";align-items:center;gap:6px 12px;padding:14px 0;border-bottom:1px solid var(--line)}
  table.data.bg-table td,table.data.bg-table th{display:block;min-width:0;padding:0!important;border:0!important;text-align:left!important}
  table.data.bg-table .bg-name{grid-area:name}
@@ -963,12 +967,15 @@ table.data.bg-table tfoot small{font-weight:400}
  table.data.bg-table .bg-diff{grid-area:diff}
  table.data.bg-table .bg-cmp{grid-area:cmp;text-align:right!important}
  table.data.bg-table .bg-diff small,table.data.bg-table .bg-cmp small{display:inline;margin-left:6px}
+ table.data.bg-table thead tr{display:flex;flex-wrap:wrap;gap:0 16px;padding:6px 0 10px}
+ table.data.bg-table thead .bg-edit,table.data.bg-table thead small{display:none}
+ .bg-sort{min-height:36px;text-align:left}
  table.data.bg-table tfoot tr{border-top:1px solid #c9d6cc;border-bottom:0}
  table.data.bg-table tfoot th,table.data.bg-table tfoot td{border:0!important}
  .bg-change{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
  .bg-diverge{grid-column:1/-1;grid-row:2}
 }
-@media print{.bg-edit,.bg-toolbar-controls{display:none}.bg-summary,.bg-changes{break-inside:avoid}}
+@media print{.bg-edit,.bg-sort-arrow{display:none}.bg-summary,.bg-changes{break-inside:avoid}}
 
 
 .bg-table .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
