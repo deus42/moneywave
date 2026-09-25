@@ -294,7 +294,7 @@ describe('encrypted workspace and protected HTTP',()=>{
    expect((await call('/data/runtime/moneywave.db',authenticated)).status).toBe(404);
   }finally{await new Promise<void>(done=>server.close(()=>done()));}
  });
- it('uses foreign personal accounts and cash for both capital and chart without changing all-bank reporting',async()=>{
+ it('uses all owned accounts for net worth and chart without changing income and spending',async()=>{
   await db.run("INSERT OR IGNORE INTO providers (id,code,display_name) VALUES ('wise','wise','Synthetic foreign bank')");
   await db.run("INSERT OR IGNORE INTO providers (id,code,display_name) VALUES ('monobank','monobank','Synthetic operating bank')");
   await db.run("INSERT OR IGNORE INTO providers (id,code,display_name) VALUES ('privatbank','privatbank','Synthetic second operating bank')");
@@ -314,15 +314,15 @@ describe('encrypted workspace and protected HTTP',()=>{
   try{
    const landing=await fetch(origin),Cookie=landing.headers.get('set-cookie')!.split(';')[0];
    const annual=await(await fetch(origin+'/api/period?period=2090',{headers:{Cookie}})).json();
-   expect(annual.capital).toMatchObject({knownAssetsMinor:'12000',knownLiabilitiesMinor:'1000',knownNetMinor:'11000',unvaluedCount:1,completeNetWorthMinor:null});
-   expect(annual.capital.positions.map((p:{id:string})=>p.id).sort()).toEqual(['cash','foreign','foreign-debt','foreign-missing']);
+   expect(annual.capital).toMatchObject({knownAssetsMinor:'62000',knownLiabilitiesMinor:'6000',knownNetMinor:'56000',unvaluedCount:1,completeNetWorthMinor:null});
+   expect(annual.capital.positions.map((p:{id:string})=>p.id).sort()).toEqual(['business','cash','foreign','foreign-debt','foreign-missing','operating','operating-debt']);
    expect(annual.net).toBe(11800);expect(annual.income).toBe(100000);expect(annual.tax).toBe(1000);expect(annual.bank).toBe(40);
    const history=await(await fetch(origin+'/api/capital-history',{headers:{Cookie}})).json();
    expect(history).toHaveLength(3);
    expect(history.at(-1)).toMatchObject({asOf:today,partialMonth:true});
    for(const point of history){
     const month=await(await fetch(origin+`/api/period?period=${point.partialMonth?'all':point.asOf.slice(0,7)}`,{headers:{Cookie}})).json();
-    expect(point).toMatchObject({knownMinor:'11000',valuedCount:3,missingCount:1});
+    expect(point).toMatchObject({knownMinor:'56000',valuedCount:6,missingCount:1});
     expect(point.knownMinor).toBe(month.capital.knownNetMinor);
    }
    expect(await centers.capital('2090-02-28','EUR')).toEqual(original);

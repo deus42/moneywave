@@ -28,7 +28,7 @@ First finish explaining the supplied history and preserve the user's clarificati
 
 ## Deferred
 
-Provider API sync, generic import mapping, subscription cancellation, debts/goals workflows and IBKR investment accounting require their own scoped request. MW-031 adds explicitly captured NEAR/Ethereum wallet NAV; automated crypto synchronization and transaction accounting remain deferred.
+Provider API sync, generic import mapping, subscription cancellation, debts/goals workflows and full IBKR transaction accounting require their own scoped request. IBKR PortfolioAnalyst NAV/statistics and dated owner cash confirmations are supported under BRK-01–05; combined Net Worth covers all recorded owned accounts and all available history. MW-031 adds explicitly captured NEAR/Ethereum wallet NAV; automated crypto synchronization and transaction accounting remain deferred.
 
 
 ## Authorized local workspace — 2026-09-10

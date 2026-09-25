@@ -1,3 +1,4 @@
+import {addBrokerageToCapital,brokeragePosition} from './brokerage';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -12,7 +13,7 @@ import {marketRates} from './market-rates';
 import type {IndexQuoteSource} from '../../../scripts/public-index-quotes';
 import type {FxQuoteSource} from '../../../scripts/public-fx-quotes';
 import type {CryptoQuoteSource} from '../../../scripts/crypto-market-quotes';
-import { includeWorkspacePosition } from './capital';
+import { includeNetWorthPosition } from './capital';
 import { savingsView } from './savings';
 import { budgetYears } from './budget-years';
 import type {WorkspaceWavesReader} from './waves';
@@ -92,8 +93,8 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
         const data = summary(report,state,url.searchParams.get('period') ?? '',currentDate);
         const asOf = data.period === 'all' ? currentDate : [data.range.to,currentDate].sort()[0];
         const quotes=await options.cryptoQuotes?.read()??null,now=options.now?.()??new Date();
-        const capital=addCryptoToCapital(await options.centers.capital(asOf,'EUR',includeWorkspacePosition,state.cashExpenses),withCryptoHistory(withCryptoMarket(await options.crypto?.positions(asOf)??[],report.cryptoHistory,quotes,asOf,now),report.cryptoHistory,asOf));
-        const currentCapital=asOf===currentDate?capital:addCryptoToCapital(await options.centers.capital(currentDate,'EUR',includeWorkspacePosition,state.cashExpenses),withCryptoHistory(withCryptoMarket(await options.crypto?.positions(currentDate)??[],report.cryptoHistory,quotes,currentDate,now),report.cryptoHistory,currentDate));
+        const capital=addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(asOf,'EUR',includeNetWorthPosition,state.cashExpenses),report.brokerage),withCryptoHistory(withCryptoMarket(await options.crypto?.positions(asOf)??[],report.cryptoHistory,quotes,asOf,now),report.cryptoHistory,asOf));
+        const currentCapital=asOf===currentDate?capital:addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,state.cashExpenses),report.brokerage),withCryptoHistory(withCryptoMarket(await options.crypto?.positions(currentDate)??[],report.cryptoHistory,quotes,currentDate,now),report.cryptoHistory,currentDate));
         return reply(res,200,{...data,revision,comparison:comparisonFor(report,state,data.period,data.availableRange?.to??asOf,currentDate),capital,currentCapital,cryptoQuoteRefresh:Boolean(options.cryptoQuotes),cryptoQuoteTime:quotes?.capturedAt??null,marketRates:marketRates(await options.fxQuotes?.read()??null,quotes,now,await options.indexQuotes?.read()??null),marketRateRefresh:Boolean(options.fxQuotes&&options.cryptoQuotes)});
       }
       if (req.method === 'GET' && url.pathname === '/api/savings') {
@@ -114,19 +115,26 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
       if (req.method === 'GET' && url.pathname === '/api/capital-history') {
         const {report,state} = await options.store.read();
         const currentDate=(options.now?.()??new Date()).toISOString().slice(0,10);
-        const points=await options.centers.capitalHistory(currentDate,'EUR',includeWorkspacePosition,state.cashExpenses);
+        const points=await options.centers.capitalHistory(currentDate,'EUR',includeNetWorthPosition,state.cashExpenses);
         if(!points.some(point=>point.asOf===currentDate)){
-          const current=await options.centers.capital(currentDate,'EUR',includeWorkspacePosition,state.cashExpenses);
+          const current=await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,state.cashExpenses);
           points.push({asOf:current.asOf,knownMinor:current.knownNetMinor,valuedCount:current.positions.length-current.unvaluedCount,
             missingCount:current.unvaluedCount,manualCount:current.positions.filter(p=>p.source==='manual_document'||p.source==='manual_cash').length});
         }
+        for(const observation of report.brokerage?.observations??[]){
+          if(observation.date>currentDate||points.some(p=>p.asOf===observation.date))continue;
+          const c=await options.centers.capital(observation.date,'EUR',includeNetWorthPosition,state.cashExpenses);
+          points.push({asOf:c.asOf,knownMinor:c.knownNetMinor,valuedCount:c.positions.length-c.unvaluedCount,missingCount:c.unvaluedCount,manualCount:c.positions.filter(p=>p.precision==='month').length});
+        }
+        points.sort((a,b)=>a.asOf.localeCompare(b.asOf));
         const quotes=await options.cryptoQuotes?.read()??null,now=options.now?.()??new Date();
         const history=[];
         for(const point of points){
           const crypto=withCryptoHistory(withCryptoMarket(await options.crypto?.positions(point.asOf)??[],report.cryptoHistory,quotes,point.asOf,now),report.cryptoHistory,point.asOf);
-          if(point.asOf===currentDate&&point.valuedCount+point.missingCount+crypto.length===0)continue;
+          const broker=brokeragePosition(report.brokerage,point.asOf),brokerMinor=BigInt(broker?.reportMinor??0);
+          if(point.asOf===currentDate&&point.valuedCount+point.missingCount+crypto.length+(broker?1:0)===0)continue;
           const valued=crypto.filter(p=>p.eurMinor!==null),total=valued.reduce((n,p)=>n+BigInt(p.eurMinor!),0n);
-          history.push({...point,...(point.asOf===currentDate&&currentDate<monthEnd(currentDate.slice(0,7))?{partialMonth:true}:{}),cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),bankMinor:point.knownMinor,cryptoMinor:total.toString(),knownMinor:(BigInt(point.knownMinor)+total).toString(),valuedCount:point.valuedCount+valued.length,missingCount:point.missingCount+crypto.length-valued.length});
+          history.push({...point,...(point.asOf===currentDate&&currentDate<monthEnd(currentDate.slice(0,7))?{partialMonth:true}:{}),cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),bankMinor:point.knownMinor,bankValuedCount:point.valuedCount,cryptoMinor:total.toString(),cryptoValuedCount:valued.length,brokerMinor:broker?broker.reportMinor:null,brokerObservedAt:broker?.observedAt??null,brokerCarriedForward:broker?.carriedForward??false,investmentMinor:(total+brokerMinor).toString(),knownMinor:(BigInt(point.knownMinor)+total+brokerMinor).toString(),valuedCount:point.valuedCount+valued.length+(broker?.reportMinor!=null?1:0),missingCount:point.missingCount+crypto.length-valued.length+(broker&&broker.reportMinor===null?1:0)});
         }
         return reply(res,200,history);
       }

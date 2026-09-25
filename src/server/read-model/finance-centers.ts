@@ -235,8 +235,7 @@ export class FinanceCenters {
       SELECT period FROM manual_position_facts
       UNION SELECT substr(observed_at,1,7) FROM balance_snapshots
       UNION SELECT substr(opening_date,1,7) FROM cash_opening_balances ORDER BY period`);
-    const start = shiftMonth(asOf.slice(0, 7), -23);
-    const periods = [...new Set([...rows.map(r=>r.period),...cashOutflows.map(e=>e.date.slice(0,7))])].sort().map(period=>({period})).filter(({ period }) => /^\d{4}-(0[1-9]|1[0-2])$/u.test(period) && period >= start && period <= asOf.slice(0, 7) && monthEnd(period) <= asOf);
+    const periods = [...new Set([...rows.map(r=>r.period),...cashOutflows.map(e=>e.date.slice(0,7))])].sort().map(period=>({period})).filter(({ period }) => /^\d{4}-(0[1-9]|1[0-2])$/u.test(period) && period <= asOf.slice(0, 7) && monthEnd(period) <= asOf);
     const history: CapitalHistoryPoint[] = [];
     for (const { period } of periods) {
       const view = await this.capital(monthEnd(period), currency, includePosition,cashOutflows);

@@ -66,7 +66,8 @@ export class CryptoStore {
 export function addCryptoToCapital(base:CapitalView,crypto:CapitalCryptoPosition[]){
   const valued=crypto.filter(p=>p.eurMinor!==null);
   const total=valued.reduce((sum,p)=>sum+BigInt(p.eurMinor!),0n);
-  return {...base,bankNetMinor:base.knownNetMinor,crypto,cryptoMinor:total.toString(),
+  const broker=base.positions.filter(p=>p.type==='brokerage').reduce((n,p)=>n+BigInt(p.reportMinor??0),0n);
+  return {...base,bankNetMinor:(BigInt(base.knownNetMinor)-broker).toString(),brokerMinor:broker.toString(),crypto,cryptoMinor:total.toString(),
     cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),
     knownAssetsMinor:(BigInt(base.knownAssetsMinor)+total).toString(),
     knownNetMinor:(BigInt(base.knownNetMinor)+total).toString(),

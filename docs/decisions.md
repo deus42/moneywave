@@ -283,3 +283,10 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Decision:** extend MW-034 with an explicit protected POST for fixed public Binance quotes. The macOS host fetches market data via fixed operations on the private attach channel; container networking and SQL write permissions remain unchanged. A bounded local public-only cache retains quote evidence/time without touching SQLCipher, wallet captures, reports or manual decisions.
 - **Valuation:** apply current-day quotes to explicitly identified captured quantities; USDT converts through quoted EUR/USDT, never assumed USD parity. Unsupported components retain labelled captured valuations when available; missing values remain missing. Historical cutoffs/monthly evidence are preserved.
 - **Verification:** public-only targets/payload, cache validation/failure/coalescing, decimal/current-only projection, protected HTTP, broker/restart, UI desktop/mobile and unchanged financial evidence.
+
+## MW-040: IBKR observations and combined historical net worth
+
+- **Date:** 2026-09-25
+- **Context:** The owner requested IBKR historical statistics, a dated current broker cash balance and combined net worth using all existing asset data.
+- **Decision:** Import exact PortfolioAnalyst monthly USD NAV and source statistics locally, retain encrypted source bytes, and add an independently dated owner cash confirmation. Include all recorded owned accounts (including operating personal and sole-proprietor accounts), cash, IBKR and crypto in Net Worth. Preserve all available years and explicit partial/stale coverage. Savings decomposition keeps its separate scope.
+- **Boundary:** No broker API, order execution, lot accounting, synthetic transactions, inferred transfers, schema migration or public exposure. [BRK-01–05](specs/brokerage-net-worth.md) defines acceptance.

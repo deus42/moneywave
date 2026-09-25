@@ -1,3 +1,4 @@
+import {brokerageSchema} from './brokerage';
 import { z } from 'zod';
 import {operationSplitSchema,expandOperationSplits,validateOperationSplits} from './operation-splits';
 import {cryptoHistorySchema} from './crypto-history';
@@ -78,6 +79,7 @@ export const reportSchema = z.object({
   costRows: z.array(z.object({ date: day, eur: cents, kind: z.enum(['tax','bank','fx']), label: text, sourceId: z.string().optional() })).default([]),
   ledgerDigest: z.string(),
   cryptoHistory: cryptoHistorySchema.optional(),
+  brokerage: brokerageSchema.optional(),
 });
 export type WorkspaceReport = z.infer<typeof reportSchema>;
 const budgetPeriodSchema = z.object({ from: month, to: month.optional(), amount: positiveCents })
@@ -207,6 +209,11 @@ export function workspaceCalendar(report: WorkspaceReport, state: WorkspaceState
     const first=Number(collection.start.slice(0,4))*12+Number(collection.start.slice(5,7))-1;
     const last=Number(collection.end.slice(0,4))*12+Number(collection.end.slice(5,7))-1;
     for(let value=first;value<=last;value++)months.add(`${String(Math.floor(value/12)).padStart(4,'0')}-${String(value%12+1).padStart(2,'0')}`);
+  }
+  for(const observation of report.brokerage?.observations??[]){
+    months.add(observation.date.slice(0,7));
+    if(observation.date<from)from=observation.date;
+    if(observation.date>to)to=observation.date;
   }
   return {months:[...months].sort(),range:{from,to}};
 }

@@ -1453,3 +1453,10 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 @media(max-width:600px){.market-strip{height:62px;padding:0 10px;gap:8px}.market-strip-heading{padding-right:10px}.market-day{font-size:9px}.market-quote{padding-inline:18px}.market-controls{gap:0}.market-pause,.market-strip .market-refresh{width:28px;height:32px;padding:6px}}
 @media(prefers-reduced-motion:reduce){.market-track{animation:none;transform:none;will-change:auto}.market-window{overflow-x:auto;mask-image:none;scrollbar-width:thin}.market-copy{display:none}}
 @media print{.market-strip{height:auto;padding:12px 0;background:none;gap:12px;break-inside:avoid}.market-track{animation:none;transform:none;display:block;width:100%;will-change:auto}.market-window{overflow:visible;mask-image:none}.market-quotes{min-width:0;flex-wrap:wrap;justify-content:flex-start;gap:12px}.market-quote{padding:0 12px}.market-controls,.market-copy{display:none}}
+
+/* Combined history reuses the existing capital charts. */
+.net-worth-history{margin-top:32px;padding-top:24px;border-top:1px solid var(--line)}
+.ov-trend-net-worth{margin-top:22px;--ov-trend-color:var(--green)}
+.net-worth-table{margin-top:24px}.net-worth-table summary{cursor:pointer;padding:12px 0}
+.brokerage-detail{margin-bottom:24px}.brokerage-detail h3{margin-top:24px}
+.ov-dot.k-ibkr,rect.k-ibkr{background:#e87822;fill:#e87822}

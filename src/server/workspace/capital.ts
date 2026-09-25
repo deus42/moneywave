@@ -7,3 +7,6 @@ export function includeWorkspacePosition(position: CapitalPosition): boolean {
   return position.scope === 'PERSONAL' && (foreignProviders.has(position.providerCode)
     || position.type === 'cash' || position.manualEvidence?.kind === 'cash');
 }
+
+/** All owned personal and sole-proprietor positions; savings retains its separate operating scope. */
+export function includeNetWorthPosition(): boolean { return true; }
