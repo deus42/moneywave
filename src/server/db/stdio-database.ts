@@ -2,9 +2,11 @@ import { serialize, deserialize } from 'node:v8';
 import { createInterface } from 'node:readline';
 import type { EncryptedDatabase, SqlParameter, RunResult } from './database';
 import type { CryptoQuoteSource,CryptoQuotes } from '../../../scripts/crypto-market-quotes';
+import type {IndexQuoteSource,IndexQuotes,IndexRefresh} from '../../../scripts/public-index-quotes';
+import type { FxQuoteSource,FxQuotes } from '../../../scripts/public-fx-quotes';
 
 /** Docker attach is a local, unlogged pipe to the macOS SQLCipher owner. */
-export async function connectHostDatabase():Promise<EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource}>{
+export async function connectHostDatabase():Promise<EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource}>{
   const pending=new Map<number,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();let nextId=0,closed=false;
   let ready!:()=>void;const connected=new Promise<void>(resolve=>{ready=resolve;});
   const lines=createInterface({input:process.stdin});
@@ -27,7 +29,9 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{cryptoQuo
   }
   await connected;
   const heartbeat=setInterval(()=>{void call('ping').catch(()=>undefined);},5000);heartbeat.unref();
-  const database:EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource}={
+  const database:EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource}={
+    indexQuotes:{read:()=>call('indexQuotesRead') as Promise<IndexQuotes|null>,refresh:()=>call('indexQuotesRefresh') as Promise<IndexRefresh>},
+    fxQuotes:{read:()=>call('fxQuotesRead') as Promise<FxQuotes|null>,refresh:()=>call('fxQuotesRefresh') as Promise<FxQuotes>},
     cryptoQuotes:{read:()=>call('cryptoQuotesRead') as Promise<CryptoQuotes|null>,refresh:()=>call('cryptoQuotesRefresh') as Promise<CryptoQuotes>},
     path:'host:moneywave.db',
     run:(sql,parameters)=>call('run',sql,parameters) as Promise<RunResult>,

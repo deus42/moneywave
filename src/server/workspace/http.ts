@@ -8,6 +8,9 @@ import {purchaseLinkAudit} from './purchase-links';
 import { annualComparison, annualComparisonSchema, collectionTotals, comparisonFor, effectiveRows, purchaseValue, reportingCoverage, summary, workspaceCalendar } from './model';
 import {withCryptoHistory} from './crypto-history';
 import {withCryptoMarket} from './crypto-market';
+import {marketRates} from './market-rates';
+import type {IndexQuoteSource} from '../../../scripts/public-index-quotes';
+import type {FxQuoteSource} from '../../../scripts/public-fx-quotes';
 import type {CryptoQuoteSource} from '../../../scripts/crypto-market-quotes';
 import { includeWorkspacePosition } from './capital';
 import { savingsView } from './savings';
@@ -30,7 +33,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   if(count > 128_000) throw new Error('BODY_TOO_LARGE');
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>; cryptoQuotes?:CryptoQuoteSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
+export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>; cryptoQuotes?:CryptoQuoteSource; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
   const remote = options.tailscale ? new URL(options.tailscale.origin) : undefined;
   if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.net')
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
@@ -91,7 +94,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
         const quotes=await options.cryptoQuotes?.read()??null,now=options.now?.()??new Date();
         const capital=addCryptoToCapital(await options.centers.capital(asOf,'EUR',includeWorkspacePosition,state.cashExpenses),withCryptoHistory(withCryptoMarket(await options.crypto?.positions(asOf)??[],report.cryptoHistory,quotes,asOf,now),report.cryptoHistory,asOf));
         const currentCapital=asOf===currentDate?capital:addCryptoToCapital(await options.centers.capital(currentDate,'EUR',includeWorkspacePosition,state.cashExpenses),withCryptoHistory(withCryptoMarket(await options.crypto?.positions(currentDate)??[],report.cryptoHistory,quotes,currentDate,now),report.cryptoHistory,currentDate));
-        return reply(res,200,{...data,revision,comparison:comparisonFor(report,state,data.period,data.availableRange?.to??asOf,currentDate),capital,currentCapital,cryptoQuoteRefresh:Boolean(options.cryptoQuotes),cryptoQuoteTime:quotes?.capturedAt??null});
+        return reply(res,200,{...data,revision,comparison:comparisonFor(report,state,data.period,data.availableRange?.to??asOf,currentDate),capital,currentCapital,cryptoQuoteRefresh:Boolean(options.cryptoQuotes),cryptoQuoteTime:quotes?.capturedAt??null,marketRates:marketRates(await options.fxQuotes?.read()??null,quotes,now,await options.indexQuotes?.read()??null),marketRateRefresh:Boolean(options.fxQuotes&&options.cryptoQuotes)});
       }
       if (req.method === 'GET' && url.pathname === '/api/savings') {
         const {report,state,revision} = await options.store.read();
@@ -126,6 +129,13 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
           history.push({...point,...(point.asOf===currentDate&&currentDate<monthEnd(currentDate.slice(0,7))?{partialMonth:true}:{}),cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),bankMinor:point.knownMinor,cryptoMinor:total.toString(),knownMinor:(BigInt(point.knownMinor)+total).toString(),valuedCount:point.valuedCount+valued.length,missingCount:point.missingCount+crypto.length-valued.length});
         }
         return reply(res,200,history);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/market-rates/refresh') {
+        if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
+        const input=await body(req);
+        if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length)return reply(res,400,{error:'REQUEST_FAILED'});
+        const [fx,crypto,indices]=await Promise.allSettled([options.fxQuotes?.refresh()??Promise.reject(),options.cryptoQuotes?.refresh()??Promise.reject(),options.indexQuotes?.refresh()??Promise.reject()]);
+        return reply(res,200,{fx:fx.status==='fulfilled'?'updated':'unavailable',crypto:crypto.status==='fulfilled'?'updated':'unavailable',indices:indices.status==='fulfilled'?(indices.value.updated===indices.value.total?'updated':'partial'):'unavailable'});
       }
       if (req.method === 'POST' && url.pathname === '/api/crypto/refresh') {
         if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});

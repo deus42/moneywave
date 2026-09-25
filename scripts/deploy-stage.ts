@@ -67,6 +67,8 @@ async function prepareHost(release:string){
   config.driverEntry=join(modules,'@journeyapps/sqlcipher/lib/sqlite3.js');config.schemaVersion=CURRENT_SCHEMA_VERSION;config.supervisorPath=join(directory,'supervisor.mjs');
   await copyFile(join(repo,'scripts/stage-supervisor.mjs'),config.supervisorPath);
   await copyFile(join(repo,'scripts/crypto-market-quotes.ts'),join(directory,'crypto-market-quotes.ts'));
+  await copyFile(join(repo,'scripts/public-fx-quotes.ts'),join(directory,'public-fx-quotes.ts'));
+  await copyFile(join(repo,'scripts/public-index-quotes.ts'),join(directory,'public-index-quotes.ts'));
 }
 async function candidateBroker(name:string){
   const path=join(root,'candidate-config.json');await writeFile(path,JSON.stringify({...config,name}),{mode:0o600});

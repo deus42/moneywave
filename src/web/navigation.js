@@ -6,7 +6,8 @@ export function navigationUrl(state) {
 }
 export function readNavigationUrl(search,{defaults,pages,validPeriod}) {
  const params=new URLSearchParams(search),requested=params.get('period'),id=params.get('transaction');
- return {...defaults,page:Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview',period:validPeriod(requested)?requested:'all',panel:id?{type:'row',id}:null};
+ const page=Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview';
+ return {...defaults,page,period:validPeriod(requested)?requested:page==='overview'?'last12':'all',panel:id?{type:'row',id}:null};
 }
 /** Only opaque stamps enter browser history state. Private snapshots stay in memory. */
 export function createNavigation({history,listen,capture,restore,fallback,url,dirty,confirm,changed}) {

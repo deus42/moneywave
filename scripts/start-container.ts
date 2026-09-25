@@ -13,7 +13,7 @@ async function main(){
   if(!origin||!login||!proxyAddress||!isIPv4(proxyAddress)||!Number.isInteger(port)||port<1024||port>65535)throw new Error('STAGE_CONFIG_INVALID');
   const database=await connectHostDatabase();
   const store=new WorkspaceStore(database),{report}=await store.read();
-  const server=createWorkspaceServer({store,centers:new FinanceCenters(database),waves:new WorkspaceWavesReader(database),crypto:new CryptoStore(database),cryptoQuotes:database.cryptoQuotes,staticDirectory:resolve('src/web'),sourceCurrent:report.ledgerDigest===await ledgerFingerprint(database),tailscale:{origin,login,proxyAddress},release:process.env.MONEYWAVE_RELEASE_ID});
+  const server=createWorkspaceServer({store,centers:new FinanceCenters(database),waves:new WorkspaceWavesReader(database),crypto:new CryptoStore(database),cryptoQuotes:database.cryptoQuotes,indexQuotes:database.indexQuotes,fxQuotes:database.fxQuotes,staticDirectory:resolve('src/web'),sourceCurrent:report.ledgerDigest===await ledgerFingerprint(database),tailscale:{origin,login,proxyAddress},release:process.env.MONEYWAVE_RELEASE_ID});
   server.listen(port,'0.0.0.0',()=>console.error('STAGE_READY'));
   server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');void database.close().finally(()=>process.exit(1));});
   for(const signal of ['SIGINT','SIGTERM'] as const)process.on(signal,()=>server.close(()=>{void database.close().finally(()=>process.exit(0));}));

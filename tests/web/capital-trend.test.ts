@@ -24,7 +24,7 @@ describe('current capital chart point',()=>{
   expect(overview.match(/Поточна оцінка · місяць не завершено/gu)).toHaveLength(2);
   expect(overview).toContain('31.01.2090 — 05.03.2090');
   expect(overview).toContain('<title>Інвестиції · 05.03.2090 · місяць не завершено: €200</title>');
-  expect(overview).toContain('<title>Збереження · 05.03.2090 · місяць не завершено: €110</title>');
+  expect(overview).toContain('<title>Заощадження · 05.03.2090 · місяць не завершено: €110</title>');
   expect(accounts).toContain('<title>05.03.2090 · місяць не завершено: €110</title>');
  });
  it('keeps the current point and its label out of a historical selection',()=>{

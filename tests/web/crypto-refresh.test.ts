@@ -6,16 +6,16 @@ const source=readFileSync('src/web/app.js','utf8');
 const api=source.slice(source.indexOf('async function api('),source.indexOf('function formError('));
 const refresh=source.slice(source.indexOf('function cryptoRefreshState('),source.indexOf('const quoteTime='));
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status});
-function fixture(initialCode:string|null='SESSION_REQUIRED'){
+function fixture(initialCode:string|null='SESSION_REQUIRED',allRates=false){
  const workspace={csrf:'synthetic-old-token',revision:7,state:{note:'SYNTHETIC unsaved edit'}},original={capital:{synthetic:1},currentCapital:{synthetic:1},cryptoQuoteTime:'before',other:'preserved'};
  const button={disabled:false,classList:{toggle:vi.fn()},setAttribute:vi.fn(),focus:vi.fn()};
  let attempts=0;
  const fetcher=vi.fn(async(path:string,options?:RequestInit):Promise<Response>=>{
-  if(path==='/api/crypto/refresh'){
+  if(path===(allRates?'/api/market-rates/refresh':'/api/crypto/refresh')){
    attempts++;
    if(attempts===1&&initialCode)return json({error:initialCode},initialCode==='SESSION_REQUIRED'?401:initialCode==='CRYPTO_QUOTES_UNAVAILABLE'?503:403);
    if((options?.headers as Record<string,string>)['X-Moneywave-Csrf']!==(initialCode?'synthetic-fresh-token':'synthetic-old-token'))return json({error:'CHANGE_DENIED'},403);
-   return json({capturedAt:'after'});
+   return json(allRates?{fx:'unavailable',crypto:'updated',indices:'partial'}:{capturedAt:'after'});
   }
   if(path==='/')return new Response('SYNTHETIC bootstrap');
   if(path==='/api/workspace')return json({csrf:'synthetic-fresh-token',revision:8,state:{note:'SYNTHETIC server edit'}});
@@ -25,7 +25,7 @@ function fixture(initialCode:string|null='SESSION_REQUIRED'){
  });
  const context={workspace,view:original,capitalHistory:[{synthetic:1}],period:'2090-05',generation:1,refreshingCrypto:false,activePanel:null,
   fetch:fetcher,notice:vi.fn(),render:vi.fn(),document:{activeElement:{matches:()=>true},querySelectorAll:()=>[button],querySelector:()=>button}};
- const run=runInNewContext(api+'\n'+refresh+'\nrefreshCrypto',context) as ()=>Promise<void>;
+ const run=runInNewContext(api+'\n'+refresh+'\nrefreshCrypto',context) as (allRates?:boolean)=>Promise<void>;
  return {run,context,fetcher,button,original,paths:()=>fetcher.mock.calls.map(([path])=>path)};
 }
 
@@ -72,4 +72,11 @@ describe('manual crypto refresh session recovery',()=>{
   expect(f.button.disabled).toBe(true);await f.run();expect(f.paths()).toEqual(['/api/crypto/refresh','/']);
   release();await pending;expect(f.paths().filter(path=>path==='/api/crypto/refresh')).toHaveLength(2);expect(f.button.disabled).toBe(false);
  });
+ it('recovers the combined refresh once and reports a partial provider failure without dropping the readback',async()=>{
+  const f=fixture('SESSION_REQUIRED',true);await f.run(true);
+  expect(f.paths()).toEqual(['/api/market-rates/refresh','/','/api/workspace','/api/market-rates/refresh','/api/period?period=2090-05','/api/capital-history']);
+  expect(f.context.notice).toHaveBeenLastCalledWith('Оновлено частково. Недоступні: FX, індекси. Попередні котирування збережено.');
+  expect(f.context.view.capital).toEqual({synthetic:2});expect(f.button.disabled).toBe(false);
+ });
+
 });

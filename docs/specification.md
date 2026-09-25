@@ -133,16 +133,18 @@ The requested Waves chapter and its read-only heuristic/cash explanation contrac
 
 ### PER — Time, coverage and comparisons
 
-- **PER-01:** All chapters share a compact, stable calendar with full history, current/previous month, current/specific year, specific month, trailing 12 months and inclusive month ranges. Full history is the initial state without a URL period. Show actual boundaries, partial coverage and absent months.
+- **PER-01:** All chapters share a compact, stable calendar with full history, current/previous month, current/specific year, specific month, trailing 12 months and inclusive month ranges. Overview defaults to trailing 12 calendar months when no valid URL period is supplied; explicit URL selections and in-tab navigation retain their selected period. Other direct chapters retain full-history default. Show actual boundaries, partial coverage and absent months.
 - **PER-02:** Trailing 12 months means the server's current calendar month plus 11 preceding months, not 365 days or a window anchored to the latest import. Calendar-month core reads use inclusive start and exclusive next-month start; visible/report date ranges have inclusive end dates.
 - **PER-03:** Prior-period comparisons use the relevant month or year-shifted comparable window and identify both ranges. The separate annual comparison supports calendar years and two consecutive day-bounded 12-month windows through a selected date. Handle leap days explicitly.
 - **PER-04:** Missing statement history and partial/manual-only coverage are not zero income or complete years. Do not fabricate dates for month-only payments/refunds. Suppress totals or percentages when the comparison cannot be supported; percentage change requires a meaningful nonzero baseline.
 
 ### OVR — Overview, costs and savings
 
-- **OVR-01:** Show compact dated capital and holdings, income, personal spending, tax/bank/FX costs, income remainder, savings explanation and trends. Relevant amounts open their supporting detail. Keep the overview consistent with the selected period and report corrections.
+- **OVR-01:** Use “Заощадження” consistently for the savings line and bank/cash capital trend heading; the trend continues to show balances while the period line shows savings flow. Show compact dated capital and holdings, income, personal spending, tax/bank/FX costs, income remainder, savings explanation and trends. Relevant amounts open their supporting detail. Keep the overview consistent with the selected period and report corrections.
 - **OVR-02:** Keep tax, statement-proven bank fees, confirmed costs, FX estimates and unexplained differences separately identifiable in detail. The displayed combined cost line includes FX only when available and discloses missing FX. Its percentages use income as the stated denominator.
 - **OVR-03:** Explain savings from account balances before the period and at its endpoint, decomposing EUR change into retained money and revaluation. Reconcile against income remainder, money retained on excluded operating accounts and unassigned movements. Show unknown accounts and residual differences; never relabel a residual as spending or proven savings.
+
+- **OVR-04:** A full-width market ticker above the application header remains available across chapters. It shows USD/UAH, EUR/UAH, same-date NBU EUR/USD, Binance NEAR/EUR and NEAR/USDT plus six public market indices. It describes current market context independently of the report period and never presents missing/old evidence as live. Sources, dates and failure states remain explicit. The [market ticker specification](specs/market-ticker.md) defines indices, motion/accessibility, public-only retrieval and acceptance. Existing CRY-04 valuation semantics remain; FX and indices are informational only.
 
 ### BUD — Category budgets and annual plans
 
@@ -201,13 +203,14 @@ The [HTTP adapter](../src/server/workspace/http.ts) is a private website transpo
 | --- | --- |
 | `GET /healthz` | Serving status and release identifier. Not evidence of complete data coverage or browser acceptance. |
 | `GET /api/workspace` | Current revision, report/statement coverage, calendar, overlay, effective rows, collection totals/link audit, cash context, CSRF token and source-current indicator. |
-| `GET /api/period?period=…` | Period summary/comparison, revision, capital at cutoff and separately labelled current capital. Accepted periods include `all`, `last12`, `YYYY`, `YYYY-MM`, `YYYY-MM..YYYY-MM`. |
+| `GET /api/period?period=…` | Period summary/comparison, revision, capital at cutoff and separately labelled current capital; cached informational `marketRates` and refresh availability. Accepted periods include `all`, `last12`, `YYYY`, `YYYY-MM`, `YYYY-MM..YYYY-MM`. |
 | `GET /api/savings?period=…` | Dated savings decomposition and residuals for that period. |
 | `GET /api/waves?period=…` | Complete canonical credits, recorded movement groups, separately labelled local hypotheses and monthly cash explanations; read-only, same session and period protection. |
 | `GET /api/budget-years` | Annual plans, available actuals and coverage-qualified results. |
 | `GET /api/annual-comparison` | `mode=calendar&year=…` or `mode=trailing&asOf=YYYY-MM-DD`; explicit current/previous ranges and comparability. |
 | `GET /api/capital-history` | Completed month-end bank/cash and eligible crypto history plus one current as-of point, with `partialMonth: true` for an unfinished month and missing/unpriced counts. |
 | `POST /api/crypto/refresh` | Owner/session/Origin/CSRF protected fixed public-price refresh; no caller URLs, symbols or financial payload. |
+| `POST /api/market-rates/refresh` | Same protection and empty object input; refresh fixed NBU/Binance/Yahoo index caches independently, returning per-provider `updated`/`unavailable` and partial-index `partial` status. No financial writes. |
 | `GET /api/history` | Latest 30 revision/action/time entries. Financial before/after payloads remain in encrypted storage. |
 | `POST /api/change` | Validated mutation with `action`, current `revision` and action-specific fields; returns the accepted next revision. |
 
@@ -276,6 +279,7 @@ Each row is a required scenario, not a historical pass result. For a change, nam
 | AC-22 | Deploy/restart/roll back a candidate: verify host/container transactions, unchanged real records, serving versions and owner browser recovery. | [Container runtime](../tests/server/container-runtime.test.ts), [channel verifier](../scripts/verify-stage-channel.ts), [staging runbook](staging.md); OPS |
 | AC-23 | Choose a bank whose records fall beyond the initial list page: show its exact rows before pagination, combine period/category/type/search, keep other bank choices available, and exclude unattributed refunds from its total. Detail/Back and period changes retain the filter privately; Reset clears it. Empty selections are explained; no financial writes occur. Verify desktop and mobile. | [Bank filter](../tests/web/transaction-bank-filter.test.ts), [navigation](../tests/web/navigation.test.ts), rendered browser checks; UX-01, UX-02, INV |
 | AC-24 | Manual crypto refresh updates eligible current estimates consistently while preserving quantities, evidence and historical periods. Unknown components stay explicit. Coalescing, failure retention, bounded expired-session recovery after restart, keyboard access and desktop/mobile busy/error states pass. | [Quotes](../tests/server/crypto-quotes.test.ts), [projection](../tests/server/crypto-market.test.ts), [HTTP](../tests/server/crypto-refresh-http.test.ts), [session recovery](../tests/web/crypto-refresh.test.ts), [broker](../tests/server/container-runtime.test.ts), rendered private-stage checks; CRY-04, SEC, INV |
+| AC-25 | Five FX/NEAR pairs and six exact indices with day change, dates and delayed/missing/stale states; bounded host-only requests, offline reads and per-index failure retention. Protected refresh preserves financial history. Top placement across chapters, seamless motion, hover/focus and explicit pause, keyboard scrolling, reduced motion, print, mobile and restart follow the [ticker contract](specs/market-ticker.md). | [Public rates](../tests/server/market-rates.test.ts), [indices](../tests/server/index-quotes.test.ts), [HTTP](../tests/server/crypto-refresh-http.test.ts), [strip](../tests/web/market-rates.test.ts), [session recovery](../tests/web/crypto-refresh.test.ts); OVR-04, SEC |
 
 ### Verification commands and limits
 

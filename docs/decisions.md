@@ -1,5 +1,17 @@
 # Decisions
 
+## MW-039: Public indices in a top market ticker
+
+- **Date/authorization:** 2026-09-25; owner requested top scrolling rates plus S&P and popular indices.
+- **Architecture/privacy review:** admit Yahoo Finance public chart reads for six fixed index symbols on the macOS host. No credentials, private payloads, browser embeds, telemetry, container egress or SQL changes. Use a bounded public-only atomic cache, validate identity and timestamps, retain prior evidence on partial failures and expose delayed/as-of status. The previous image remains the rollback path.
+- **Presentation:** ticker across chapters above the header, accessible pause/manual scrolling and reduced-motion/print treatment. Retrieval remains owner-triggered; motion does not imply automatic fetch. See [OVR-04 acceptance](specs/market-ticker.md). Supersedes MW-038 placement and no-new-provider boundary only.
+
+## MW-038: Public FX and NEAR on the overview
+
+- **Date/authorization:** 2026-09-25; owner requested today's FX and NEAR beside the home calculations.
+- **Decision:** add informational NBU USD/UAH and EUR/UAH plus EUR/USD derived from those same-date NBU rates, the existing Binance NEAR/EUR cross-rate and direct NEAR/USDT. Reuse MW-010's public NBU flow and MW-036's explicit refresh pattern: fixed host-side requests, offline GETs, public-only atomic cache, no credentials/private payloads or container egress. Independent provider failures preserve their respective caches and remain visible.
+- **Boundary:** no new provider, SQL writes, historical-rate replacement, import, wallet quantity change or automatic refresh. Dates distinguish today's context from earlier captured evidence. See OVR-04 / AC-25.
+
 ## MW-037: Restore Waves with complete credits and labelled hypotheses
 
 - **Date:** 2026-09-22

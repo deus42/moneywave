@@ -78,7 +78,11 @@ describe('private in-memory navigation with browser history',()=>{
    const url=navigationUrl({page:'cash',period:'2090',panel:{type:'row',id}});
    expect(readNavigationUrl(url+'&query=private&category=private',routeOptions)).toMatchObject({page:'cash',period:'2090',query:'',category:'',panel:{type:'row',id}});
   }
-  expect(readNavigationUrl('?page=missing&period=missing&transaction=',routeOptions)).toMatchObject({page:'overview',period:'all',panel:null});
+  expect(readNavigationUrl('',routeOptions)).toMatchObject({page:'overview',period:'last12'});
+  expect(readNavigationUrl('?page=overview&period=all',routeOptions)).toMatchObject({page:'overview',period:'all'});
+  expect(readNavigationUrl('?page=overview&period=2090',routeOptions)).toMatchObject({page:'overview',period:'2090'});
+  expect(readNavigationUrl('?page=budget',routeOptions)).toMatchObject({page:'budget',period:'all'});
+  expect(readNavigationUrl('?page=missing&period=missing&transaction=',routeOptions)).toMatchObject({page:'overview',period:'last12',panel:null});
   expect(navigationUrl({page:'transactions',period:'all',panel:{type:'operationSplit',id:'synthetic-row'}})).toContain('transaction=synthetic-row');
  });
 });

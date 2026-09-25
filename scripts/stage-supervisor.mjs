@@ -6,10 +6,12 @@ import { serialize, deserialize } from 'node:v8';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import {PublicIndexQuotes} from './public-index-quotes.ts';
 import { PublicCryptoQuotes } from './crypto-market-quotes.ts';
+import { PublicFxQuotes } from './public-fx-quotes.ts';
 
 export function allowedCryptoCommand(message){
-  return ['cryptoQuotesRead','cryptoQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
+  return ['cryptoQuotesRead','cryptoQuotesRefresh','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
 }
 
 export function allowedQuery(method,sql){
@@ -25,6 +27,8 @@ function run(file,args){return new Promise((resolve,reject)=>{
 });}
 export async function supervise(config){
   const quotes=new PublicCryptoQuotes(resolve(config.dataRoot,'public-crypto-quotes.json'));
+  const indexQuotes=new PublicIndexQuotes(resolve(config.dataRoot,'public-index-quotes.json'));
+  const fxQuotes=new PublicFxQuotes(resolve(config.dataRoot,'public-fx-quotes.json'));
   const sqlite=createRequire(import.meta.url)(config.driverEntry);
   const docker=args=>run('/opt/homebrew/bin/docker',['--context',config.context,...args]);
   let stopping=false,last='',lastColimaAttempt=0,attached;
@@ -67,7 +71,8 @@ export async function supervise(config){
           if(message.method==='ping'){send({id:message.id});continue;}
           if(allowedCryptoCommand(message)){
             // Public-only work is independent of the SQL queue and never holds a transaction.
-            void quotes[message.method==='cryptoQuotesRead'?'read':'refresh']().then(value=>send({id:message.id,value}),()=>send({id:message.id,error:'CRYPTO_QUOTES_UNAVAILABLE'}));
+            const source=message.method.startsWith('index')?indexQuotes:message.method.startsWith('fx')?fxQuotes:quotes;
+            void source[message.method.endsWith('Read')?'read':'refresh']().then(value=>send({id:message.id,value}),()=>send({id:message.id,error:'PUBLIC_QUOTES_UNAVAILABLE'}));
             continue;
           }
           if(!allowedQuery(message.method,message.sql)||!Array.isArray(message.parameters)||message.parameters.some(p=>p!==null&&!Buffer.isBuffer(p)&&!['string','number'].includes(typeof p))){send({id:message.id,error:'STAGE_QUERY_DENIED'});continue;}
