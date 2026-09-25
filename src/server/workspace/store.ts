@@ -45,6 +45,7 @@ export class WorkspaceStore {
     const existing = await this.db.get<{report_digest:string}>('SELECT report_digest FROM workspace_state WHERE id=1');
     if(existing&&report.cryptoHistory===undefined)report.cryptoHistory=(await this.read()).report.cryptoHistory;
     if(existing&&report.brokerage===undefined)report.brokerage=(await this.read()).report.brokerage;
+    if(existing&&report.nearLedger===undefined)report.nearLedger=(await this.read()).report.nearLedger;
     const payload = JSON.stringify(report), digest = createHash('sha256').update(payload).digest('hex');
     if (existing) {
       const current = await this.read();
@@ -111,6 +112,7 @@ export class WorkspaceStore {
     const report=normalizeReportCategories(reportSchema.parse(input));
     if(report.cryptoHistory===undefined)report.cryptoHistory=(await this.read()).report.cryptoHistory;
     if(report.brokerage===undefined)report.brokerage=(await this.read()).report.brokerage;
+    if(report.nearLedger===undefined)report.nearLedger=(await this.read()).report.nearLedger;
     if(report.version!==2)throw new Error('RECONCILIATION_VERSION_REQUIRED');
     const state=stateSchema.parse(overlay),ids=new Set(report.rows.map(r=>r.id));
     if(ids.size!==report.rows.length)throw new Error('DUPLICATE_REPORT_ROW');

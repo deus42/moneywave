@@ -290,3 +290,9 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Context:** The owner requested IBKR historical statistics, a dated current broker cash balance and combined net worth using all existing asset data.
 - **Decision:** Import exact PortfolioAnalyst monthly USD NAV and source statistics locally, retain encrypted source bytes, and add an independently dated owner cash confirmation. Include all recorded owned accounts (including operating personal and sole-proprietor accounts), cash, IBKR and crypto in Net Worth. Preserve all available years and explicit partial/stale coverage. Savings decomposition keeps its separate scope.
 - **Boundary:** No broker API, order execution, lot accounting, synthetic transactions, inferred transfers, schema migration or public exposure. [BRK-01–05](specs/brokerage-net-worth.md) defines acceptance.
+
+## MW-041: Explicit local NEAR evidence import
+
+- **Authorization:** 2026-09-25; owner requested the supplied NEAR account's complete public history, transaction-date market prices and local ledger import.
+- **Boundary:** read-only public explorer/RPC queries contain only the explicitly supplied public account and its returned transaction identifiers. Public epoch history reads from near-staking.com are included; archive pool calls verify its timestamp and balance convention. Public price queries contain no financial information. No keys, signing, account discovery, trading, paid service or background refresh. Preserve evidence locally in SQLCipher; no bank data leaves the machine.
+- **Design:** append an optional versioned crypto subledger to the immutable encrypted report, preserving fiat ledger precision and avoiding a schema migration. [Acceptance](specs/near-ledger.md) controls duplicate handling, price provenance, conservation and partial historical coverage.

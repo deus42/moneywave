@@ -87,7 +87,7 @@ These are logical contracts, not a request for new database tables. Current work
 
 ### MOV — Money movement and reconciliation
 
-The requested Waves chapter and its read-only heuristic/cash explanation contract are specified in [Waves account linkage](specs/waves-account-linkage.md), with acceptance WAV-01–05. This adds a seventh chapter without changing the expense report or canonical movement membership.
+The requested Waves chapter and its read-only heuristic/cash explanation contract are specified in [Waves account linkage](specs/waves-account-linkage.md), with acceptance WAV-01–10. This adds a seventh chapter without changing the expense report or canonical movement membership.
 
 - **MOV-01:** Recognize evidence-supported own transfers, business-owner draws, bank/cash movements and FX. These are movements, not duplicate personal income/spending.
 - **MOV-02:** Match eligible records globally with deterministic evidence and uniqueness checks. Confirm hard-evidence or uniquely supported pairs; weak/ambiguous candidates stay unconfirmed. Do not assign an invented lineage to pooled funds.
@@ -144,7 +144,7 @@ The requested Waves chapter and its read-only heuristic/cash explanation contrac
 
 ### OVR — Overview, costs and savings
 
-- **OVR-01:** Use “Заощадження” consistently for the savings line and bank/cash capital trend heading; the trend continues to show balances while the period line shows savings flow. Show compact dated capital and holdings, income, personal spending, tax/bank/FX costs, income remainder, savings explanation and trends. Relevant amounts open their supporting detail. Keep the overview consistent with the selected period and report corrections.
+- **OVR-01:** Use “Заощадження” for the savings flow line; capital history shows balances. Show compact dated capital and holdings, income, personal spending, tax/bank/FX costs, income remainder, savings explanation and trends. A shared-scale history chart separates broker, crypto, bank accounts and physical cash; a second chart shows their combined Net Worth. Relevant amounts open their supporting detail. Keep the overview consistent with the selected period and report corrections. Budget controls and summaries belong to the Budget chapter; Overview has no budget block.
 - **OVR-02:** Keep tax, statement-proven bank fees, confirmed costs, FX estimates and unexplained differences separately identifiable in detail. The displayed combined cost line includes FX only when available and discloses missing FX. Its percentages use income as the stated denominator.
 - **OVR-03:** Explain savings from account balances before the period and at its endpoint, decomposing EUR change into retained money and revaluation. Reconcile against income remainder, money retained on excluded operating accounts and unassigned movements. Show unknown accounts and residual differences; never relabel a residual as spending or proven savings.
 
@@ -174,7 +174,7 @@ The requested Waves chapter and its read-only heuristic/cash explanation contrac
 - **UX-02:** In-app and browser Back/Forward restore the previous chapter, period, filters, drill-down and scroll. Confirm discarding unsaved forms. Opening an operation sets the `transaction` URL parameter to its existing record ID alongside section/period; reload and copied links reopen that operation after workspace data loads, independently of list filters/pagination. A direct link without a section defaults to Operations. A missing/deleted operation shows an explicit unavailable state with a return to the operation list; it never creates or changes records. Closing a detail removes its parameter. Keep private navigation snapshots in tab memory; browser history state stores only opaque stamps, and URLs contain only section/period and the requested operation ID, never names, amounts, categories, search text or unsaved fields.
 - **UX-03:** Provide a persistent hide-amounts preference. Mask financial text and applicable accessibility labels, tooltips and fields while preserving values for calculations. Persist only the non-sensitive boolean preference. This is visual privacy, not an encryption or access-control boundary.
 - **UX-04:** Printing uses the selected period, relevant scope and current saved corrections. Trip/purchase print detail preserves coverage and the difference between source prices and bank equivalents. Use the browser print/PDF flow; no external export service is required.
-- **UX-05:** Use the current Ukrainian interface and EUR presentation consistently. Forms need labelled inputs, usable keyboard focus, visible validation and a recoverable cancel path. Verify desktop and narrow mobile layouts at the affected surface; do not infer accessibility or responsive acceptance from source tests alone.
+- **UX-05:** Use the current Ukrainian interface and EUR presentation consistently. Forms need labelled inputs, usable keyboard focus, visible validation and a recoverable cancel path. Verify desktop and narrow mobile layouts at the affected surface; do not infer accessibility or responsive acceptance from source tests alone. On wide screens every chapter keeps one page header: title on the left, the shared period picker at the same position on every chapter and chapter actions on the right with visible labels (icon-only actions are allowed on narrow screens with accessible names). Quick-pick labels are never clipped, secondary chapter text is at least 12px and muted text keeps at least 4.5:1 contrast.
 
 ## 5. Calculation contracts
 
@@ -322,3 +322,7 @@ These define the remaining product boundary, not implementation authorization or
 6. Update the specification/status and relevant decision record in the same change. Report the implemented IDs, verification and remaining gaps; commit, push and deploy only within the applicable authorization.
 
 Historical files under `docs/superpowers/` remain historical proposals. A new focused specification must link back to the current requirements and explicitly identify any accepted supersession.
+
+NEAR transaction evidence: [ledger acceptance](specs/near-ledger.md).
+
+Overview cleanup (OVR-01): omit the annual capital table, monthly income/expense chart, budget block and explanatory capital paragraphs. Keep financial coverage in account/crypto details and compact hover metadata.

@@ -322,8 +322,10 @@ describe('encrypted workspace and protected HTTP',()=>{
    expect(history.at(-1)).toMatchObject({asOf:today,partialMonth:true});
    for(const point of history){
     const month=await(await fetch(origin+`/api/period?period=${point.partialMonth?'all':point.asOf.slice(0,7)}`,{headers:{Cookie}})).json();
-    expect(point).toMatchObject({knownMinor:'56000',valuedCount:6,missingCount:1});
+    expect(point).toMatchObject({knownMinor:'56000',bankAccountMinor:'54000',cashMinor:'2000',cashValuedCount:1,bankAccountValuedCount:5,valuedCount:6,missingCount:1});
     expect(point.knownMinor).toBe(month.capital.knownNetMinor);
+    expect((BigInt(point.bankAccountMinor)+BigInt(point.cashMinor)+BigInt(point.brokerMinor??0)+BigInt(point.cryptoMinor)).toString()).toBe(point.knownMinor);
+    expect(month.capital.bankAccountMinor).toBe(point.bankAccountMinor);expect(month.capital.cashMinor).toBe(point.cashMinor);
    }
    expect(await centers.capital('2090-02-28','EUR')).toEqual(original);
    today='2090-02-28';

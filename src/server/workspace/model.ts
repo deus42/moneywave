@@ -1,3 +1,4 @@
+import {nearLedgerSchema} from './near-ledger';
 import {brokerageSchema} from './brokerage';
 import { z } from 'zod';
 import {operationSplitSchema,expandOperationSplits,validateOperationSplits} from './operation-splits';
@@ -80,6 +81,7 @@ export const reportSchema = z.object({
   ledgerDigest: z.string(),
   cryptoHistory: cryptoHistorySchema.optional(),
   brokerage: brokerageSchema.optional(),
+  nearLedger: nearLedgerSchema.optional(),
 });
 export type WorkspaceReport = z.infer<typeof reportSchema>;
 const budgetPeriodSchema = z.object({ from: month, to: month.optional(), amount: positiveCents })
@@ -215,6 +217,7 @@ export function workspaceCalendar(report: WorkspaceReport, state: WorkspaceState
     if(observation.date<from)from=observation.date;
     if(observation.date>to)to=observation.date;
   }
+  for(const quote of report.nearLedger?.prices??[]){const day=quote.date;if(day<report.nearLedger!.from)continue;months.add(day.slice(0,7));if(day<from)from=day;if(day>to)to=day;}
   return {months:[...months].sort(),range:{from,to}};
 }
 const monthRangePattern = /^(\d{4}-(?:0[1-9]|1[0-2]))\.\.(\d{4}-(?:0[1-9]|1[0-2]))$/u;

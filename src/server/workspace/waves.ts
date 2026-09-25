@@ -1,5 +1,8 @@
-import {hasCashDepositSignal,hasCashWithdrawalSignal,hasFxSignal,hasTransferSignal} from '@/domain/transaction-signals';
+import {hasCashDepositSignal,hasCashWithdrawalSignal,hasFxSignal,hasTransferSignal,hasExternalAccountTransferSignal,hasMerchantFxPaymentSignal,hasMobileTopUpSignal} from '@/domain/transaction-signals';
 import type {EncryptedDatabase} from '@/server/db/database';
+import {groupWaveRoutes,type WaveGroup} from './wave-groups';
+import {suggestWaveRoutes} from './wave-matching';
+import {attachWaveFundingCandidates} from './wave-funding';
 import {cashHistory,type CashMonthObservation} from './cash-history';
 import type {WorkspaceReport,WorkspaceState} from './model';
 
@@ -9,9 +12,12 @@ export interface WaveEntry {
  groupId:string|null;groupStatus:string|null;evidence:string|null;legKind:string|null;
  sources:Array<{parser:string;row:number}>;sourceMoney:{minor:string;currency:string}|null;sourceConflict:boolean;
  cashSignal:'withdrawal'|'deposit'|null;transferLike:boolean;inPeriod:boolean;
- pending?:boolean;
+ pending?:boolean;creditKind?:'income'|'refund'|null;
 }
+export interface WaveFundingCandidate {accountId:string;entryIds:string[];days:number}
 export interface WaveRoute {
+ sourceCandidates?:WaveFundingCandidate[];
+ suggested?:boolean;
  id:string;status:'confirmed'|'unlinked'|'hypothesis';entryIds:string[];evidence:string|null;via:'cash'|'third_party'|null;
  reasons:string[];days:number|null;differenceMinor:string|null;comparisonCurrency:string|null;estimated:boolean;
  costs:Array<{method:string;minor:string;currency:string}>;fx:{soldMinor:string;soldCurrency:string;receivedMinor:string;receivedCurrency:string}|null;
@@ -23,20 +29,16 @@ export interface CashExplanation {
  suggestions:Array<{entryIds:string[];amountMinor:string;differenceMinor:string;estimated:boolean}>;candidatesTruncated:boolean;
 }
 export interface WavesView {
- range:{from:string;to:string};accounts:WaveAccount[];entries:WaveEntry[];routes:WaveRoute[];cash:CashExplanation[];
+ range:{from:string;to:string};waves?:WaveGroup[];contextWaves?:WaveGroup[];accounts:WaveAccount[];entries:WaveEntry[];routes:WaveRoute[];cash:CashExplanation[];contextCash?:CashExplanation[];
  counts:{credits:number;confirmed:number;unlinked:number;hypotheses:number;undated:number;omittedCandidates:number};
 }
 const abs=(n:bigint)=>n<0n?-n:n;
 const day=(s:string|null)=>s?.slice(0,10)??null;
 const endOfMonth=(s:string)=>new Date(Date.UTC(Number(s.slice(0,4)),Number(s.slice(5,7)),0)).toISOString().slice(0,10);
 const nextDay=(s:string)=>new Date(Date.parse(s+'T00:00:00Z')+86400000).toISOString().slice(0,10);
-const transferKinds=new Set(['owner_draw','transfer_in','transfer_out','fx_sell','fx_buy']);
+const transferKinds=new Set(['owner_draw','transfer_in','transfer_out','unlinked_transfer_in','unlinked_transfer_out','fx_sell','fx_buy']);
 const expenseKinds=new Set(['tax','mandatory_payment','business_expense','explicit_fee','business_income','terminal_personal_expense']);
 const blankRoute=(id:string,status:WaveRoute['status'],entryIds:string[]):WaveRoute=>({id,status,entryIds,evidence:null,via:null,reasons:[],days:null,differenceMinor:null,comparisonCurrency:null,estimated:false,costs:[],fx:null});
-function words(text:string){
- const stop=new Set('переказ переказу переказом коштів рахунок рахунку картку картки поповнення власних money transfer received sent payment card account from revolut privatbank monobank erste wise готівки зняття зарахування'.split(' '));
- return new Set((text.normalize('NFKC').toLocaleLowerCase().match(/\p{L}{4,}/gu)??[]).filter(w=>!stop.has(w)));
-}
 function cashValue(entry:WaveEntry,currency:string){
  if(entry.sourceConflict)return null;
  if(entry.cashSignal&&entry.sourceMoney?.currency===currency)return {minor:abs(BigInt(entry.sourceMoney.minor)),estimated:false};
@@ -114,51 +116,35 @@ export class WorkspaceWavesReader {
    const operation=correction?.operationType;
    const explicitMovement=operation==='cash_fx'||operation==='fx'||operation==='excluded'||Boolean(reportRow?.excluded);
    const correctedExpense=Boolean(correction&&(correction.operationType==='expense'||correction.excluded===false))||Boolean(reportRow&&!reportRow.excluded&&!explicitMovement);
-   const transferLike=!correctedExpense&&(explicitMovement||(!expenseKinds.has(row.kind)&&(transferKinds.has(row.kind)||hasTransferSignal(signal.description)||hasFxSignal(signal.description)||cashSignal!==null||row.kind==='unclassified')));
-   return {...entry,date:day(row.date),reportMinor:row.currency==='EUR'?row.amountMinor:row.reportMinor,sources:ownSources.map(s=>({parser:s.parser,row:s.row})),sourceMoney,sourceConflict,cashSignal,transferLike,inPeriod:row.date?row.date>=range.from&&row.date<=range.to:includeUndated};
+   const transferLike=!correctedExpense&&(explicitMovement||(!expenseKinds.has(row.kind)&&!hasMobileTopUpSignal(signal.description)&&!hasMerchantFxPaymentSignal(signal.description)&&(transferKinds.has(row.kind)||hasTransferSignal(signal.description)||hasExternalAccountTransferSignal(signal.description)||(hasFxSignal(signal.description)&&!hasMerchantFxPaymentSignal(signal.description))||cashSignal!==null||row.kind==='unclassified'||(row.kind==='personal_income'&&row.direction==='credit'))));
+   const creditKind=row.direction==='credit'&&!explicitMovement?(correctedExpense?'refund':row.kind==='business_income'?'income':expenseKinds.has(row.kind)?'refund':null):null;
+   return {...entry,creditKind,date:day(row.date),reportMinor:row.currency==='EUR'?row.amountMinor:row.reportMinor,sources:ownSources.map(s=>({parser:s.parser,row:s.row})),sourceMoney,sourceConflict,cashSignal,transferLike,inPeriod:row.date?row.date>=range.from&&row.date<=range.to:includeUndated};
   });
   if(includeUndated)for(const row of undated)entries.push({id:`pending:${row.id}`,accountId:row.accountId,amountMinor:row.amountMinor,currency:row.currency,direction:row.direction,description:row.description,reportMinor:null,date:null,kind:'unclassified',groupId:null,groupStatus:null,evidence:null,legKind:null,sources:[{parser:row.parser,row:row.row}],sourceMoney:null,sourceConflict:false,cashSignal:null,transferLike:false,inPeriod:true,pending:true});
   const entryMap=new Map(entries.map(e=>[e.id,e])),groups=new Map<string,WaveEntry[]>();
   for(const entry of entries)if(entry.groupId){const list=groups.get(entry.groupId)??[];list.push(entry);groups.set(entry.groupId,list);}
   const routes:WaveRoute[]=[];
-  for(const [id,legs] of groups)if(legs.some(e=>e.inPeriod)){
+  for(const [id,legs] of groups){
    const route=blankRoute(`group:${id}`,'confirmed',legs.map(e=>e.id));route.evidence=legs[0]!.evidence;route.via=legs.some(e=>accountMap.get(e.accountId)?.type==='cash')?'cash':null;
    route.costs=costs.filter(c=>c.groupId===id).map(({method,minor,currency})=>({method,minor,currency}));
    const conversion=fx.find(f=>f.groupId===id);if(conversion){const {soldMinor,soldCurrency,receivedMinor,receivedCurrency}=conversion;route.fx={soldMinor,soldCurrency,receivedMinor,receivedCurrency};}
    routes.push(route);
   }
-  for(const entry of entries)if(entry.inPeriod&&!entry.groupId&&(entry.direction==='credit'||entry.transferLike||entry.pending))routes.push(blankRoute(`entry:${entry.id}`,'unlinked',[entry.id]));
-  const confirmedCashGroup=new Set(entries.filter(e=>e.groupId&&accountMap.get(e.accountId)?.type==='cash').map(e=>e.groupId));
-  const outgoing=entries.filter(e=>e.date&&e.transferLike&&e.direction==='debit'&&accountMap.get(e.accountId)?.type!=='cash'&&(!e.groupId||(confirmedCashGroup.has(e.groupId)&&e.cashSignal==='withdrawal'))&&!e.sourceConflict);
-  const incoming=entries.filter(e=>e.date&&e.transferLike&&e.direction==='credit'&&accountMap.get(e.accountId)?.type!=='cash'&&!e.groupId&&!e.sourceConflict);
-  let omittedCandidates=0;
-  for(const credit of incoming){
-   const alternatives:WaveRoute[]=[];
-   for(const debit of outgoing){
-    if(debit.accountId===credit.accountId||(!debit.inPeriod&&!credit.inPeriod))continue;
-    const days=Math.round((Date.parse(credit.date!)-Date.parse(debit.date!))/86400000);if(days< -1||days>14)continue;
-    if(debit.groupId&&credit.cashSignal!=='deposit')continue;
-    const left=debit.cashSignal&&debit.sourceMoney?{currency:debit.sourceMoney.currency,minor:debit.sourceMoney.minor}:{currency:debit.currency,minor:debit.amountMinor};
-    const right=credit.cashSignal&&credit.sourceMoney?{currency:credit.sourceMoney.currency,minor:credit.sourceMoney.minor}:{currency:credit.currency,minor:credit.amountMinor};
-    const native=left.currency===right.currency;
-    const sent=native?abs(BigInt(left.minor)):debit.reportMinor===null?null:abs(BigInt(debit.reportMinor));
-    const received=native?abs(BigInt(right.minor)):credit.reportMinor===null?null:abs(BigInt(credit.reportMinor));
-    if(sent===null||received===null||sent===0n||received===0n)continue;
-    const difference=sent-received;if(abs(difference)*100n>sent*(native?2n:5n))continue;
-    const shared=[...words(debit.description)].filter(w=>words(credit.description).has(w)).length;
-    const route=blankRoute(`candidate:${debit.id}:${credit.id}`,'hypothesis',[debit.id,credit.id]);
-    route.via=debit.cashSignal==='withdrawal'||credit.cashSignal==='deposit'?'cash':shared>=2?'third_party':null;
-    route.reasons=[native?(difference===0n?'same_native_amount':'near_native_amount'):'near_eur_value','near_dates',...(shared>=2?['shared_description']:[]),...(debit.groupId?['recorded_cash_withdrawal']:[])];
-    route.days=days;route.differenceMinor=difference.toString();route.comparisonCurrency=native?left.currency:'EUR';route.estimated=!native;alternatives.push(route);
-   }
-   alternatives.sort((a,b)=>Number(a.estimated)-Number(b.estimated)||(a.differenceMinor==='0'?0:1)-(b.differenceMinor==='0'?0:1)||Number(b.reasons.includes('shared_description'))-Number(a.reasons.includes('shared_description'))||Math.abs(a.days!)-Math.abs(b.days!)||a.id.localeCompare(b.id));
-   routes.push(...alternatives.slice(0,5));omittedCandidates+=Math.max(0,alternatives.length-5);
-  }
-  const cash=explainCash(observations,entries,accounts,state,range);
-  const retained=new Set([...routes.flatMap(r=>r.entryIds),...cash.flatMap(c=>[...c.entryIds,...c.suggestions.flatMap(s=>s.entryIds)])]);
+  for(const entry of entries)if(!entry.groupId&&(entry.direction==='credit'||entry.transferLike||entry.pending))routes.push(blankRoute(`entry:${entry.id}`,'unlinked',[entry.id]));
+  const suggestions=suggestWaveRoutes(entries,accounts,true);
+  routes.push(...suggestions.routes);
+  attachWaveFundingCandidates(routes,entries,accounts);
+  const omittedCandidates=suggestions.omittedCandidates;
+  const allCash=explainCash(observations,entries,accounts,state,{from:'0001-01-01',to:today});
+  const cash=allCash.filter(c=>c.to>=range.from&&c.to.slice(0,7)<=range.to.slice(0,7)),contextCash=allCash.filter(c=>!cash.includes(c));
+  const allWaves=groupWaveRoutes(routes,entries),waves=allWaves.filter(w=>w.entryIds.some(id=>entryMap.get(id)?.inPeriod));
+  const contextWaves=allWaves.filter(w=>!waves.includes(w));
+  const waveRouteIds=new Set(waves.flatMap(w=>w.routeIds));
+  const visibleRoutes=routes.filter(r=>waveRouteIds.has(r.id)||r.entryIds.some(id=>entryMap.get(id)?.inPeriod));
+  const retained=new Set([...routes.flatMap(r=>r.entryIds),...allCash.flatMap(c=>[...c.entryIds,...c.suggestions.flatMap(s=>s.entryIds)])]);
   const kept=entries.filter(e=>retained.has(e.id));
   const visibleRange=includeUndated?{from:[...entries.flatMap(e=>e.date?[e.date]:[]),...observations.map(o=>o.period+'-01')].sort()[0]??today,to:range.to}:range;
   routes.sort((a,b)=>{const latest=(r:WaveRoute)=>r.entryIds.map(id=>entryMap.get(id)?.date??'').sort().at(-1)??'';return latest(b).localeCompare(latest(a))||a.id.localeCompare(b.id);});
-  return {range:visibleRange,accounts,entries:kept,routes,cash,counts:{credits:entries.filter(e=>e.inPeriod&&e.direction==='credit'&&!e.pending).length,confirmed:routes.filter(r=>r.status==='confirmed').length,unlinked:routes.filter(r=>r.status==='unlinked').length,hypotheses:routes.filter(r=>r.status==='hypothesis').length,undated:undated.length+entries.filter(e=>!e.date&&!e.pending).length,omittedCandidates}};
+  return {range:visibleRange,waves,contextWaves,accounts,entries:kept,routes,cash,contextCash,counts:{credits:entries.filter(e=>e.inPeriod&&e.direction==='credit'&&!e.pending).length,confirmed:visibleRoutes.filter(r=>r.status==='confirmed').length,unlinked:visibleRoutes.filter(r=>r.status==='unlinked').length,hypotheses:visibleRoutes.filter(r=>r.status==='hypothesis').length,undated:undated.length+entries.filter(e=>!e.date&&!e.pending).length,omittedCandidates}};
  }
 }

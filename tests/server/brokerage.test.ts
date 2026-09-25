@@ -78,3 +78,14 @@ it('retains brokerage across refresh and serves historical and current net worth
   expect((await db.get<{n:number}>('SELECT count(*) n FROM ledger_entries'))!.n).toBe(0);
  }finally{if(server)await new Promise<void>(done=>server!.close(()=>done()));await db.close();await rm(dir,{recursive:true,force:true});}
 });
+
+it('applies dated cash flows between NAV observations once and reconciles source totals',()=>{
+ const parsed=parsePortfolioAnalyst(text+'\fDeposits and Withdrawals\n01/01/2090 Deposit Synthetic funding 150.00\n02/10/2090 Withdrawal Synthetic transfer -50.00\n');
+ expect(parsed.cashFlows).toEqual([{date:'2090-01-01',amountMinor:15000},{date:'2090-02-10',amountMinor:-5000}]);
+ const data=fixture();data.cashFlows=parsed.cashFlows;
+ expect(brokerageSchema.safeParse(data).success).toBe(true);
+ expect(brokeragePosition(data,'2090-02-09')?.nativeMinor).toBe('10000');
+ expect(brokeragePosition(data,'2090-02-10')?.nativeMinor).toBe('5000');
+ expect(brokeragePosition(data,'2090-02-20')?.nativeMinor).toBe('12000');
+ expect(()=>parsePortfolioAnalyst(text+'\fDeposits and Withdrawals\n01/01/2090 Deposit Synthetic funding 90.00\n')).toThrow('BROKER_CASHFLOW_MISMATCH');
+});

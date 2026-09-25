@@ -44,5 +44,14 @@ export function parsePortfolioAnalyst(text:string){
  }
  const statistics={twr:Number(twr[1].replaceAll(',','')),drawdown:Number(drawdown[1]),beginningNav:amount('Beginning NAV'),endingNav:amount('Ending NAV'),mtm:amount('MTM'),netDeposits:amount('Deposits & Withdrawals'),dividends:amount('Dividends'),interest:amount('Interest'),fees:amount('Fees & Commissions'),other:amount('Other'),annualReturns:annualReturns.sort((a,b)=>a.year-b.year)};
  if(statistics.endingNav!==observations.at(-1)!.nav)throw new Error('BROKER_ENDING_NAV_MISMATCH');
- return {identity:identity[1],start,end,observations,statistics};
+ const cashFlows=[];
+ for(const page of pages.filter(p=>/^Deposits and Withdrawals(?:\s| \(Cont\.\))/u.test(p)))for(const line of page.split('\n')){
+  const m=/^\s*(\d{2})\/(\d{2})\/(\d{4})\s+(Deposit|Withdrawal)\s+.+?\s+(-?[\d,]+\.\d{2})\s*$/u.exec(line);
+  if(!m)continue;
+  const date=`${m[3]}-${m[1]}-${m[2]}`,amountMinor=money(m[5]);
+  if((m[4]==='Deposit')!==(amountMinor>0)||date<start||date>end)throw new Error('BROKER_CASHFLOW_INVALID');
+  cashFlows.push({date,amountMinor});
+ }
+ if(cashFlows.length&&Math.abs(cashFlows.reduce((n,f)=>n+f.amountMinor,0)-statistics.netDeposits)>2)throw new Error('BROKER_CASHFLOW_MISMATCH');
+ return {identity:identity[1],start,end,observations,statistics,...(cashFlows.length?{cashFlows}: {})};
 }

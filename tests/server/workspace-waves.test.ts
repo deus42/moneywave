@@ -59,6 +59,28 @@ describe('complete Waves read model',()=>{
   const r=await read();expect(r.counts.hypotheses).toBe(0);expect(r.counts.undated).toBe(1);expect(r.entries.some(e=>e.id==='pending:undated')).toBe(false);
   const all=await read(undefined,undefined,report(),undefined,true);expect(all.entries.some(e=>e.id==='pending:undated')).toBe(true);
  });
+ it('includes unresolved transfer kinds without description wording and does not confuse business income or refunds with transfers',async()=>{
+  await entry('out','a','-1000','unlinked_transfer_out',undefined,'EUR','SYNTHETIC merchant');await entry('in','b','1000','personal_income',undefined,'EUR','SYNTHETIC person');
+  await entry('foreign','b','2000','unlinked_transfer_in',undefined,'EUR','SYNTHETIC');await entry('income','b','1000','business_income');await entry('refund','b','1000','terminal_personal_expense');
+  const r=await read();expect(r.entries.find(e=>e.id==='foreign')?.transferLike).toBe(true);expect(r.routes.find(r=>r.suggested)?.entryIds).toEqual(['out','in']);expect(r.routes.filter(r=>r.status==='hypothesis')).toHaveLength(1);
+  expect(r.entries.find(e=>e.id==='income')?.creditKind).toBe('income');expect(r.entries.find(e=>e.id==='refund')?.creditKind).toBe('refund');
+ });
+ it('does not use mobile top-ups or merchant currency conversion as transfer sources',async()=>{
+  await entry('mobile','a','-1000','unclassified',undefined,'EUR','SYNTHETIC mobile top up');await entry('purchase','a','-1000','unclassified',undefined,'EUR','SYNTHETIC payment currency conversion');await entry('in','b','1000','personal_income');
+  expect((await read()).routes.filter(r=>r.status==='hypothesis')).toHaveLength(0);
+ });
+ it('builds waves before filtering and preserves the entire cross-month wave and stable identity',async()=>{
+  await entry('out','a','-1000','transfer_out','2090-01-31');await entry('in','b','1000','transfer_in','2090-01-31');await group('first',['out','in']);
+  await entry('out-two','b','-700','transfer_out','2090-02-01');await entry('in-two','cash','700','transfer_in','2090-02-01');await group('second',['out-two','in-two']);
+  const full=await read(),february=await read('2090-02-01','2090-02-28');expect(full.waves).toHaveLength(1);expect(february.waves).toEqual(full.waves);expect(february.waves![0]!.routeIds).toEqual(['group:first','group:second']);expect(february.routes).toHaveLength(2);expect(february.counts.credits).toBe(1);expect(february.entries.find(e=>e.id==='in')?.inPeriod).toBe(false);
+ });
+ it('retains navigable context waves beyond the period without inflating in-period credit counts',async()=>{
+  await entry('root','a','1000','business_income','2090-01-01');
+  await entry('out','a','-700','transfer_out','2090-02-10');await entry('in','b','700','transfer_in','2090-02-10');await group('later',['out','in']);
+  const r=await read('2090-01-01','2090-01-31');expect(r.counts.credits).toBe(1);expect(r.waves).toHaveLength(1);expect(r.contextWaves).toHaveLength(1);
+  expect(r.waves![0]!.continuations).toContainEqual({waveId:'group:later',accountId:'a',currency:'EUR',direction:'after',days:40});
+  expect(r.entries.find(e=>e.id==='in')?.inPeriod).toBe(false);expect([...r.contextWaves![0]!.entryIds].sort()).toEqual(['in','out']);
+ });
  it('protects the new HTTP endpoint and serves the read-only module',async()=>{
   await entry('incoming','b','500','business_income','2090-04-01');const store=new WorkspaceStore(db);await store.seed(report());await db.exec('PRAGMA query_only=ON');
   const server=createWorkspaceServer({store,centers:new FinanceCenters(db),waves:new WorkspaceWavesReader(db),staticDirectory:join(process.cwd(),'src/web'),sourceCurrent:true,now:()=>new Date('2090-04-01')});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));

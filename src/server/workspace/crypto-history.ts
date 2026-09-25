@@ -37,11 +37,12 @@ export const cryptoHistorySchema=z.object({
  for(const p of h.prices){const key=`${p.month}:${p.pair}`;if(prices.has(key))ctx.addIssue({code:'custom',message:'PRICE_CONFLICT'});prices.add(key);}
 });
 export type CryptoHistory=z.infer<typeof cryptoHistorySchema>;
-export interface HistoricalCryptoPosition extends Omit<CryptoPosition,'usdMinor'|'parts'> {
+export interface HistoricalCryptoPosition extends Omit<CryptoPosition,'usdMinor'|'parts'|'source'> {
+ source:CryptoPosition['source']|'NearBlocks';
  usdMinor:null;
  parts:Array<CryptoPosition['parts'][number]&{asset:string|null;priceUsdt:string|null;usdt:string|null;eurMinor:string|null}>;
  unpricedCount:number;
- historical:{month:string;priceDate:string;eurUsdt:string|null;quantityBasis:'user_confirmed_constant'|'unknown';holdingSince:string;sources:CryptoHistory['prices']};
+ historical:{month:string;priceDate:string;eurUsdt:string|null;quantityBasis:'user_confirmed_constant'|'unknown'|'ledger'|'ledger_checkpoint'|'ledger_staking';quoteAt?:string;stakingComplete?:boolean;stakingObservations?:Array<{pool:string;at:string;endBlock:string}>;holdingSince:string;sources:CryptoHistory['prices']};
 }
 export type CapitalCryptoPosition=CryptoPosition|HistoricalCryptoPosition;
 

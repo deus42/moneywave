@@ -25,14 +25,16 @@ async function run(){
  const fxRows=parse(fx.bytes,{columns:true,skip_empty_lines:true,bom:true}) as Record<string,string>[];
  if(fxRows.some(r=>r.CURRENCY!=='USD'||r.CURRENCY_DENOM!=='EUR'||r.FREQ!=='D'))throw new Error('BROKER_FX_SOURCE_INVALID');
  const rates=fxRows.map(r=>({date:r.TIME_PERIOD,usdPerEur:r.OBS_VALUE})).sort((a,b)=>a.date.localeCompare(b.date));
- const data=brokerageSchema.parse({provider:'IBKR',accountKey:config.accountKey,currency:'USD',sourceSha256:sha(pdf.bytes),start:source.start,end:source.end,statistics:source.statistics,observations:[...source.observations,{date:config.cash.date,precision:'day',source:'owner',nav:config.cash.minor,cash:config.cash.minor,equities:0,fixedIncome:0}],fx:{source:'ECB',evidenceSha256:sha(fx.bytes),rates}});
+ const data=brokerageSchema.parse({provider:'IBKR',accountKey:config.accountKey,currency:'USD',sourceSha256:sha(pdf.bytes),start:source.start,end:source.end,statistics:source.statistics,cashFlows:source.cashFlows,observations:[...source.observations,{date:config.cash.date,precision:'day',source:'owner',nav:config.cash.minor,cash:config.cash.minor,equities:0,fixedIncome:0}],fx:{source:'ECB',evidenceSha256:sha(fx.bytes),rates}});
  if(data.observations.some(o=>{const r=rates.filter(r=>r.date<=o.date).at(-1);return !r||Date.parse(o.date)-Date.parse(r.date)>7*86400000;}))throw new Error('BROKER_FX_COVERAGE');
  const db=await getDatabase();try{
   const store=new WorkspaceStore(db),before=await store.read(),fingerprint=await ledgerFingerprint(db);
   if(before.report.ledgerDigest!==fingerprint)throw new Error('BROKER_REPORT_SOURCE_STALE');
+  const rawBefore=(await db.get<{report:string;state:string}>(`SELECT r.payload_json AS report,s.payload_json AS state FROM workspace_state s JOIN workspace_reports r ON r.digest=s.report_digest WHERE s.id=1`))!;
   const prior=before.report.brokerage;
   if(prior){
    if(prior.accountKey!==data.accountKey)throw new Error('BROKER_BINDING_CONFLICT');
+   if(prior.cashFlows&&!isDeepStrictEqual(prior.cashFlows,data.cashFlows))throw new Error('BROKER_CASHFLOW_CONFLICT');
    for(const o of prior.observations){const next=data.observations.find(n=>n.date===o.date);if(next&&!isDeepStrictEqual(next,o))throw new Error('BROKER_OBSERVATION_CONFLICT');if(!next)data.observations.push(o);}
    data.observations.sort((a,b)=>a.date.localeCompare(b.date));
   }
@@ -51,13 +53,15 @@ async function run(){
     const digest=sha(bytes);await db.run('INSERT OR IGNORE INTO import_artifacts(id,sha256,encrypted_bytes,size_bytes,parser_kind,parser_version) VALUES(?,?,?,?,?,?)',[`broker:${digest}`,digest,bytes,bytes.length,kind,'1']);
     const saved=await db.get<{encrypted_bytes:Buffer}>('SELECT encrypted_bytes FROM import_artifacts WHERE sha256=?',[digest]);if(!saved||sha(saved.encrypted_bytes)!==digest)throw new Error('BROKER_SOURCE_READBACK_FAILED');
    }
-   const report={...before.report,brokerage:data,ledgerDigest:await ledgerFingerprint(db)},payload=JSON.stringify(report),digest=sha(payload);
+   const report={...JSON.parse(rawBefore.report),brokerage:data,ledgerDigest:await ledgerFingerprint(db)},payload=JSON.stringify(report),digest=sha(payload);
    await db.run('INSERT OR IGNORE INTO workspace_reports(digest,payload_json) VALUES(?,?)',[digest,payload]);
-   const state=JSON.stringify(before.state);
+   const state=rawBefore.state;
    await db.run('INSERT INTO workspace_history(revision,action,before_json,after_json) VALUES(?,?,?,?)',[before.revision+1,'report_refresh',state,state]);
    await db.run('UPDATE workspace_state SET report_digest=?,revision=? WHERE id=1',[digest,before.revision+1]);
    if(protectedBefore!==await protectedDigest())throw new Error('BROKER_LEDGER_CHANGED');
    const after=await store.read();
+   const rawAfter=(await db.get<{report:string;state:string}>(`SELECT r.payload_json AS report,s.payload_json AS state FROM workspace_state s JOIN workspace_reports r ON r.digest=s.report_digest WHERE s.id=1`))!;
+   if(rawAfter.state!==rawBefore.state||!isDeepStrictEqual({...JSON.parse(rawAfter.report),brokerage:undefined,ledgerDigest:undefined},{...JSON.parse(rawBefore.report),brokerage:undefined,ledgerDigest:undefined}))throw new Error('BROKER_RAW_PRESERVATION_FAILED');
    if(!isDeepStrictEqual(after.report.brokerage,data)||!isDeepStrictEqual(after.state,before.state)||!isDeepStrictEqual({...after.report,brokerage:undefined,ledgerDigest:undefined},{...before.report,brokerage:undefined,ledgerDigest:undefined}))throw new Error('BROKER_PRESERVATION_FAILED');
   });
   const countAfter=await counts();

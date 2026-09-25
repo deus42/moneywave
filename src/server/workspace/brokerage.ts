@@ -15,6 +15,7 @@ export const brokerageSchema=z.object({
  provider:z.literal('IBKR'),accountKey:z.string().min(1).max(100),currency:z.literal('USD'),
  sourceSha256:hash,start:z.iso.date(),end:z.iso.date(),
  observations:z.array(brokerObservationSchema).min(1).max(1200),
+ cashFlows:z.array(z.object({date:z.iso.date(),amountMinor:minor})).max(10000).optional(),
  statistics:z.object({twr:z.number().finite(),drawdown:z.number().finite().nonnegative(),
   beginningNav:minor,endingNav:minor,mtm:minor,netDeposits:minor,dividends:minor,interest:minor,fees:minor,other:minor,
   annualReturns:z.array(z.object({year:z.number().int().min(1900).max(2200),twr:z.number().finite()})).max(100)}),
@@ -22,6 +23,7 @@ export const brokerageSchema=z.object({
 }).superRefine((v,ctx)=>{
  if(v.start>v.end||v.observations.some((o,i)=>i>0&&o.date<=v.observations[i-1].date))ctx.addIssue({code:'custom',message:'BROKER_DATES_INVALID'});
  const s=v.statistics;
+ if(v.cashFlows&&(v.cashFlows.some(f=>f.date<v.start||f.date>v.end)||Math.abs(v.cashFlows.reduce((n,f)=>n+f.amountMinor,0)-s.netDeposits)>2))ctx.addIssue({code:'custom',message:'BROKER_CASHFLOW_MISMATCH'});
  if(Math.abs(s.beginningNav+s.mtm+s.netDeposits+s.dividends+s.interest+s.fees+s.other-s.endingNav)>2)ctx.addIssue({code:'custom',message:'BROKER_BRIDGE_MISMATCH'});
  if(v.fx.rates.some((r,i)=>i>0&&r.date<=v.fx.rates[i-1].date))ctx.addIssue({code:'custom',message:'BROKER_FX_DATES_INVALID'});
 });
@@ -31,8 +33,10 @@ export function brokeragePosition(data:Brokerage|undefined,asOf:string):CapitalP
  const observation=data.observations.filter(o=>o.date<=asOf).at(-1);
  if(!observation)return null;
  const fx=data.fx.rates.filter(r=>r.date<=asOf).at(-1);
+ const flows=(data.cashFlows??[]).filter(f=>f.date>observation.date&&f.date<=asOf).reduce((n,f)=>n+BigInt(f.amountMinor),0n);
+ const nav=BigInt(observation.nav)+flows;
  return {id:`broker:${data.accountKey}`,name:'Interactive Brokers',provider:'Interactive Brokers',providerCode:'ibkr',scope:'PERSONAL',type:'brokerage',currency:'USD',
-  nativeMinor:String(observation.nav),reportMinor:fx?new Exact(observation.nav).div(fx.usdPerEur).toFixed(0):null,
+  nativeMinor:String(nav),reportMinor:fx?new Exact(nav.toString()).div(fx.usdPerEur).toFixed(0):null,
   observedAt:observation.date,source:observation.source==='owner'?'owner_cash_confirmation':'IBKR PortfolioAnalyst',status:fx?'known':'missing_rate',
   carriedForward:observation.date<asOf,rate:fx?new Exact(1).div(fx.usdPerEur).toSignificantDigits(20).toString():null,
   rateSource:fx?'ECB':null,publicationDate:fx?.date??null,rateStale:!!fx&&Date.parse(asOf)-Date.parse(fx.date)>7*86400000,

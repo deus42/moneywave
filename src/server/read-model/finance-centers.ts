@@ -89,6 +89,14 @@ export interface CapitalHistoryPoint {
   valuedCount: number;
   missingCount: number;
   manualCount: number;
+  cashMinor?: string;
+  cashValuedCount?: number;
+}
+
+export function capitalCashBreakdown(view: CapitalView) {
+  const cash = view.positions.filter(p => p.type === 'cash' || p.manualEvidence?.kind === 'cash');
+  return {cashMinor: cash.reduce((n,p) => n + BigInt(p.reportMinor ?? 0),0n).toString(),
+    cashValuedCount: cash.filter(p => p.reportMinor !== null).length};
 }
 
 /** Explicit cash facts supplied by a caller, independent of website storage. */
@@ -239,7 +247,7 @@ export class FinanceCenters {
     const history: CapitalHistoryPoint[] = [];
     for (const { period } of periods) {
       const view = await this.capital(monthEnd(period), currency, includePosition,cashOutflows);
-      history.push({ asOf: view.asOf, knownMinor: view.knownNetMinor, valuedCount: view.positions.length - view.unvaluedCount,
+      history.push({ ...capitalCashBreakdown(view), asOf: view.asOf, knownMinor: view.knownNetMinor, valuedCount: view.positions.length - view.unvaluedCount,
         missingCount: view.unvaluedCount, manualCount: view.positions.filter((p) => p.source === "manual_document" || p.source === "manual_cash").length });
     }
     return history;

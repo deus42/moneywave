@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { EncryptedDatabase } from '@/server/db/database';
 import type { CapitalCryptoPosition } from './crypto-history';
 import type { CapitalView } from '@/server/read-model/finance-centers';
+import { capitalCashBreakdown } from '@/server/read-model/finance-centers';
 
 const Exact = Decimal.clone({precision:50,rounding:Decimal.ROUND_HALF_UP});
 const minor = z.number().int().nonnegative().max(1e12);
@@ -45,21 +46,32 @@ export class CryptoStore {
     return digest;
   }
   async positions(asOf:string):Promise<CryptoPosition[]>{
-    const day=[asOf,this.now().toISOString().slice(0,10)].sort()[0];
-    const rows=await this.db.all<{payload_json:string}>(`SELECT payload_json FROM (
-      SELECT payload_json,row_number() OVER (PARTITION BY wallet_key ORDER BY observed_at DESC) AS rank
-      FROM crypto_observations WHERE substr(observed_at,1,10)<=?
-    ) WHERE rank=1 ORDER BY payload_json`,[day]);
-    const fx=await this.db.get<{rate:string;source:string;publicationDate:string}>(`SELECT rate,source,publicationDate FROM (
+    return (await this.positionsForDates([asOf])).get(asOf)??[];
+  }
+  /** Load immutable observations and cached FX once for a dense local timeline. */
+  async positionsForDates(dates:readonly string[]):Promise<Map<string,CryptoPosition[]>>{
+    const through=[...dates].sort().at(-1)??this.now().toISOString().slice(0,10);
+    const rows=await this.db.all<{payload_json:string}>(`SELECT payload_json FROM crypto_observations WHERE substr(observed_at,1,10)<=? ORDER BY observed_at DESC`,[through]);
+    const observations=rows.map(row=>cryptoObservationSchema.parse(JSON.parse(row.payload_json)));
+    const rates=await this.db.all<{rate:string;source:string;publicationDate:string;requestedDate:string}>(`SELECT rate,source,publicationDate,requestedDate FROM (
       SELECT base_currency AS base,quote_currency AS target,rate_text AS rate,source,publication_date AS publicationDate,requested_date AS requestedDate FROM fx_rate_cache
       UNION SELECT source_currency,target_currency,rate_text,source,publication_date,requested_date FROM ledger_entry_valuations WHERE source!='identity'
       UNION SELECT source_currency,target_currency,rate_text,source,publication_date,requested_date FROM balance_snapshot_valuations WHERE source!='identity'
     ) WHERE base='USD' AND target='EUR' AND publicationDate<=? AND requestedDate<=?
-      ORDER BY publicationDate DESC,CASE source WHEN 'ECB' THEN 0 ELSE 1 END,requestedDate DESC LIMIT 1`,[day,day]);
-    const valid=fx&&new Exact(fx.rate).isFinite()&&new Exact(fx.rate).gt(0)?fx:null;
-    return rows.map(row=>({...cryptoObservationSchema.parse(JSON.parse(row.payload_json)),
-      eurMinor:valid?new Exact(JSON.parse(row.payload_json).usdMinor).mul(valid.rate).toFixed(0):null,
-      fx:valid?{...valid,stale:Date.parse(day)-Date.parse(valid.publicationDate)>7*86400000}:null}));
+      ORDER BY publicationDate DESC,CASE source WHEN 'ECB' THEN 0 ELSE 1 END,requestedDate DESC`,[through,through]);
+    return new Map(dates.map(date=>{
+      const day=[date,this.now().toISOString().slice(0,10)].sort()[0];
+      const fx=rates.find(r=>r.publicationDate<=day&&r.requestedDate<=day);
+      const valid=fx&&new Exact(fx.rate).isFinite()&&new Exact(fx.rate).gt(0)?fx:null;
+      const wallets=new Set<string>();
+      const positions=observations.filter(o=>{
+        const key=o.chain+':'+o.account;
+        if(o.observedAt.slice(0,10)>day||wallets.has(key))return false;
+        wallets.add(key);return true;
+      }).map(o=>({...o,eurMinor:valid?new Exact(o.usdMinor).mul(valid.rate).toFixed(0):null,
+        fx:valid?{rate:valid.rate,source:valid.source,publicationDate:valid.publicationDate,stale:Date.parse(day)-Date.parse(valid.publicationDate)>7*86400000}:null}));
+      return [date,positions];
+    }));
   }
 }
 
@@ -67,7 +79,8 @@ export function addCryptoToCapital(base:CapitalView,crypto:CapitalCryptoPosition
   const valued=crypto.filter(p=>p.eurMinor!==null);
   const total=valued.reduce((sum,p)=>sum+BigInt(p.eurMinor!),0n);
   const broker=base.positions.filter(p=>p.type==='brokerage').reduce((n,p)=>n+BigInt(p.reportMinor??0),0n);
-  return {...base,bankNetMinor:(BigInt(base.knownNetMinor)-broker).toString(),brokerMinor:broker.toString(),crypto,cryptoMinor:total.toString(),
+  const cash=capitalCashBreakdown(base);
+  return {...base,...cash,bankAccountMinor:(BigInt(base.knownNetMinor)-broker-BigInt(cash.cashMinor)).toString(),bankNetMinor:(BigInt(base.knownNetMinor)-broker).toString(),brokerMinor:broker.toString(),crypto,cryptoMinor:total.toString(),
     cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),
     knownAssetsMinor:(BigInt(base.knownAssetsMinor)+total).toString(),
     knownNetMinor:(BigInt(base.knownNetMinor)+total).toString(),

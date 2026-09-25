@@ -1,4 +1,4 @@
-import { beforeEach,afterEach,describe,it,expect } from 'vitest';
+import { beforeEach,afterEach,describe,it,expect,vi } from 'vitest';
 import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +36,9 @@ describe('captured crypto NAV (independently synthetic)',()=>{
   await store.save({...observation(),observedAt:'2090-03-11T10:00:00.000Z',usdMinor:10000,parts:[{label:'SYNTHETIC revised NAV',quantity:null,usdMinor:10000}]});
   expect((await store.positions('2090-03-11'))[0].usdMinor).toBe(10000);
   expect((await store.positions('2090-03-10'))[0].usdMinor).toBe(12500);
+  const reads=vi.spyOn(db,'all'),batch=await store.positionsForDates(['2090-03-09','2090-03-10','2090-03-11','2090-03-12']);
+  expect(reads).toHaveBeenCalledTimes(2);reads.mockRestore();
+  expect(batch.get('2090-03-09')).toEqual([]);expect(batch.get('2090-03-10')?.[0]).toMatchObject({usdMinor:12500,eurMinor:null});expect(batch.get('2090-03-11')?.[0]).toMatchObject({usdMinor:10000,eurMinor:'7500'});
  });
  it('rejects conflicting, future and mismatched-source observations without replacing prior evidence',async()=>{
   await store.save(observation());
