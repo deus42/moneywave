@@ -11,19 +11,19 @@ import {investmentWaveEvidence} from './wave-investments';
 import {expandOwnerWaveEvidence} from './wave-owner-evidence';
 import {monoBalanceGaps} from './wave-coverage';
 import {projectWaveFxCost,type WaveFxQuote} from './wave-costs';
-import {applyWaveBalanceAliases} from './wave-policies';
+import {applyWaveBalanceAliases,usableWaveStatementBalances,waveBalanceAccountAt} from './wave-policies';
 
 export interface WaveAccount {id:string;name:string;provider:string;currency:string;type:string;scope:string}
 export interface WaveEntry {
- id:string;accountId:string;amountMinor:string;currency:string;reportMinor:string|null;direction:'debit'|'credit';date:string|null;kind:string;description:string;
+ id:string;accountId:string;amountMinor:string;currency:string;assetDecimals?:number;reportMinor:string|null;direction:'debit'|'credit';date:string|null;kind:string;description:string;
  groupId:string|null;groupStatus:string|null;evidence:string|null;legKind:string|null;
  sources:Array<{parser:string;row:number;id?:string;artifactId?:string;sha256?:string;reference?:string}>;sourceMoney:{minor:string;currency:string}|null;sourceConflict:boolean;
  cashSignal:'withdrawal'|'deposit'|null;transferLike:boolean;inPeriod:boolean;
  explicitFee?:{minor:string;currency:string};
  pending?:boolean;creditKind?:'income'|'refund'|null;
- compensationEntryId?:string;refundDebitId?:string;presentation?:string;
+ compensationEntryId?:string;refundDebitId?:string;refundReportRowId?:string;presentation?:string;
  originalAccountId?:string;
- counterpartyProvider?:string;valuationBasis?:string;
+ counterpartyProvider?:string;counterpartyName?:string;valuationBasis?:string;
  intermediary?:string;sourceRoute?:string[];
  financing?:'statement_credit';
  occurredAt?:string;sourceOrder?:number;origin?:string;provenance?:string;missing?:string;purpose?:string;ownerDate?:string;ownerMoney?:{currency:string;sentMinor:string;receivedMinor:string};
@@ -46,7 +46,7 @@ export interface CashExplanation {
  suggestions:Array<{entryIds:string[];amountMinor:string;differenceMinor:string;estimated:boolean}>;candidatesTruncated:boolean;
 }
 export interface WavesView {
- mapping?:{status:'needs_evidence'|'ready';unresolvedTransfers:Array<{entryId:string;reason:string}>;uncoveredDebitRoots:string[];knownRouteMissingEvidence:number;excludedDetails:number};
+ mapping?:{status:'needs_evidence'|'ready';unresolvedTransfers:Array<{entryId:string;reason:string}>;materialBankTransfers:Array<{entryId:string;reason:string}>;minorBankTransfers:number;investmentCounterpartGaps:number;otherUnresolvedTransfers:number;uncoveredDebitRoots:string[];knownRouteMissingEvidence:number;excludedDetails:number};
  flow?:WaveLineage;
  sourceCoverage?:Array<{kind:string;from:string;to:string;records:number;flows:number;status:string}>;
  investmentEvents?:ReturnType<typeof investmentWaveEvidence>['details'];
@@ -145,11 +145,11 @@ export class WorkspaceWavesReader {
    const establishedFinal=Boolean(reportRow&&!reportRow.excluded&&finalPaymentGroups.has(reportRow.group))||(!reportRow&&(finalPatterns.get(finalPattern(row))??0)>=3);
    const statementTransfer=!establishedFinal&&(sourceCategory==='Перекази'||mcc==='4829'||(meta.statementCategory==='transfer'&&(!reportRow||reportRow.excluded)));
    const correctedExpense=Boolean(correction&&(correction.operationType==='expense'||correction.excluded===false))||Boolean(reportRow&&!reportRow.excluded&&!explicitMovement&&!statementTransfer);
-   const transferLike=!correctedExpense&&(explicitMovement||statementTransfer||(!expenseKinds.has(row.kind)&&!hasMobileTopUpSignal(signal.description)&&!hasMerchantFxPaymentSignal(signal.description)&&(transferKinds.has(row.kind)||hasTransferSignal(signal.description)||hasExternalAccountTransferSignal(signal.description)||(hasFxSignal(signal.description)&&!hasMerchantFxPaymentSignal(signal.description))||cashSignal!==null||row.kind==='unclassified'||(row.kind==='personal_income'&&row.direction==='credit'))));
+   const transferLike=meta.wavePresentation==='account_detail'?false:meta.wavePurpose==='cash_fx'?true:!correctedExpense&&(explicitMovement||statementTransfer||(!expenseKinds.has(row.kind)&&!hasMobileTopUpSignal(signal.description)&&!hasMerchantFxPaymentSignal(signal.description)&&(transferKinds.has(row.kind)||hasTransferSignal(signal.description)||hasExternalAccountTransferSignal(signal.description)||(hasFxSignal(signal.description)&&!hasMerchantFxPaymentSignal(signal.description))||cashSignal!==null||row.kind==='unclassified'||(row.kind==='personal_income'&&row.direction==='credit'))));
    const creditKind=row.direction==='credit'&&(meta.wavePurpose==='refund'||/refund/iu.test(meta.providerType??'')||/^(?:Refund from|Скасування\.|ПОВЕРНЕННЯ КОШТІВ)/iu.test(entry.description)||(/Temporary Hold/iu.test(entry.description)&&meta.detailsType==='CARD'))?'refund':row.direction==='credit'&&meta.statementCategory==='interest'?'income':row.direction==='credit'&&!explicitMovement?(correctedExpense?'refund':row.kind==='business_income'?'income':statementTransfer?null:expenseKinds.has(row.kind)?'refund':null):null;
    const fees=[...new Set(ownSources.flatMap(s=>{const m=JSON.parse(s.metadata);return /^\d+$/u.test(String(m.explicitFeeMinor))&&BigInt(m.explicitFeeMinor)>0n&&m.explicitFeeCurrency?[JSON.stringify({minor:m.explicitFeeMinor,currency:m.explicitFeeCurrency})]:[];}))];
    const source=ownSources.find(s=>s.parser!=='privat_fop_journal')??ownSources[0];
-   return {...entry,...(fees.length===1?{explicitFee:JSON.parse(fees[0]!)}:{}),creditKind,date:day(row.date),reportMinor:row.currency==='EUR'?row.amountMinor:row.reportMinor,sources:ownSources.map(s=>({parser:s.parser,row:s.row,id:s.id,artifactId:s.artifactId,sha256:s.sha256})),sourceMoney,sourceConflict,cashSignal,transferLike:meta.statementCategory==='interest'||/^Card (?:payment|refund)$/iu.test(meta.providerType??'')?false:transferLike,inPeriod:row.date?row.date>=range.from&&row.date<=range.to:includeUndated,sourceOrder:source?(source.parser==='erste_personal'||source.parser==='zen_personal'?source.row:-source.row):0,...(meta.waveOrigin?{origin:meta.waveOrigin}:{}),...(meta.waveCompensationEntryId?{compensationEntryId:meta.waveCompensationEntryId}:{}),...(meta.waveRefundDebitId?{refundDebitId:meta.waveRefundDebitId}:{}),...(meta.wavePresentation?{presentation:meta.wavePresentation}:{}),...(meta.waveProvenance?{provenance:meta.waveProvenance}:{}),...(meta.waveMissing?{missing:meta.waveMissing}:{}),...(meta.wavePurpose?{purpose:meta.wavePurpose}:{}),...(['interest','bank_fee'].includes(meta.statementCategory??'')?{presentation:'account_detail',purpose:'account_adjustment',...(meta.statementCategory==='bank_fee'&&entry.direction==='debit'?{kind:'explicit_fee',explicitFee:{minor:abs(BigInt(entry.amountMinor)).toString(),currency:entry.currency}}:{})}:{}),...(meta.waveManualDate?{ownerDate:meta.waveManualDate,ownerMoney:{currency:meta.waveManualCurrency!,sentMinor:meta.waveManualSentMinor!,receivedMinor:meta.waveManualReceivedMinor!}}:{})};
+   return {...entry,...(fees.length===1?{explicitFee:JSON.parse(fees[0]!)}:{}),creditKind,date:day(row.date),reportMinor:row.currency==='EUR'?row.amountMinor:row.reportMinor,sources:ownSources.map(s=>({parser:s.parser,row:s.row,id:s.id,artifactId:s.artifactId,sha256:s.sha256})),sourceMoney,sourceConflict,cashSignal,transferLike:meta.statementCategory==='interest'||/^Card (?:payment|refund)$/iu.test(meta.providerType??'')?false:transferLike,inPeriod:row.date?row.date>=range.from&&row.date<=range.to:includeUndated,sourceOrder:source?(source.parser==='erste_personal'||source.parser==='zen_personal'?source.row:-source.row):0,...(meta.waveOrigin?{origin:meta.waveOrigin}:{}),...(meta.waveCompensationEntryId?{compensationEntryId:meta.waveCompensationEntryId}:{}),...(meta.waveRefundDebitId?{refundDebitId:meta.waveRefundDebitId}:{}),...(meta.waveRefundReportRowId?{refundReportRowId:meta.waveRefundReportRowId}:{}),...(meta.waveCounterpartyProvider?{counterpartyProvider:meta.waveCounterpartyProvider}:{}),...(meta.waveCounterpartyName?{counterpartyName:meta.waveCounterpartyName}:{}),...(meta.wavePresentation?{presentation:meta.wavePresentation}:{}),...(meta.waveProvenance?{provenance:meta.waveProvenance}:{}),...(meta.waveMissing?{missing:meta.waveMissing}:{}),...(meta.wavePurpose?{purpose:meta.wavePurpose}:{}),...(['interest','bank_fee'].includes(meta.statementCategory??'')?{presentation:'account_detail',purpose:'account_adjustment',...(meta.statementCategory==='bank_fee'&&entry.direction==='debit'?{kind:'explicit_fee',explicitFee:{minor:abs(BigInt(entry.amountMinor)).toString(),currency:entry.currency}}:{})}:{}),...(meta.waveManualDate?{ownerDate:meta.waveManualDate,ownerMoney:{currency:meta.waveManualCurrency!,sentMinor:meta.waveManualSentMinor!,receivedMinor:meta.waveManualReceivedMinor!}}:{})};
   });
   for(const e of entries){
    if(e.creditKind==='refund'){e.presentation='account_detail';e.transferLike=false;}
@@ -164,7 +164,7 @@ export class WorkspaceWavesReader {
   }
   const policyRows=await this.db.all<{id:string;payload:string}>(`SELECT entity_id AS id,safe_details_json AS payload FROM audit_events WHERE event_code='WAVE_OWNER_SOURCE_POLICY' AND rowid IN (SELECT MAX(rowid) FROM audit_events WHERE event_code='WAVE_OWNER_SOURCE_POLICY' GROUP BY entity_id)`);
   const policies=new Map(policyRows.map(p=>[p.id,JSON.parse(p.payload) as Record<string,unknown>]));
-  applyWaveBalanceAliases(entries,accounts,policies.get('accounts')?.balanceAliases);
+  const balanceAliases=applyWaveBalanceAliases(entries,accounts,policies.get('accounts')?.balanceAliases);
   const ownerZenRoutes=policies.get('zen')?.routes;
   const salaryLabel=policies.get('accounts')?.salaryLabel;
   if(typeof salaryLabel==='string'&&salaryLabel.trim())for(const e of entries)if(e.kind==='business_income')e.origin=salaryLabel;
@@ -187,13 +187,17 @@ export class WorkspaceWavesReader {
    }
   }
   const investment=investmentWaveEvidence(report,range,today,policies.get('near'));accounts.push(...investment.accounts);entries.push(...investment.entries);
-  for(const provider of new Set(entries.flatMap(e=>e.counterpartyProvider?[e.counterpartyProvider]:[])))if(!accounts.some(a=>a.provider===provider))accounts.push({id:`boundary:${provider}`,provider,name:provider==='binance'?'Binance':provider,currency:'MULTI',type:'declared_custody',scope:'OWNER_CONFIRMED_ROUTE'});
+  for(const provider of new Set(entries.flatMap(e=>e.counterpartyProvider?[e.counterpartyProvider]:[]))){
+   if(accounts.some(a=>a.provider===provider))continue;
+   const label=provider==='olya'?entries.find(e=>e.counterpartyProvider===provider&&e.intermediary?.trim())?.intermediary?.trim():undefined;
+   accounts.push({id:`boundary:${provider}`,provider,name:label??(provider==='binance'?'Binance':'Посередник'),currency:'MULTI',type:'declared_custody',scope:'OWNER_CONFIRMED_ROUTE'});
+  }
   const ownerRates=await this.db.all<WaveFxQuote>(`SELECT DISTINCT requested_date AS date,source_currency AS currency,rate_text AS rate,source,publication_date AS publicationDate FROM ledger_entry_valuations WHERE target_currency='EUR' AND source_currency<>'EUR' ORDER BY requested_date`);
   for(const r of report.brokerage?.fx.rates??[])ownerRates.push({date:r.date,currency:'USD',rate:new Decimal(1).div(r.usdPerEur).toSignificantDigits(24).toString(),source:'ECB',publicationDate:r.date});
   costs.push(...expandOwnerWaveEvidence(entries,accounts,state,ownerRates,range));
   for(const a of accounts)accountMap.set(a.id,a);
   for(const a of investment.accounts)accountMap.set(a.id,a);
-  const openingEvidence=await this.db.all<{accountId:string;minor:string;date:string;entryId:string|null}>(`SELECT b.account_id AS accountId,CAST(b.balance_minor AS TEXT) AS minor,b.observed_at AS date,(SELECT t.ledger_entry_id FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id WHERE t.source_record_id=b.source_record_id AND e.account_id=b.account_id LIMIT 1) AS entryId FROM balance_snapshots b WHERE b.evidence_kind='statement' ORDER BY b.observed_at,b.rowid`);
+  const openingEvidence=usableWaveStatementBalances(await this.db.all<{accountId:string;minor:string;date:string;entryId:string|null}>(`SELECT b.account_id AS accountId,CAST(b.balance_minor AS TEXT) AS minor,b.observed_at AS date,(SELECT t.ledger_entry_id FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id WHERE t.source_record_id=b.source_record_id AND e.account_id=b.account_id LIMIT 1) AS entryId FROM balance_snapshots b WHERE b.evidence_kind='statement' ORDER BY b.observed_at,b.rowid`)).map(b=>({...b,accountId:waveBalanceAccountAt(b.accountId,b.date,balanceAliases)}));
   const creditProviders=policies.get('accounts')?.creditProviders;
   const mayUseCredit=(accountId:string)=>Array.isArray(creditProviders)&&creditProviders.includes(accountMap.get(accountId)?.provider)&&accountMap.get(accountId)?.scope==='PERSONAL';
   for(const e of entries){const proofs=openingEvidence.filter(p=>p.entryId===e.id&&p.accountId===e.accountId);if(mayUseCredit(e.accountId)&&proofs.length&&proofs.every(p=>BigInt(p.minor)<0n))e.financing='statement_credit';}
@@ -232,7 +236,12 @@ export class WorkspaceWavesReader {
   const bankCoverage=[...new Set(raw.map(e=>accountMap.get(e.accountId)?.provider).filter((p):p is string=>!!p&&p!=='cash'))].map(provider=>{const es=raw.filter(e=>accountMap.get(e.accountId)?.provider===provider),dates=es.flatMap(e=>e.date?[e.date]:[]).sort();return {kind:provider,from:dates[0]??'',to:dates.at(-1)??'',records:es.length,flows:entries.filter(e=>accountMap.get(e.accountId)?.provider===provider&&(e.direction==='credit'||e.transferLike)).length,status:'available_statements'};});
   const unresolvedTransfers=entries.filter(e=>!e.groupId&&!e.origin&&!e.counterpartyProvider&&e.presentation!=='account_detail'&&e.kind!=='business_income'&&e.creditKind!=='income'&&(e.transferLike||e.pending)).map(e=>({entryId:e.id,reason:e.missing??(e.direction==='credit'?'source_not_mapped':'recipient_not_mapped')}));
   const unresolvedIds=new Set(unresolvedTransfers.map(e=>e.entryId));
+  const investmentProviders=new Set(['ibkr','near','binance','ethereum']);
+  const bankUnresolved=unresolvedTransfers.filter(u=>{const account=accountMap.get(entryMap.get(u.entryId)?.accountId??'');return account&&account.type!=='cash'&&!investmentProviders.has(account.provider);});
+  const materialBankTransfers=bankUnresolved.filter(u=>{const minor=entryMap.get(u.entryId)?.reportMinor;return minor===null||minor===undefined||abs(BigInt(minor))>=10000n;});
+  const investmentCounterpartGaps=unresolvedTransfers.filter(u=>investmentProviders.has(accountMap.get(entryMap.get(u.entryId)?.accountId??'')?.provider??'')).length;
+  const otherUnresolvedTransfers=unresolvedTransfers.length-bankUnresolved.length-investmentCounterpartGaps;
   const uncoveredDebitRoots=flow.roots.filter(r=>r.kind==='unknown'&&r.id.startsWith('gap:')).map(r=>r.id);
-  return {flow,investmentEvents:investment.details,mapping:{status:unresolvedTransfers.length||uncoveredDebitRoots.length?'needs_evidence':'ready',unresolvedTransfers,uncoveredDebitRoots,knownRouteMissingEvidence:entries.filter(e=>(e.origin||e.counterpartyProvider)&&e.missing).length,excludedDetails:entries.filter(e=>e.presentation==='account_detail').length},sourceCoverage:[...bankCoverage,...investment.coverage],range:visibleRange,waves,contextWaves,accounts,entries:kept,routes,cash,contextCash,counts:{credits:entries.filter(e=>e.inPeriod&&e.direction==='credit'&&!e.pending).length,confirmed:visibleRoutes.filter(r=>r.status==='confirmed').length,unlinked:visibleRoutes.filter(r=>r.status==='unlinked'&&r.entryIds.some(id=>unresolvedIds.has(id))).length,hypotheses:visibleRoutes.filter(r=>r.status==='hypothesis').length,undated:undated.length+entries.filter(e=>!e.date&&!e.pending).length,omittedCandidates}};
+  return {flow,investmentEvents:investment.details,mapping:{status:materialBankTransfers.length||otherUnresolvedTransfers||uncoveredDebitRoots.length?'needs_evidence':'ready',unresolvedTransfers,materialBankTransfers,minorBankTransfers:bankUnresolved.length-materialBankTransfers.length,investmentCounterpartGaps,otherUnresolvedTransfers,uncoveredDebitRoots,knownRouteMissingEvidence:entries.filter(e=>(e.origin||e.counterpartyProvider)&&e.missing).length,excludedDetails:entries.filter(e=>e.presentation==='account_detail').length},sourceCoverage:[...bankCoverage,...investment.coverage],range:visibleRange,waves,contextWaves,accounts,entries:kept,routes,cash,contextCash,counts:{credits:entries.filter(e=>e.inPeriod&&e.direction==='credit'&&!e.pending).length,confirmed:visibleRoutes.filter(r=>r.status==='confirmed').length,unlinked:visibleRoutes.filter(r=>r.status==='unlinked'&&r.entryIds.some(id=>unresolvedIds.has(id))).length,hypotheses:visibleRoutes.filter(r=>r.status==='hypothesis').length,undated:undated.length+entries.filter(e=>!e.date&&!e.pending).length,omittedCandidates}};
  }
 }

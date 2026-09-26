@@ -5,7 +5,7 @@ import {nearMarketValue} from './near-ledger';
 import type {NearEvent} from './near-ledger';
 import {z} from 'zod';
 const Exact=Decimal.clone({precision:80});
-const nearPolicySchema=z.object({exchangePeers:z.array(z.string()).default([]),assets:z.array(z.object({id:z.string(),symbol:z.string(),decimals:z.number().int().min(0).max(24)})).default([]),fundingCohorts:z.array(z.object({from:z.iso.date(),to:z.iso.date(),peer:z.string(),origin:z.string(),via:z.array(z.string())})).default([])});
+const nearPolicySchema=z.object({exchangePeers:z.array(z.string()).default([]),assets:z.array(z.object({id:z.string(),symbol:z.string(),decimals:z.number().int().min(0).max(24)})).default([]),fundingSources:z.array(z.string()).default([]),fundingCohorts:z.array(z.object({from:z.iso.date(),to:z.iso.date(),peer:z.string(),origin:z.string(),via:z.array(z.string())})).default([])});
 export interface InvestmentWaveDetail {event:NearEvent;role:'failed'|'transaction_evidence'|'staking'|'internal_position'|'external_transfer'|'unclassified_token';entryId:string|null;marketEurMinor:string|null;valuationBasis:string|null}
 export function investmentWaveEvidence(report:WorkspaceReport,range:{from:string;to:string},today:string,nearPolicy?:Record<string,unknown>){
  const accounts:WaveAccount[]=[],entries:WaveEntry[]=[],coverage:Array<{kind:string;from:string;to:string;records:number;flows:number;status:string}>=[];
@@ -52,6 +52,10 @@ export function investmentWaveEvidence(report:WorkspaceReport,range:{from:string
    const cohorts=policy.fundingCohorts.filter(c=>e.direction==='credit'&&receipt.from===c.peer&&e.date!>=c.from&&e.date!<=c.to);
    if(cohorts.length>1)throw new Error('WAVE_NEAR_COHORT_CONFLICT');
    if(cohorts.length===1){e.origin=cohorts[0]!.origin;e.sourceRoute=cohorts[0]!.via;e.purpose='investment_contribution';e.provenance='owner_route_and_chain';e.missing='Джерело підтверджене; денна оцінка NEAR не є сумою банківського переказу';}
+   if(e.direction==='credit'&&!e.origin&&!e.counterpartyProvider&&policy.fundingSources.length===2&&policy.fundingSources.some(s=>/privat/iu.test(s))&&policy.fundingSources.some(s=>/ibkr/iu.test(s))){
+    e.origin='Приват (старий баланс) або IBKR';e.purpose='investment_contribution';e.provenance='owner_source_constraint';
+    e.missing='Клас джерела підтверджений власником; конкретний банківський переказ і біржове виконання не зіставлені';
+   }
   }
   // Every fungible-token event remains inspectable. Only identified quantities
   // enter asset queues; mint/burn layers never duplicate native wrap principal.
@@ -64,7 +68,7 @@ export function investmentWaveEvidence(report:WorkspaceReport,range:{from:string
    // EUR/USDT is observed. USDC is not assumed to equal either USD or USDT.
    const price=token.symbol==='USDT'?n.prices.find(p=>p.date===date):undefined;
    const eur=e.asset==='wrap.near'?nearMarketValue(n,date,q.toFixed())?.eurMinor??null:price?q.div(price.eurUsdt).mul(100).toFixed(0):null,peer=incoming?e.from:e.to,isExchange=exchangePeers.has(peer);
-   entries.push({...entry(`near-token:${e.id}`,accountId,date,minor.toFixed(0),token.symbol,eur,`${token.symbol} · ${e.method}`,'NearBlocks token',i+1),occurredAt:e.at,kind:isExchange?'unlinked_transfer':'investment_activity',purpose:isExchange?'investment_transfer':'investment_return',origin:incoming&&!isExchange?'Результат криптопозиції NEAR':undefined,provenance:'chain',presentation:isExchange?undefined:'account_detail',transferLike:isExchange,counterpartyProvider:isExchange?'binance':undefined,valuationBasis:eur!==null?'daily_market':'missing_token_price',missing:isExchange?'Біржове виконання та комісія поза покриттям':undefined,sources:[{parser:'NearBlocks token',row:i+1,id:e.id,reference:e.transaction}]});
+   entries.push({...entry(`near-token:${e.id}`,accountId,date,minor.toFixed(0),token.symbol,eur,`${token.symbol} · ${e.method}`,'NearBlocks token',i+1),assetDecimals:token.decimals,occurredAt:e.at,kind:isExchange?'unlinked_transfer':'investment_activity',purpose:isExchange?'investment_transfer':'investment_return',origin:incoming&&!isExchange?'Результат криптопозиції NEAR':undefined,provenance:'chain',presentation:isExchange?undefined:'account_detail',transferLike:isExchange,counterpartyProvider:isExchange?'binance':undefined,valuationBasis:eur!==null?'daily_market':'missing_token_price',missing:isExchange?'Біржове виконання та комісія поза покриттям':undefined,sources:[{parser:'NearBlocks token',row:i+1,id:e.id,reference:e.transaction}]});
   }
   // Transaction fees consume native lots once. Their receipts carry principal separately.
   for(const e of n.events.filter(e=>e.kind==='transaction'&&e.from===n.account&&new Exact(e.fee??0).gt(0))){const date=e.at.slice(0,10);if(date>today)continue;const q=new Exact(e.fee!).neg(),value=nearMarketValue(n,date,q.toFixed());entries.push({...entry(`near-fee:${e.id}`,accountId,date,q.mul('1e24').toFixed(0),'NEAR',value?.eurMinor??null,'Комісія мережі NEAR','NearBlocks transaction',0),occurredAt:e.at,kind:'explicit_fee',transferLike:false,presentation:'account_detail',explicitFee:{minor:q.abs().mul('1e24').toFixed(0),currency:'NEAR'},missing:undefined,sources:[{parser:'NearBlocks transaction',row:0,id:e.id,reference:e.transaction}]});}

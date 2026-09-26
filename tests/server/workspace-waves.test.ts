@@ -88,6 +88,37 @@ describe('complete Waves read model',()=>{
   expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toContain('therapist');
   expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toContain('rent-old');
  });
+ it('keeps exact owner-confirmed support terminal and shows an intermediary cash route without a fabricated receipt',async()=>{
+  await entry('salary','a','20000','business_income','2090-02-09');
+  await entry('support','a','-3000','transfer_out',undefined,'EUR','SYNTHETIC family');
+  await entry('cash-purchase','a','-5000','terminal_personal_expense',undefined,'EUR','SYNTHETIC intermediary');
+  await db.run("INSERT INTO import_artifacts(id,sha256,encrypted_bytes,size_bytes,parser_kind,parser_version) VALUES('owner-artifact',?,X'01',1,'synthetic','1')",['a'.repeat(64)]);
+  await db.run("INSERT INTO import_batches(id,artifact_id,status,row_count) VALUES('owner-batch','owner-artifact','committed',2)");
+  for(const [i,id,metadata,amount] of [
+   [1,'support',{mcc:'4829',wavePurpose:'family_support',wavePresentation:'account_detail',waveProvenance:'historical_owner_confirmation'},-3000],
+   [2,'cash-purchase',{mcc:'4829',wavePurpose:'cash_fx',waveVia:'SYNTHETIC intermediary',waveCounterpartyProvider:'olya',waveProvenance:'owner_confirmed_cash_route',waveMissing:'SYNTHETIC receipt missing'},-5000],
+  ] as const){
+   await db.run("INSERT INTO source_records(id,batch_id,source_row_number,dedupe_fingerprint,row_state,source_metadata_json) VALUES(?,?,?,?, 'posted', ?)",[id+'-source','owner-batch',i,String(i).repeat(64),JSON.stringify(metadata)]);
+   await db.run("INSERT INTO transaction_evidence(id,ledger_entry_id,source_record_id,observed_amount_minor,observed_currency,observed_direction) VALUES(?,?,?,?, 'EUR','debit')",[id+'-evidence',id,id+'-source',amount]);
+  }
+  const result=await read();
+  expect(result.entries.find(e=>e.id==='support')).toMatchObject({presentation:'account_detail',transferLike:false,purpose:'family_support'});
+  expect(result.flow?.allocations.support).toEqual([{rootId:'root:salary',minor:'3000'}]);
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toContain('support');
+  expect(result.entries.find(e=>e.id==='cash-purchase')).toMatchObject({counterpartyProvider:'olya',transferLike:true,purpose:'cash_fx'});
+  expect(result.accounts.find(a=>a.id==='boundary:olya')?.name).toBe('SYNTHETIC intermediary');
+  expect(result.flow?.links.find(l=>l.entryIds.includes('cash-purchase'))).toMatchObject({from:'a',to:'boundary:olya',status:'owner_confirmed'});
+  expect(result.flow?.links.some(l=>l.from==='boundary:olya'&&l.to==='cash')).toBe(false);
+ });
+ it('keeps small transfers and investment coverage separate from material bank gaps',async()=>{
+  await account('uah','UAH');
+  await entry('small','a','-9900');await entry('material','a','-10000');await entry('unvalued','uah','-300000','transfer_out',undefined,'UAH');
+  const result=await read();
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId).sort()).toEqual(['material','small','unvalued']);
+  expect(result.mapping?.materialBankTransfers.map(x=>x.entryId).sort()).toEqual(['material','unvalued']);
+  expect(result.mapping?.minorBankTransfers).toBe(1);
+  expect(result.mapping?.investmentCounterpartGaps).toBe(0);
+ });
  it('keeps exact same-account reversals and stated refunds out of unknown routes',async()=>{
   await entry('exchange','a','-85','unclassified',undefined,'EUR','SYNTHETIC currency exchange');
   await entry('reversal','a','85','unclassified',undefined,'EUR','SYNTHETIC currency exchange reversal');

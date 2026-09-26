@@ -18,13 +18,13 @@ import {PrivatPersonalStatementAdapter} from '../src/server/import/privat-person
 import {ImportRepository} from '../src/server/import/repository';
 import {parseMinorUnits} from '../src/domain/money';
 import {foreignStatementCategory} from '../src/domain/foreign-statement-semantics';
-import {applyHistoryPlan,emptyHistoryPlan,normalizedBankTimestamp,uniqueBalanceBridge,uniqueFeePairs,type HistoryPair} from '../src/server/reconciliation/history-mapping';
+import {applyHistoryPlan,emptyHistoryPlan,normalizedBankTimestamp,uniqueBalanceBridge,uniqueFeePairs,uniqueRepeatedRoutePairs,type HistoryPair} from '../src/server/reconciliation/history-mapping';
 import type {OwnershipTarget} from '../src/server/import/types';
 
 const sha=(b:Buffer)=>createHash('sha256').update(b).digest('hex');
 const privateSchema=z.object({
  superseded:z.array(z.object({groupId:z.string(),entryIds:z.array(z.string()).min(2),reason:z.string().min(1)})).default([]),
- pairs:z.array(z.object({debitIds:z.array(z.string()).min(1),creditIds:z.array(z.string()).min(1),evidence:z.enum(['owner_exchange','owner_loan_return','source_account_exact','source_fee_exact']),fee:z.object({minor:z.string().regex(/^\d+$/u),currency:z.string()}).optional()})).default([]),
+ pairs:z.array(z.object({debitIds:z.array(z.string()).min(1),creditIds:z.array(z.string()).min(1),evidence:z.enum(['owner_exchange','owner_loan_return','source_account_exact','source_account_gap','source_fee_exact','confirmed_route_pattern']),fee:z.object({minor:z.string().regex(/^\d+$/u),currency:z.string()}).optional()})).default([]),
  annotations:z.array(z.object({entryId:z.string(),values:z.record(z.string().regex(/^wave[A-Z]/u),z.string().max(2000))})).default([]),
  sourcePolicies:z.array(z.object({id:z.enum(['near','zen','intermediaries','accounts','cash','dispositions']),values:z.record(z.string(),z.unknown())})).default([]),
 });
@@ -36,7 +36,7 @@ async function buildPlan(db:EncryptedDatabase,identifierKey:Buffer,owner:z.infer
  const ownership=new Map<string,OwnershipTarget>();
  for(const a of accounts)if(a.hash)ownership.set(a.hash,{accountId:a.id,ownerScope:a.scope});
  for(const i of instruments)ownership.set(i.hash,{accountId:i.accountId,instrumentId:i.id,ownerScope:accounts.find(a=>a.id===i.accountId)!.scope});
- const entries=await db.all<{id:string;accountId:string;date:string;currency:string;minor:string;direction:string;description:string;groupId:string|null}>(`SELECT e.id,e.account_id AS accountId,e.occurred_at AS date,e.currency,CAST(e.amount_minor AS TEXT) AS minor,e.direction,COALESCE(e.private_description,'') AS description,(SELECT l.movement_group_id FROM movement_legs l JOIN movement_groups g ON g.id=l.movement_group_id WHERE l.ledger_entry_id=e.id AND g.status IN ('confirmed','reconciled')) AS groupId FROM ledger_entries e`);
+ const entries=await db.all<{id:string;accountId:string;date:string;currency:string;minor:string;direction:string;description:string;groupId:string|null;groupEvidence:string|null}>(`SELECT e.id,e.account_id AS accountId,e.occurred_at AS date,e.currency,CAST(e.amount_minor AS TEXT) AS minor,e.direction,COALESCE(e.private_description,'') AS description,(SELECT l.movement_group_id FROM movement_legs l JOIN movement_groups g ON g.id=l.movement_group_id WHERE l.ledger_entry_id=e.id AND g.status IN ('confirmed','reconciled')) AS groupId,(SELECT g.evidence_kind FROM movement_legs l JOIN movement_groups g ON g.id=l.movement_group_id WHERE l.ledger_entry_id=e.id AND g.status IN ('confirmed','reconciled')) AS groupEvidence FROM ledger_entries e`);
  for(const e of entries){const after=normalizedBankTimestamp(e.date);if(after!==e.date)plan.dates.push({id:e.id,before:e.date,after});e.date=after;}
  for(const correction of owner.superseded){
   const status=await db.get<{status:string}>('SELECT status FROM movement_groups WHERE id=?',[correction.groupId]);
@@ -135,6 +135,7 @@ async function buildPlan(db:EncryptedDatabase,identifierKey:Buffer,owner:z.infer
   return {...e,fee:fees.find(f=>f.id===e.id)?.minor??'0',targets:[...targets],eligible:!taken.has(e.id)&&transferShape};
  });
  for(const p of uniqueFeePairs(candidates.filter(e=>e.direction==='debit'),candidates.filter(e=>e.direction==='credit')))addPair({debitIds:[p.debit.id],creditIds:[p.credit.id],evidence:BigInt(p.debit.fee)>0n?'source_fee_exact':'source_account_exact',...(BigInt(p.debit.fee)>0n?{fee:{minor:p.debit.fee,currency:p.debit.currency}}:{})});
+ for(const p of uniqueRepeatedRoutePairs(entries,taken))addPair({debitIds:[p.debit.id],creditIds:[p.credit.id],evidence:'confirmed_route_pattern'});
  for(const a of owner.annotations){const ms=evidence.filter(e=>e.entryId===a.entryId).map(e=>metadata.get(e.sourceId)!);if(!ms.length)throw new Error('OWNER_SOURCE_MISSING');if(ms.some(m=>Object.entries(a.values).some(([k,v])=>m[k]!==v)))plan.annotations.push(a);}
  const cash=await db.all<{id:string;currency:string}>("SELECT id,currency FROM accounts WHERE account_type='cash'");
  for(const e of entries){if(taken.has(e.id)||e.direction!=='credit'||accounts.find(a=>a.id===e.accountId)?.provider!=='erste')continue;const ms=(evidenceByEntry.get(e.id)??[]).map(t=>metadata.get(t.sourceId)!);if(!ms.some(m=>m.statementCategory==='cash deposit'))continue;const matches=cash.filter(c=>c.currency===e.currency);if(matches.length===1)plan.cashLegs.push({bankId:e.id,accountId:matches[0]!.id,currency:e.currency,minor:(-BigInt(e.minor)).toString(),date:e.date});}

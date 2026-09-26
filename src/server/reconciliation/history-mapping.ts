@@ -3,7 +3,7 @@ import type {EncryptedDatabase} from '@/server/db/database';
 import type {NormalizedObservation} from '@/server/import/types';
 import {resolvePrivatFxOrder,type PrivatFxOrderResolution} from './privat-fx-orders';
 
-export interface HistoryPair {debitIds:string[];creditIds:string[];evidence:'source_account_exact'|'source_fee_exact'|'owner_exchange'|'owner_loan_return';fee?:{minor:string;currency:string};note?:string}
+export interface HistoryPair {debitIds:string[];creditIds:string[];evidence:'source_account_exact'|'source_account_gap'|'source_fee_exact'|'confirmed_route_pattern'|'owner_exchange'|'owner_loan_return';fee?:{minor:string;currency:string};note?:string}
 export interface HistoryAnnotation {entryId:string;values:Record<string,string>}
 export interface HistorySourcePolicy {id:string;values:Record<string,unknown>}
 export interface HistoryPlan {
@@ -24,6 +24,27 @@ const abs=(n:bigint)=>n<0n?-n:n;
 export function uniqueFeePairs<T extends {id:string;accountId:string;currency:string;date:string;minor:string;fee:string;eligible:boolean;targets:string[]}>(debits:T[],credits:T[]):Array<{debit:T;credit:T}>{
  const edges=debits.flatMap(d=>d.eligible?credits.filter(c=>c.eligible&&d.accountId!==c.accountId&&d.currency===c.currency&&BigInt(c.minor)>0n&&abs(BigInt(d.minor))-BigInt(d.fee)===BigInt(c.minor)&&Math.abs(Date.parse(d.date)-Date.parse(c.date))<=7*86400000&&(d.targets.includes(c.accountId)||c.targets.includes(d.accountId))).map(c=>({debit:d,credit:c})):[]);
  return edges.filter(e=>edges.filter(x=>x.debit.id===e.debit.id).length===1&&edges.filter(x=>x.credit.id===e.credit.id).length===1);
+}
+/** Resolve identical top-up amounts only when the exact card route has repeated confirmed history. */
+export function uniqueRepeatedRoutePairs<T extends {id:string;accountId:string;currency:string;date:string;minor:string;direction:string;description:string;groupId:string|null;groupEvidence:string|null}>(entries:T[],taken:Set<string>):Array<{debit:T;credit:T}>{
+ const groups=new Map<string,T[]>();
+ for(const entry of entries)if(entry.groupId){const list=groups.get(entry.groupId)??[];list.push(entry);groups.set(entry.groupId,list);}
+ const signature=(debit:T,credit:T)=>JSON.stringify([debit.accountId,debit.description,debit.currency,credit.accountId,credit.description]);
+ const history=new Map<string,Set<string>>();
+ for(const legs of groups.values()){
+  if(legs.length!==2)continue;
+  const debit=legs.find(e=>e.direction==='debit'),credit=legs.find(e=>e.direction==='credit');
+  if(!debit||!credit||!['automatic_exact','source_account_exact','confirmed_route_pattern'].includes(debit.groupEvidence??'')||debit.groupEvidence!==credit.groupEvidence||debit.accountId===credit.accountId||!debit.description||!credit.description||debit.currency!==credit.currency||debit.date.slice(0,10)!==credit.date.slice(0,10)||-BigInt(debit.minor)!==BigInt(credit.minor))continue;
+  const key=signature(debit,credit),dates=history.get(key)??new Set<string>();dates.add(debit.date.slice(0,10));history.set(key,dates);
+ }
+ const available=entries.filter(e=>!e.groupId&&!taken.has(e.id));
+ const edges=[] as Array<{debit:T;credit:T}>;
+ for(const debit of available.filter(e=>e.direction==='debit'&&BigInt(e.minor)<0n))for(const credit of available.filter(e=>e.direction==='credit'&&BigInt(e.minor)>0n)){
+  if(debit.accountId===credit.accountId||debit.currency!==credit.currency||-BigInt(debit.minor)!==BigInt(credit.minor)||debit.date.slice(0,10)!==credit.date.slice(0,10))continue;
+  if([...(history.get(signature(debit,credit))??[])].filter(day=>day<debit.date.slice(0,10)).length<2)continue;
+  edges.push({debit,credit});
+ }
+ return edges.filter(edge=>edges.filter(e=>e.debit.id===edge.debit.id).length===1&&edges.filter(e=>e.credit.id===edge.credit.id).length===1);
 }
 export function uniqueBalanceBridge<T extends {accountId:string;from:string;to:string;minor:bigint}>(gaps:T[],date:string,minor:bigint){const fits=gaps.filter(g=>g.from<=date&&date<=g.to&&g.minor===minor);return fits.length===1?fits[0]:null;}
 async function evidence(db:EncryptedDatabase,sourceId:string,entryId:string,o:NormalizedObservation){
@@ -77,10 +98,17 @@ export async function applyHistoryPlan(db:EncryptedDatabase,plan:HistoryPlan){
    const ids=[...p.debitIds,...p.creditIds];if(!p.debitIds.length||!p.creditIds.length||new Set(ids).size!==ids.length)throw new Error('HISTORY_PAIR_INVALID');
    const entries=[];
    for(const id of ids){
-    const row=await db.get<{id:string;amount:string;currency:string;direction:string}>(`SELECT id,CAST(amount_minor AS TEXT) AS amount,currency,direction FROM ledger_entries WHERE id=?`,[id]);
+    const row=await db.get<{id:string;amount:string;currency:string;direction:string;date:string}>(`SELECT id,CAST(amount_minor AS TEXT) AS amount,currency,direction,occurred_at AS date FROM ledger_entries WHERE id=?`,[id]);
     if(!row||row.direction!==(p.debitIds.includes(id)?'debit':'credit'))throw new Error('HISTORY_PAIR_LEG_INVALID');
     if(await db.get(`SELECT 1 FROM movement_legs l JOIN movement_groups g ON g.id=l.movement_group_id WHERE l.ledger_entry_id=? AND g.status IN ('confirmed','reconciled')`,[id]))throw new Error('HISTORY_PAIR_ALREADY_LINKED');
     entries.push(row);
+   }
+   let unexplainedGap:bigint|null=null;
+   if(p.evidence==='source_account_gap'){
+    if(p.fee||p.debitIds.length!==1||p.creditIds.length!==1||entries[0]!.currency!==entries[1]!.currency||Math.abs(Date.parse(entries[0]!.date)-Date.parse(entries[1]!.date))>2*86400000)throw new Error('HISTORY_GAP_PAIR_INVALID');
+    const sent=-BigInt(entries[0]!.amount),received=BigInt(entries[1]!.amount);
+    if(sent<=received||received<=0n||100n*(sent-received)>5n*received)throw new Error('HISTORY_GAP_AMOUNT_INVALID');
+    unexplainedGap=sent-received;
    }
    const groupId=randomUUID();
    await db.run("INSERT INTO movement_groups(id,status,evidence_kind,confirmed_at) VALUES(?,'confirmed',?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",[groupId,p.evidence]);
@@ -94,6 +122,7 @@ export async function applyHistoryPlan(db:EncryptedDatabase,plan:HistoryPlan){
     if(BigInt(p.fee.minor)<=0n)throw new Error('HISTORY_FEE_INVALID');
     await db.run("INSERT INTO cost_components(id,movement_group_id,method,amount_minor,currency,estimated,audit_evidence_json) VALUES(?,?,'explicit_statement_fee',CAST(? AS INTEGER),?,0,?)",[randomUUID(),groupId,p.fee.minor,p.fee.currency,JSON.stringify({version:'waves-history@1',debitIds:p.debitIds})]);
    }
+   if(unexplainedGap!==null)await db.run("INSERT INTO cost_components(id,movement_group_id,method,amount_minor,currency,estimated,audit_evidence_json) VALUES(?,?,'unexplained_gap',CAST(? AS INTEGER),?,0,?)",[randomUUID(),groupId,unexplainedGap.toString(),entries[0]!.currency,JSON.stringify({version:'waves-history@1',debitIds:p.debitIds,creditIds:p.creditIds})]);
    await db.run("INSERT INTO audit_events(id,event_code,entity_type,entity_id,safe_details_json) VALUES(?,'WAVES_MAPPING_CONFIRMED','movement_group',?,?)",[randomUUID(),groupId,JSON.stringify({evidence:p.evidence,version:1})]);
   }
   for(const a of plan.annotations){

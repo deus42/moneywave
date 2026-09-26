@@ -15,6 +15,7 @@ describe('owner and investment evidence projections',()=>{
   r.nearLedger={version:1,account,capturedAt:at,from:'2090-02-01',through:'2090-02-28',precision:'nearblocks_export',events,sources:[],prices:[],reconciliation:{observedAt:at,nativeQuantity:'0',reconstructedQuantity:'0',residual:'0',status:'matched',evidenceSha256:'b'.repeat(64)}};
   const out=investmentWaveEvidence(r,range,'2090-03-01',{exchangePeers:['synthetic-exchange'],assets:[{id:'synthetic-usdc',symbol:'USDC',decimals:6}]});
   expect(out.entries.map(e=>e.amountMinor)).toEqual(['123456789','-123456789']);
+  expect(out.entries.map(e=>e.assetDecimals)).toEqual([6,6]);
   expect(out.entries[0]).toMatchObject({purpose:'investment_return',presentation:'account_detail',reportMinor:null});
   expect(out.entries[1]).toMatchObject({transferLike:true,counterpartyProvider:'binance',reportMinor:null});
   expect(out.details).toHaveLength(events.length);expect(out.details.find(d=>d.event.id==='spam')?.role).toBe('unclassified_token');
@@ -59,5 +60,16 @@ describe('owner and investment evidence projections',()=>{
   const n:NearLedger={version:1,account,capturedAt:at,from:'2090-02-01',through:'2090-02-28',precision:'nearblocks_export',events:[event('tx','transaction','sender.near',account,'12'),event('receipt','receipt','sender.near',account,'12'),event('pool-receipt','receipt',account,'pool.near','4'),event('stake','staking',account,'pool.near','4',{method:'DEPOSIT'}),event('token','token','wrap.near',account,'2'),event('fail','receipt',account,'other.near','99',{status:'failed'}),event('fee','transaction',account,'other.near','99',{status:'failed',fee:'0.01'}),event('return','receipt','pool.near',account,'4')],sources:[],prices:[{date:'2090-02-01',nearUsdt:'5',eurUsdt:'2',sourceUrl:'https://example.test/synthetic',evidenceSha256:'a'.repeat(64)}],reconciliation:{observedAt:at,nativeQuantity:'0',reconstructedQuantity:'0',residual:'0',status:'matched',evidenceSha256:'b'.repeat(64)}};
   n.events.push(event('contractTransaction','transaction',account,'synthetic-app.near','2',{method:'add_liquidity'}),event('contractDeposit','receipt',account,'synthetic-app.near','2',{transaction:'contractTransaction'}),event('contractRefund','receipt','synthetic-app.near',account,'1',{transaction:'contractTransaction'}));
   r.nearLedger=n;const out=investmentWaveEvidence(r,range,'2090-03-01');expect(out.entries).toHaveLength(2);expect(out.entries[0]).toMatchObject({amountMinor:'12000000000000000000000000',reportMinor:'3000'});expect(out.entries[1]).toMatchObject({amountMinor:'-10000000000000000000000',transferLike:false,kind:'explicit_fee'});expect(out.entries[0]!.sources[0]!.id).toBe('receipt');expect(out.coverage[0]!.flows).toBe(1);
+ });
+ it('uses the owner-constrained NEAR source set without fabricating an exact funding route',()=>{
+  const r=report(),account='synthetic.near',at='2090-02-01T00:00:00.000Z';
+  r.nearLedger={version:1,account,capturedAt:at,from:'2090-02-01',through:'2090-02-28',precision:'nearblocks_export',events:[{id:'synthetic-receipt',transaction:'synthetic-tx',kind:'receipt',from:'synthetic-peer',to:account,at,block:'100',quantity:'10',status:'success',method:'TRANSFER',asset:'NEAR'}],sources:[],prices:[],reconciliation:{observedAt:at,nativeQuantity:'0',reconstructedQuantity:'0',residual:'0',status:'matched',evidenceSha256:'a'.repeat(64)}};
+  const out=investmentWaveEvidence(r,range,'2090-03-01',{fundingSources:['privat_old_balance','IBKR']});
+  expect(out.entries[0]).toMatchObject({origin:'Приват (старий баланс) або IBKR',purpose:'investment_contribution',provenance:'owner_source_constraint'});
+  expect(out.entries[0]!.sourceRoute).toBeUndefined();
+  expect(out.entries[0]!.missing).toContain('не зіставлені');
+  const flow=buildWaveLineage(out.entries,out.accounts,[],range);
+  expect(flow.roots.some(root=>root.kind==='investment'&&root.label.includes('або IBKR'))).toBe(true);
+  expect(flow.totals.sourceEurMinor).toBe('0');
  });
 });

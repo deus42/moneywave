@@ -22,3 +22,15 @@ export function applyWaveBalanceAliases(entries:WaveEntry[],accounts:WaveAccount
  }
  return aliases;
 }
+
+/** Project statement balance evidence to the same dated calculation identity as its ledger row. */
+export function waveBalanceAccountAt(accountId:string,observedAt:string,aliases:WaveBalanceAlias[]){
+ const alias=aliases.find(a=>a.accountId===accountId&&a.from<=observedAt&&observedAt<=a.to);
+ return alias?.targetId??accountId;
+}
+
+/** A repeated period-end total is not a running balance for opening-lot derivation. */
+export function usableWaveStatementBalances<T extends {accountId:string;minor:string}>(snapshots:T[]):T[]{
+ const byAccount=new Map<string,T[]>();for(const snapshot of snapshots){const list=byAccount.get(snapshot.accountId)??[];list.push(snapshot);byAccount.set(snapshot.accountId,list);}
+ return snapshots.filter(snapshot=>{const series=byAccount.get(snapshot.accountId)!;return series.length===1||new Set(series.map(s=>s.minor)).size>1;});
+}
