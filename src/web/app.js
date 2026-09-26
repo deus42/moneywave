@@ -97,7 +97,20 @@ function failure(error) {
   notice(messages[error.message] ?? 'Не вдалося зберегти або завантажити дані. Спробуй ще раз.');
   if(error.message === 'REVISION_CONFLICT') reload().catch(()=>{});
 }
-async function reload() { workspace=await api('/api/workspace');capitalHistory=await api('/api/capital-history');await selectPeriod(period); }
+async function reload() { workspace=await api('/api/workspace');loadCapitalHistory();await selectPeriod(period); }
+// Capital history only feeds the overview charts: never block a chapter's first render on it.
+let capitalHistoryRequest=0,capitalHistoryRenderPending=false;
+function renderCapitalHistory(){if(!view||page!=='overview'||!detailPage.hidden)return;const y=window.scrollY;render();window.scrollTo(0,y);}
+function loadCapitalHistory(){
+ const token=++capitalHistoryRequest,before=capitalHistory;
+ return api('/api/capital-history').then(points=>{
+  // A newer request, or a refresh that already replaced the history, wins.
+  if(token!==capitalHistoryRequest||capitalHistory!==before)return;
+  capitalHistory=points;
+  if($('#period-popover')&&!$('#period-popover').hidden){capitalHistoryRenderPending=true;return;}
+  renderCapitalHistory();
+ }).catch(error=>{if(token===capitalHistoryRequest)failure(error);});
+}
 async function mutate(change) {
   const buttons=detailPage.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
   try { await api('/api/change',{...change,revision:workspace.revision});await reload();close(true);notice('Збережено'); }
@@ -147,6 +160,7 @@ function renderPeriods() {
 function closePeriodPicker(focus=false) {
  const popover=$('#period-popover');if(!popover||popover.hidden)return;
  rangeAnchor=null;popover.hidden=true;$('#period-trigger').setAttribute('aria-expanded','false');
+ if(capitalHistoryRenderPending){capitalHistoryRenderPending=false;renderCapitalHistory();}
  if(focus)$('#period-trigger').focus({preventScroll:true});
 }
 function togglePeriodPicker() {
@@ -678,7 +692,7 @@ async function changeCashExpense(change,month){
  const controls=[...$('#cash-expense-form').querySelectorAll('button,input,select')];controls.forEach(el=>el.disabled=true);
  try{
   await api('/api/change',{...change,revision:workspace.revision});
-  workspace=await api('/api/workspace');capitalHistory=await api('/api/capital-history');
+  workspace=await api('/api/workspace');loadCapitalHistory();
   const target=workspace.report.months.some(m=>m.month===month)?month:workspace.report.months.at(-1).month;
   formBaseline=formFingerprint();
   await navigation.visit({...captureNavigation(),page:page==='cash'?'cash':'transactions',period:target,category:'',query:'',transactionStatus:'cash',transactionProvider:'',panel:null,scroll:0,focus:null},true);
@@ -1081,7 +1095,7 @@ async function start(){
   ({page,period}=initial);
   history.scrollRestoration='manual';
   navigation=createNavigation({history,listen:handler=>window.addEventListener('popstate',handler),capture:captureNavigation,restore:restoreNavigation,fallback:locationNavigation,url:navigationUrl,dirty:()=>!detailPage.hidden&&formBaseline!==formFingerprint(),confirm:requestLeave,changed:renderNavigation});
-  capitalHistory=await api('/api/capital-history');
+  loadCapitalHistory();
   navigation.start(initial);
   await restoreNavigation(initial);
  }catch(error){$('#screen').innerHTML='<p class="empty">Не вдалося відкрити дані. Онови сторінку після запуску локального сервера.</p>';failure(error);}
