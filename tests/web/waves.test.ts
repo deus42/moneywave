@@ -75,8 +75,8 @@ describe('Waves evidence presentation',()=>{
   const html=detail(data,wave.id);
   expect((html.match(/class="wave-graph-account"/g)??[]).length).toBe(4);expect(html).not.toContain('style=');expect(html).not.toContain('SYNTHETIC fee-only account');
   expect(html).toContain('&lt;label&gt;');expect(html).not.toContain('<label>');
-  expect((html.match(/class="wave-route wave-graph-route/g)??[]).length).toBe(5);
-  expect((html.match(/class="wave-graph-transfer"/g)??[]).length).toBe(5); // One junction per route, including the split; no pairwise allocation.
+  expect((html.match(/class="wave-route wave-chip/g)??[]).length).toBe(5);
+  expect((html.match(/class="wave-chip-box"/g)??[]).length).toBe(5); // One junction chip per route, including the split; no pairwise allocation.
   expect(html).toContain('Можливий зв’язок');expect(html).toContain('через посередника');expect(html).toContain('Готівка');
   expect(html).not.toContain('Разом');expect(html).not.toContain('data-amount');
   for(const id of wave.routeIds)expect(html).toContain(`data-wave="${id}"`);
@@ -86,23 +86,23 @@ describe('Waves evidence presentation',()=>{
   data.entries.find(e=>e.id==='synthetic-in')!.amountMinor='9007199254740993';
   Object.assign(data.entries.find(e=>e.id==='synthetic-out')!,{amountMinor:'-3200000',currency:'UAH'});
   const html=detail(data,wave.id).replaceAll('\u00a0',' ');
-  expect(html).toContain('<b data-private>90 071 992 547 409,93 EUR</b>');expect(html).toContain('<small data-private>32 000,00 UAH →</small>');
+  expect(html).toContain('<b data-private>90 071 992 547 409,93 EUR</b>');expect(html).toContain('<small data-private>з 32 000,00 UAH</small>');
   expect(html.match(/(?:d|x|y|width|height|viewBox)="[^"]*"/g)?.join('')).not.toMatch(/9007199254740993|3200000|EUR|UAH/);
   expect(html.match(/aria-label="[^"]*"/g)?.join('')).not.toMatch(/EUR|UAH|409,93/);
  });
  it('connects two incoming and two outgoing routes through one actual intermediate account in both orientations',()=>{
   const data=syntheticBranchWaves(),wave=data.waves!.find(w=>w.routeIds.length>1)!;
   for(const vertical of [false,true]){
-   const graph=runInNewContext(source+'\nwaveGraphLayout(wave.routeIds.map(id=>data.routes.find(r=>r.id===id)),waveContext(data),vertical)',{data,wave,vertical}) as {nodes:Array<{id:string;u:number;v:number;axis:number;cross:number}>;links:Array<{side:{from:string[];to:string[]}}> ;width:number;height:number};
-   expect(graph.nodes.filter(n=>n.id==='synthetic-revolut')).toHaveLength(1);
-   expect(graph.links.filter(l=>l.side.to.includes('synthetic-revolut'))).toHaveLength(2);
-   expect(graph.links.filter(l=>l.side.from.includes('synthetic-revolut'))).toHaveLength(2);
-   expect(new Set(graph.nodes.map(n=>n.id)).size).toBe(4);
-   expect(graph.width).toBeGreaterThan(0);expect(graph.height).toBeGreaterThan(0);
-   if(vertical)expect(graph.width).toBeLessThanOrEqual(280);
+   const graph=runInNewContext(source+'\nconst context=waveContext(data),model=waveDiagramModel(wave,wave.routeIds.map(id=>data.routes.find(r=>r.id===id)),context);({model,layout:waveDiagramLayout(model,context,{vertical})})',{data,wave,vertical}) as {model:{links:Array<{from:string[];to:string[]}>};layout:{nodes:Array<{id:string}>;width:number;height:number;available:number}};
+   expect(graph.layout.nodes.filter(n=>n.id==='synthetic-revolut')).toHaveLength(1);
+   expect(graph.model.links.filter(l=>l.to.includes('synthetic-revolut'))).toHaveLength(2);
+   expect(graph.model.links.filter(l=>l.from.includes('synthetic-revolut'))).toHaveLength(2);
+   expect(new Set(graph.layout.nodes.map(n=>n.id)).size).toBe(4);
+   expect(graph.layout.width).toBeGreaterThan(0);expect(graph.layout.height).toBeGreaterThan(0);
+   expect(graph.layout.width).toBeLessThanOrEqual(graph.layout.available);
   }
   const html=detail(data,wave.id);expect((html.match(/class="wave-graph-account"/g)??[]).length).toBe(4);
-  expect((html.match(/class="wave-route wave-graph-route/g)??[]).length).toBe(4);
+  expect((html.match(/class="wave-route wave-chip/g)??[]).length).toBe(4);
   expect(html).toContain('Невідомо · 1');expect(html).toContain('не підтверджений');
  });
  it('separates unknowns with independent pagination while preserving every primary identity and incoming credit',()=>{
@@ -124,11 +124,12 @@ describe('Waves evidence presentation',()=>{
   const data=syntheticCompleteWaves(),wave=data.waves!.find(w=>w.routeIds.includes('synthetic-provider-fx'))!,html=detail(data,wave.id);
   expect(wave.routeIds).toHaveLength(7);expect(html).not.toMatch(/NaN|Infinity|undefined/);
   expect(html).toContain('Можливе джерело');expect(html).toContain('Отримувач не встановлений');expect(html).toContain('Зовнішнє зарахування');expect(html).toContain('Вихідний рахунок припускається');
-  expect((html.match(/class="wave-graph-transfer"/g)??[]).length).toBe(7);expect(html).toContain('marker-end="url(#wave-arrow-hypothesis)"');expect(html).toContain('Продовження по рахунках');expect(html).toContain('data-wave="synthetic-later"');
+  expect((html.match(/class="wave-chip-box"/g)??[]).length).toBe(7);expect(html).toContain('marker-end="url(#wave-arrow-hypothesis)"');expect(html).toContain('Продовження по рахунках');expect(html).toContain('data-wave="synthetic-later"');
   const fx=detail(data,'synthetic-provider-fx');expect((fx.match(/class="wave-evidence"/g)??[]).length).toBe(1);expect(fx).toContain('Можливе джерело обміну');expect(fx).toContain('конкретне надходження не розподіляємо');
   for(const vertical of [false,true]){
-   const graph=runInNewContext(source+'\nwaveGraphLayout(wave.routeIds.map(id=>data.routes.find(r=>r.id===id)),waveContext(data),vertical)',{data,wave,vertical}) as {width:number;height:number};
-   expect(Number.isFinite(graph.width)&&Number.isFinite(graph.height)).toBe(true);if(vertical)expect(graph.width).toBeLessThanOrEqual(280);
+   const graph=runInNewContext(source+'\nconst context=waveContext(data),layout=waveDiagramLayout(waveDiagramModel(wave,wave.routeIds.map(id=>data.routes.find(r=>r.id===id)),context),context,{vertical});({layout,possible:layout.edges.filter(e=>e.link.id===\'synthetic-provider-fx\'&&e.tone===\'hypothesis\').length})',{data,wave,vertical}) as {layout:{width:number;height:number;available:number};possible:number};
+   expect(Number.isFinite(graph.layout.width)&&Number.isFinite(graph.layout.height)).toBe(true);expect(graph.layout.width).toBeLessThanOrEqual(graph.layout.available);
+   expect(graph.possible).toBe(1); // The possible source account reaches the confirmed sale over one dashed edge.
   }
  });
  it('retains an unknown FX source pool when several accounts remain possible',()=>{

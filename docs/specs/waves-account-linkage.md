@@ -1,6 +1,6 @@
 # Waves: complete credits and account linkage
 
-Status: requested 2026-09-22; implementation and acceptance tracked in the change set. Extends MOV-01–04, CASH-01, PER-01–04, UX-02/03/05 and INV-01–08.
+Status: requested 2026-09-22; implementation and acceptance tracked in the change set. Extends MOV-01–04, CASH-01, PER-01–04, UX-02/03/05 and INV-01–08. The diagram presentation is governed by [Waves diagram laws](waves-diagram-laws.md) (WAV-11), which supersedes the orientation, per-transfer boxes and one-button-per-route rules of WAV-08/09 below.
 
 ## Outcome and scope
 
@@ -119,3 +119,7 @@ Verification: income → source account → exchange → owner draw → foreign 
 ### Provider FX source hypotheses
 
 For a confirmed provider-described currency sale missing its debit, inspect prior clean business-income credits over the preceding 62 days on accounts with the same known provider, business scope and sold currency. Keep the nearest dated income batch per candidate account. If precisely one account has such evidence, expose a **possible source account**, with the supporting credit identities and day gap. Multiple accounts remain alternatives and are never selected. This is an account hypothesis, not proof that that income funded the sale: do not allocate, consume, sum or synthesize debits from those credits. A selected source port connects to the confirmed sale with a dashed, explicitly labelled edge; the received amount and FX conversion retain their confirmed status. Nearby supporting activity joins the wave; older evidence is a navigable continuation. The original missing-debit fact remains in the unknown section. Verify several partial sales, intervening income, different scopes/providers/currencies, multiple candidate accounts, dated bounds and exact financial immutability.
+
+## Diagram laws — WAV-11, 2026-09-25
+
+The requester adopted the BATS Catalog diagram-building laws for Waves. [Waves diagram laws](waves-diagram-laws.md) is the rulebook and acceptance for the diagram, the ×N folded-transfer list and the list-row account marks. Grouping, matching, cash, endpoints and every WAV-01–10 financial, privacy and navigation invariant above remain unchanged.

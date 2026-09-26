@@ -296,3 +296,9 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Authorization:** 2026-09-25; owner requested the supplied NEAR account's complete public history, transaction-date market prices and local ledger import.
 - **Boundary:** read-only public explorer/RPC queries contain only the explicitly supplied public account and its returned transaction identifiers. Public epoch history reads from near-staking.com are included; archive pool calls verify its timestamp and balance convention. Public price queries contain no financial information. No keys, signing, account discovery, trading, paid service or background refresh. Preserve evidence locally in SQLCipher; no bank data leaves the machine.
 - **Design:** append an optional versioned crypto subledger to the immutable encrypted report, preserving fiat ledger precision and avoiding a schema migration. [Acceptance](specs/near-ledger.md) controls duplicate handling, price provenance, conservation and partial historical coverage.
+
+## MW-042: Waves follow adopted diagram-building laws
+
+- **Date/authorization:** 2026-09-25; the owner asked to bring the BATS Catalog diagram-building laws from the Vault-Tec library into this repository and rebuild Waves as a clean visual under them.
+- **Decision:** adopt a MoneyWave adaptation, [WAV-11](specs/waves-diagram-laws.md): one DOWN axis with declared returns, class-sized account cards, transfer chips on edges, endpoint pills, ×N folding with a member list, measured amount-independent geometry and a legend generated from the current view. Supersedes WAV-08/09 orientation, per-transfer boxes and one-button-per-route.
+- **Boundary:** presentation only; no read-model, API, grouping, matching, persistence or financial change. Only the Vault reference note is used — no source-system files, data or export rules. No new dependency or external request.

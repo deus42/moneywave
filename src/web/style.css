@@ -1460,54 +1460,88 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
  .wave-detail .line{font-size:12px}.wave-detail .line b{font-size:13px}
 }
 
-/* One shared account node joins incoming and outgoing paths in the wave. */
-.wave-bundle-mark{width:42px;height:34px;flex:none;fill:none;stroke:var(--green);stroke-width:1.6;stroke-linecap:round}
-.wave-bundle-mark .is-possible{stroke:#98713a;stroke-dasharray:3 4}
-.wave-group-detail{max-width:1100px}
-.wave-group-detail>.quiet{margin:0 0 20px}
-.wave-graph-scroll{max-width:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px 0 12px}
+/* WAV-11: Waves diagram laws (docs/specs/waves-diagram-laws.md). Geometry comes from waveDiagramSystem in waves.js. */
+.wave-group-detail{max-width:1100px;--wave-confirmed:#1d8a70;--wave-possible:#a97b35;--wave-external:#8a9c99;--wave-unknown:#9aaca8;--wave-card:#fff;--wave-shadow:0 1px 2px #183a420f,0 10px 22px -16px #183a4240}
+.wave-group-detail>.quiet{margin:0 0 18px}
+.wave-graph-scroll{max-width:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px 0 6px}
 .wave-graph-scroll:focus-visible{outline:1px solid var(--green);outline-offset:2px}
-.wave-graph{display:block;max-width:none}
-.wave-graph-edge{fill:none;stroke:var(--green);stroke-width:1.7;stroke-linecap:round}
-.wave-graph-edge.is-hypothesis{stroke:#98713a;stroke-dasharray:5 5}
-.wave-graph-arrow{fill:none;stroke:var(--green);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.wave-graph-arrow.is-hypothesis{stroke:#98713a}
-.wave-map-account{display:grid;justify-items:center;align-content:center;gap:4px;padding:8px 12px;height:100%;text-align:center;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:8px}
-.wave-map-badge{display:flex;align-items:center;justify-content:center;width:30px;height:30px;margin-bottom:2px;background:var(--soft);border-radius:9px;font-size:16px;font-weight:600;color:var(--green)}
-.wave-map-badge.is-cash{border:1px dashed var(--line)}
-.wave-map-badge svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
-.wave-map-account>strong{font-size:13px;font-weight:550;overflow-wrap:anywhere}
-.wave-map-account>small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:100%;font-size:10px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
-.wave-graph-route{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%;height:100%;padding:8px 10px;color:var(--ink);background:var(--paper);border:1px solid transparent;border-radius:6px;transition:background .15s,border-color .15s}
-.wave-graph-route:hover,.wave-graph-route:focus-visible{background:var(--soft);border-color:var(--green);outline:none}
-.wave-graph-route.is-hypothesis:hover,.wave-graph-route.is-hypothesis:focus-visible{border-color:#98713a}
+.wave-graph{display:block;max-width:none;overflow:visible}
+.wave-graph foreignObject{overflow:visible}
+.wave-edge{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;transition:stroke-width .15s}
+.wave-edge.is-confirmed{stroke:var(--wave-confirmed)}
+.wave-edge.is-hypothesis{stroke:var(--wave-possible);stroke-dasharray:6 5}
+.wave-edge.is-external{stroke:var(--wave-external)}
+.wave-edge.is-unknown{stroke:var(--wave-unknown);stroke-dasharray:1.5 5}
+.wave-arrow{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.wave-arrow.is-confirmed{stroke:var(--wave-confirmed)}.wave-arrow.is-hypothesis{stroke:var(--wave-possible)}.wave-arrow.is-external{stroke:var(--wave-external)}.wave-arrow.is-unknown{stroke:var(--wave-unknown)}
+.wave-link{transition:opacity .15s}
+.wave-graph:has(.wave-link:is(:hover,:focus-within)) .wave-link:not(:is(:hover,:focus-within)){opacity:.24}
+.wave-link:is(:hover,:focus-within) .wave-edge{stroke-width:2.3}
+.wave-node{display:flex;align-items:flex-start;gap:10px;width:100%;height:100%;padding:11px;background:var(--wave-card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--wave-shadow);color:var(--ink);overflow:hidden}
+.wave-node>span[aria-hidden]{display:contents}.wave-node-text{display:grid;min-width:0}
+.wave-node-text strong{font-size:13px;font-weight:600;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wave-node-text small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;font-size:11.5px;line-height:15px;color:var(--muted);overflow-wrap:anywhere}
+.wave-mark{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--soft);color:var(--green);font-size:15px;font-weight:700;line-height:1}
+.wave-mark svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.wave-mark.is-privatbank{background:#e5f2dd;color:#2f7b21}.wave-mark.is-monobank{background:#1e2428;color:#fff}.wave-mark.is-revolut{background:#e8ecfb;color:#2e4fbf}
+.wave-mark.is-wise{background:#e4f5d2;color:#326610}.wave-mark.is-erste{background:#e5edfb;color:#2155b4}.wave-mark.is-zen{background:#eee8fb;color:#5b3fbf}.wave-mark.is-cash{background:#f6f0e1;color:#8a662b}
+.wave-graph-account.is-port>div{margin:0 auto}
+.wave-port{display:flex;align-items:center;gap:8px;width:max-content;max-width:100%;height:100%;padding:0 14px 0 8px;background:var(--paper);border:1px dashed #b7c6c0;border-radius:999px;color:var(--muted);font-size:11.5px;white-space:nowrap}
+.wave-port.is-income,.wave-port.is-refund{border-style:solid;background:#f2f6f1;color:var(--ink)}
+.wave-port-icon{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:var(--soft);color:var(--ink);font-size:12px;font-weight:700}
+.wave-chip{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;width:100%;min-height:100%;padding:5px 10px;background:var(--wave-card);border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 2px #183a420d;color:var(--ink);text-align:center;font-variant-numeric:tabular-nums;transition:border-color .15s,box-shadow .15s}
+.wave-chip b{font-size:13px;font-weight:650;line-height:17px;overflow-wrap:anywhere}
+.wave-chip small{font-size:10.5px;line-height:14px;color:var(--muted);overflow-wrap:anywhere}
+.wave-chip:hover,.wave-chip:focus-visible{border-color:var(--wave-confirmed);box-shadow:0 0 0 3px #1d8a7024;outline:none}
+.wave-chip.is-hypothesis{border-style:dashed;border-color:#cfae72;background:#fffaf1}
+.wave-chip.is-hypothesis:hover,.wave-chip.is-hypothesis:focus-visible{border-color:var(--wave-possible);box-shadow:0 0 0 3px #a97b3524}
+.wave-chip.is-unknown{border-style:dashed;border-color:#c5d1cd}
+.wave-chip.is-fold{box-shadow:3px 3px 0 -1px var(--wave-card),3px 3px 0 0 var(--line),6px 6px 0 -1px var(--wave-card),6px 6px 0 0 var(--line)}
+.wave-chip-flag{color:#8a662b;font-weight:600}
 .wave-graph-route-name{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.wave-graph-amount{display:grid;gap:3px;max-width:100%;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.wave-graph-amount b{font-size:15px;font-weight:550;line-height:1.35}
-.wave-graph-route small,.wave-graph-route .wave-status{font-size:10px;line-height:1.4;color:var(--muted)}
-.wave-graph-route.is-hypothesis .wave-status{color:#8a662b}
+.wave-legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:10px 0 0;padding:12px 0 0;border-top:1px solid var(--line);list-style:none;font-size:11px;line-height:1.4;color:var(--muted)}
+.wave-diagram.has-side-legend{display:flex;align-items:flex-start;gap:48px}
+.wave-diagram.has-side-legend>.wave-graph-scroll{flex:none}
+.wave-diagram.has-side-legend>.wave-legend{position:sticky;top:20px;flex:0 1 252px;flex-direction:column;flex-wrap:nowrap;gap:10px;margin:6px 0 0;padding:2px 0 2px 20px;border-top:0;border-left:1px solid var(--line)}
+.wave-legend li{display:flex;align-items:center;gap:7px}
+.wave-legend svg{width:28px;height:12px;flex:none;overflow:visible}
+.wave-legend-node{width:18px;height:13px;border:1px solid var(--line);border-radius:4px;background:var(--wave-card);box-shadow:var(--wave-shadow)}
+.wave-legend-mark{width:18px;height:18px;border-radius:5px}.wave-legend-mark svg{width:12px;height:12px}
+.wave-legend-port{display:grid;place-items:center;min-width:26px;height:16px;padding:0 5px;border:1px dashed #b7c6c0;border-radius:999px;font-size:10px;font-weight:700;color:var(--ink)}
+.wave-legend-port.is-income{border-style:solid;background:#f2f6f1}
+.wave-legend-chip{display:grid;place-items:center;min-width:26px;height:16px;padding:0 5px;border:1px solid var(--line);border-radius:5px;background:var(--wave-card);font-size:10px;font-weight:700;color:var(--ink)}
+.wave-legend-chip.is-fold{box-shadow:2px 2px 0 -1px var(--wave-card),2px 2px 0 0 var(--line)}
+.wave-legend-chip.is-hypothesis{border-style:dashed;border-color:#cfae72;background:#fffaf1}
+.wave-legend-glyph{display:grid;place-items:center;width:28px;font-size:15px;color:var(--wave-confirmed)}
 .wave-unknown{margin-top:30px}
 .wave-unknown h2{display:flex;gap:9px;align-items:baseline;margin:0 0 8px;font-size:15px;font-weight:500}
 .wave-unknown h2>span{font-size:11px;color:var(--muted)}
 .wave-unknown-detail>summary{color:#8a662b}
-@media(max-width:700px){
- .wave-bundle-mark{width:28px;height:28px}
- .wave-group-detail>.quiet{margin-bottom:10px;font-size:11px}
- .wave-graph-amount b{font-size:14px}
-}
-@media(prefers-reduced-motion:reduce){.wave-graph-route{transition:none}}
-
-/* WAV-10: missing endpoints and navigable activity continuity. */
-.wave-graph-edge.is-unlinked{stroke:var(--muted);stroke-dasharray:3 5}
-.wave-graph-arrow.is-unlinked{stroke:var(--muted)}
-.wave-map-boundary{height:100%;justify-content:center;border-style:dashed;color:var(--muted)}
-.wave-map-boundary.is-origin{border-style:solid}
 .wave-unknown-link{display:block;width:100%;padding:10px 0;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);text-align:left;font:inherit;font-size:12px;cursor:pointer}
 .wave-unknown-link small{display:block;margin-top:4px;color:var(--muted);font-size:11px}
 .wave-unknown-link:hover,.wave-unknown-link:focus-visible{color:var(--green)}
 .wave-continuations,.wave-cash-related{margin-top:24px}
 .wave-continuation{width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;color:var(--ink)}
 .wave-home{margin-bottom:15px}
+.wave-marks{display:flex;flex:none;align-items:center;width:66px}
+.wave-row>.wave-marks{margin-right:-8px}
+.wave-marks .wave-mark{width:26px;height:26px;border-radius:8px;font-size:12.5px;box-shadow:0 0 0 2px var(--paper)}
+.wave-marks .wave-mark+.wave-mark{margin-left:-6px}
+.wave-marks .wave-mark svg{width:15px;height:15px}
+.wave-mark.is-port{background:var(--paper);border:1px dashed #b7c6c0;color:var(--muted);font-size:12px}
+.wave-mark.is-port.is-income,.wave-mark.is-port.is-refund{border-style:solid;background:#f2f6f1;color:var(--ink)}
+.wave-mark.is-more{background:var(--soft);color:var(--muted);font-size:10.5px}
+@media(max-width:700px){
+ .wave-marks{width:58px}.wave-marks .wave-mark{width:22px;height:22px;border-radius:7px;font-size:11px}.wave-marks .wave-mark+.wave-mark{margin-left:-4px}.wave-marks .wave-mark svg{width:13px;height:13px}
+ .wave-group-detail>.quiet{margin-bottom:10px;font-size:11px}
+ .wave-node{gap:8px;padding:10px;border-radius:10px}
+ .wave-node-text strong{font-size:12.5px;line-height:17px}
+ .wave-node-text small{-webkit-line-clamp:5;font-size:11px;line-height:14px}
+ .wave-mark{width:26px;height:26px;border-radius:8px;font-size:13px}.wave-mark svg{width:16px;height:16px}
+ .wave-legend{gap:8px 14px}
+ .wave-port{gap:6px;padding:0 10px 0 6px;font-size:11px}.wave-port-icon{width:18px;height:18px;font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.wave-link,.wave-edge,.wave-chip{transition:none}}
 
 /* Public reference rates alongside the overview calculation. */
 /* Public market ticker: one continuous track, duplicated only for seamless motion. */

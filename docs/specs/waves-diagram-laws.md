@@ -39,7 +39,7 @@ Chips are native buttons: Enter or Space opens the route or V2. Back/Forward res
 ## Verification
 
 - Automated: direction and declared returns; class widths and amount-independent geometry; one box per account and one chip per link; fees excluded; ports as pills; folding threshold, labels and V2 resolution; no overlap or gap violations at 940, 657, 354 and 284 px; legend equals projected primitives; escaping, masking hooks and determinism.
-- Browser (synthetic only): the scenarios `visual`, `complete` and a showcase wave at 1440×1100, 390×844 and 320×700; no overlaps, clipping or body overflow; focus dims other links; Enter drill-down and Back focus; fold → route → Back → Back; privacy masking; no console errors, external requests or writes.
+- Browser (synthetic only): the `visual` and `complete` fixtures plus a multi-bank wave with a fold and a return, at 1440×1100, 390×844 and 320×700; no overlaps, clipping or body overflow; focus dims other links; Enter drill-down and Back focus; fold → route → Back → Back; privacy masking; no console errors, external requests or writes.
 - Real data: read-only geometry metrics without screenshots or values, unchanged `/api/waves` readback, then private-stage health, served assets and restart.
 
 ## Acceptance
