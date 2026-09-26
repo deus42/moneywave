@@ -127,10 +127,13 @@ export function parseBankDate(value: unknown): string | null {
     date.getUTCFullYear() !== Number(year)
     || date.getUTCMonth() !== Number(month) - 1
     || date.getUTCDate() !== Number(day)
+    || date.getUTCHours() !== Number(hour)
+    || date.getUTCMinutes() !== Number(minute)
+    || date.getUTCSeconds() !== Number(second)
   ) {
     return null;
   }
-  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}T${hour.padStart(2, "0")}:${minute}:${second}`;
+  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}T${hour.padStart(2, "0")}:${minute.padStart(2, "0")}:${second.padStart(2, "0")}`;
 }
 
 export function stableDigest(parts: readonly unknown[]): string {

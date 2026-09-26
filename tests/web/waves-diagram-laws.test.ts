@@ -6,7 +6,7 @@ import {groupWaveRoutes} from '../../src/server/workspace/wave-groups';
 import type {WavesView} from '../../src/server/workspace/waves';
 
 // Law audit for docs/specs/waves-diagram-laws.md (WAV-11). Synthetic fixtures only.
-const source=readFileSync('src/web/waves.js','utf8').replaceAll('export function','function');
+const source=readFileSync('src/web/waves.js','utf8').replace(/^import .*;$/gm,'').replaceAll('export function','function');
 interface Box {id:string;kind:string;x:number;y:number;width:number;height:number;account?:{port?:string|null;type?:string}}
 interface Chip extends Box {link:{id:string;routes:Array<{id:string}>;tone:string;conversion:boolean;possible:boolean;rows:unknown[]}}
 interface Layout {nodes:Box[];chips:Chip[];edges:Array<{d:string;tone:string;arrow:boolean;back?:boolean;link:{id:string}}>;layers:Array<{kind:string;top:number;height:number;items:Box[]}>;width:number;height:number;available:number}

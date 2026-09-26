@@ -22,4 +22,4 @@ Rules:
 - Use only clearly synthetic fixtures under `tests/fixtures/synthetic/` when tests need representative records.
 - Verify backup contents and restoreability before destructive operations, migrations, merges, or bulk corrections.
 
-`data/erste/`, `data/wise/`, and `data/revolut/` are authorized local statement inboxes. Keep their original files unchanged; the foreign-statement operator previews before importing and requires confirmed binding to existing manual account positions.
+`data/erste/`, `data/wise/`, `data/revolut/`, and `data/zen/` are authorized local statement inboxes. Keep their original files unchanged; the foreign-statement operator previews before importing and requires confirmed binding to existing manual account positions.

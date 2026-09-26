@@ -1,5 +1,6 @@
 # Waves: complete credits and account linkage
 
+Current extension: [WAV-12–16](waves-fifo-sankey.md) replaces proximity-based wave identity on the main surface with stable sources and full-history FIFO. The accepted backed-up history operator may persist confirmed mapping; HTTP reads and candidate hypotheses remain read-only.
 Status: requested 2026-09-22; implementation and acceptance tracked in the change set. Extends MOV-01–04, CASH-01, PER-01–04, UX-02/03/05 and INV-01–08. The diagram presentation is governed by [Waves diagram laws](waves-diagram-laws.md) (WAV-11), which supersedes the orientation, per-transfer boxes and one-button-per-route rules of WAV-08/09 below.
 
 ## Outcome and scope

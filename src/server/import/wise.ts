@@ -40,7 +40,7 @@ export class WiseStatementAdapter implements StatementAdapter<ParsedWise> {
     const direction=amountMinor>=0n?'credit':'debit';
     if(textValue(value('Transaction Type'))!==direction.toUpperCase() || fee<0n)throw new Error('WISE_DIRECTION_OR_FEE_INVALID');
     const id=textValue(value('ID'));if(!id)throw new Error('WISE_REFERENCE_MISSING');
-    const sourceMetadata={datePrecision:'second',detailsType:textValue(value('Transaction Details Type')),explicitFeeMinor:fee.toString(),explicitFeeCurrency:'EUR',statementCategory:foreignStatementCategory('wise',{detailsType:textValue(value('Transaction Details Type'))},direction,textValue(value('Description')))};
+    const sourceMetadata={datePrecision:'second',detailsType:textValue(value('Transaction Details Type')),explicitFeeMinor:fee.toString(),explicitFeeCurrency:'EUR',payerName:textValue(value('Payer Name')),payeeName:textValue(value('Payee Name')),paymentReference:textValue(value('Payment Reference')),exchangeFrom:textValue(value('Exchange From')),exchangeTo:textValue(value('Exchange To')),exchangeRate:textValue(value('Exchange Rate')),statementCategory:foreignStatementCategory('wise',{detailsType:textValue(value('Transaction Details Type'))},direction,textValue(value('Description')))};
     const target=context.ownership.get(ownIdentifierHash);
     if(!target)return {...base,sourceMetadata,state:'unresolved',reasonCode:'OWNERSHIP_MAPPING_REQUIRED'};
     return {...base,sourceMetadata,state:'posted',direction,observations:[{

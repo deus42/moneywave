@@ -55,7 +55,7 @@ export interface NormalizedSourceRow {
 }
 
 export interface NormalizationResult {
-  kind: "privat_personal" | "privat_fop_journal" | "monobank_personal" | "erste_personal" | "wise_personal" | "revolut_personal";
+  kind: "privat_personal" | "privat_fop_journal" | "monobank_personal" | "erste_personal" | "wise_personal" | "revolut_personal" | "zen_personal";
   rows: NormalizedSourceRow[];
 }
 

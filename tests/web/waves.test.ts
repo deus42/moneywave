@@ -3,7 +3,7 @@ import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
 import {syntheticWaves,syntheticGroupedWaves,syntheticVisualWaves,syntheticBranchWaves,syntheticCompleteWaves} from '../fixtures/synthetic/waves';
 import type {WavesView} from '../../src/server/workspace/waves';
-const source=readFileSync('src/web/waves.js','utf8').replaceAll('export function','function');
+const source=readFileSync('src/web/waves.js','utf8').replace(/^import .*;$/gm,'').replaceAll('export function','function');
 const render=(data:WavesView,options:Record<string,unknown>={})=>runInNewContext(source+'\nrenderWaves(data,options)',{data,options}) as string;
 const detail=(data:WavesView,id:string,cash=false)=>runInNewContext(source+`\n${cash?'renderCashWaveDetail':'renderWaveDetail'}(data,id)`,{data,id}) as string;
 describe('Waves evidence presentation',()=>{

@@ -2,12 +2,14 @@
 export function navigationUrl(state) {
  const params=new URLSearchParams({page:state.page,period:state.period});
  if(['row','operationSplit'].includes(state.panel?.type)&&state.panel.id)params.set('transaction',state.panel.id);
+ if(state.page==='waves'&&['waves','routes'].includes(state.waveView))params.set('view',state.waveView);
+ if(state.page==='waves'&&state.panel?.type==='wave')params.set('wave',state.panel.id);
  return '?'+params;
 }
 export function readNavigationUrl(search,{defaults,pages,validPeriod}) {
  const params=new URLSearchParams(search),requested=params.get('period'),id=params.get('transaction');
  const page=Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview';
- return {...defaults,page,period:validPeriod(requested)?requested:page==='overview'?'last12':'all',panel:id?{type:'row',id}:null};
+ return {...defaults,page,period:validPeriod(requested)?requested:page==='overview'?'last12':'all',...(['waves','routes'].includes(params.get('view'))?{waveView:params.get('view')}:{}),panel:id?{type:'row',id}:page==='waves'&&params.get('wave')?{type:'wave',id:params.get('wave')}:null};
 }
 /** Only opaque stamps enter browser history state. Private snapshots stay in memory. */
 export function createNavigation({history,listen,capture,restore,fallback,url,dirty,confirm,changed}) {

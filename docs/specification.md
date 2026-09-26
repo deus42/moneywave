@@ -87,7 +87,7 @@ These are logical contracts, not a request for new database tables. Current work
 
 ### MOV — Money movement and reconciliation
 
-The requested Waves chapter and its read-only heuristic/cash explanation contract are specified in [Waves account linkage](specs/waves-account-linkage.md), with acceptance WAV-01–10; its diagram follows [Waves diagram laws](specs/waves-diagram-laws.md) (WAV-11). This adds a seventh chapter without changing the expense report or canonical movement membership.
+The Waves chapter retains the source disclosure contract in [Waves account linkage](specs/waves-account-linkage.md), WAV-01–10. [Full-history Waves and Routes](specs/waves-fifo-sankey.md), WAV-12–20, supersedes proximity grouping with stable roots, complete-history FIFO and period projections. Its [diagram laws](specs/waves-diagram-laws.md) govern the local institution flow graph. Financial mapping is an explicit backed-up operation; page reads remain read-only.
 
 - **MOV-01:** Recognize evidence-supported own transfers, business-owner draws, bank/cash movements and FX. These are movements, not duplicate personal income/spending.
 - **MOV-02:** Match eligible records globally with deterministic evidence and uniqueness checks. Confirm hard-evidence or uniquely supported pairs; weak/ambiguous candidates stay unconfirmed. Do not assign an invented lineage to pooled funds.

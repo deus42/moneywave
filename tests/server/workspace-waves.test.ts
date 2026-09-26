@@ -65,6 +65,57 @@ describe('complete Waves read model',()=>{
   const r=await read();expect(r.entries.find(e=>e.id==='foreign')?.transferLike).toBe(true);expect(r.routes.find(r=>r.suggested)?.entryIds).toEqual(['out','in']);expect(r.routes.filter(r=>r.status==='hypothesis')).toHaveLength(1);
   expect(r.entries.find(e=>e.id==='income')?.creditKind).toBe('income');expect(r.entries.find(e=>e.id==='refund')?.creditKind).toBe('refund');
  });
+ it('audits statement-proven transfers even when an automatic category called them expenses',async()=>{
+  await entry('p2p','a','-9400','terminal_personal_expense',undefined,'EUR','SYNTHETIC recipient');
+  await entry('owner-expense','a','-1000','terminal_personal_expense',undefined,'EUR','SYNTHETIC final gift');
+  await entry('therapist','a','-1000','terminal_personal_expense',undefined,'EUR','SYNTHETIC therapist');
+  await entry('rent-old','a','-880','terminal_personal_expense','2090-01-10','EUR','SYNTHETIC named landlord');
+  for(let i=1;i<=3;i++)await entry(`rent-${i}`,'a','-1200','terminal_personal_expense',`2090-02-${String(10+i).padStart(2,'0')}`,'EUR','SYNTHETIC named landlord');
+  await db.run("INSERT INTO import_artifacts(id,sha256,encrypted_bytes,size_bytes,parser_kind,parser_version) VALUES('p2p-artifact',?,X'01',1,'synthetic','1')",['c'.repeat(64)]);
+  await db.run("INSERT INTO import_batches(id,artifact_id,status,row_count) VALUES('p2p-batch','p2p-artifact','committed',4)");
+  for(const [i,id] of ['p2p','owner-expense','therapist','rent-old'].entries()){
+   await db.run("INSERT INTO source_records(id,batch_id,source_row_number,dedupe_fingerprint,row_state,source_metadata_json) VALUES(?,?,?,?, 'posted', ?)",[id+'-source','p2p-batch',i+1,['d','e','f','g'][i]!.repeat(64),JSON.stringify({mcc:'4829'})]);
+   await db.run("INSERT INTO transaction_evidence(id,ledger_entry_id,source_record_id,observed_amount_minor,observed_currency,observed_direction) VALUES(?,?,?,?, 'EUR','debit')",[id+'-evidence',id,id+'-source',i===0?-9400:i===3?-880:-1000]);
+  }
+  const r=report();for(const [id,eur] of [['p2p',9400],['owner-expense',1000]] as const)r.rows.push({id,date:'2090-02-10',eur,group:'SYNTHETIC spending',description:'SYNTHETIC',provider:'synthetic',source:'ledger',sourceRefs:[],excluded:false,unresolved:false});
+  r.rows.push({id:'therapist',date:'2090-02-10',eur:1000,group:'Психолог',description:'SYNTHETIC',provider:'synthetic',source:'ledger',sourceRefs:[],excluded:false,unresolved:false});
+  for(let i=1;i<=3;i++)r.rows.push({id:`rent-${i}`,date:`2090-02-${String(10+i).padStart(2,'0')}`,eur:1200,group:'Оренда',description:'SYNTHETIC',provider:'synthetic',source:'ledger',sourceRefs:[],excluded:false,unresolved:false});
+  const state=initialState(r);state.overrides['owner-expense']={operationType:'expense',category:'SYNTHETIC spending',note:'',excluded:false};
+  const result=await read(undefined,undefined,r,state);
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).toContain('p2p');
+  expect(result.entries.find(e=>e.id==='p2p')?.transferLike).toBe(true);
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toContain('owner-expense');
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toContain('therapist');
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toContain('rent-old');
+ });
+ it('keeps exact same-account reversals and stated refunds out of unknown routes',async()=>{
+  await entry('exchange','a','-85','unclassified',undefined,'EUR','SYNTHETIC currency exchange');
+  await entry('reversal','a','85','unclassified',undefined,'EUR','SYNTHETIC currency exchange reversal');
+  await entry('refund','a','70','personal_income',undefined,'EUR','Refund from SYNTHETIC merchant');
+  const result=await read();
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toEqual(expect.arrayContaining(['exchange','reversal','refund']));
+  expect(result.entries.find(e=>e.id==='reversal')).toMatchObject({presentation:'account_detail',creditKind:'refund'});
+  expect(result.entries.find(e=>e.id==='exchange')).toMatchObject({presentation:'account_detail',transferLike:false});
+ });
+ it('names a missing card destination only after repeated confirmed matches to one provider',async()=>{
+  for(const [provider,id] of [['synthetic-destination','destination'],['synthetic-other','other']] as const){
+   await db.run('INSERT INTO providers(id,code,display_name) VALUES(?,?,?)',[provider,provider,provider]);
+   await db.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name) VALUES(?,?,'PERSONAL','card','EUR',?)",[id,provider,id]);
+  }
+  for(const [id,date,description,receiver] of [
+   ['known-1','2090-01-02','To card **1234','destination'],['known-2','2090-01-09','To card **1234','destination'],
+   ['mixed-1','2090-01-03','To card **5678','destination'],['mixed-2','2090-01-10','To card **5678','other'],
+  ] as const){await entry(id,'a','-1000','transfer_out',date,'EUR',description);await entry(`${id}-credit`,receiver,'1000','transfer_in',date);await group(id,[id,`${id}-credit`]);}
+  await entry('missing','a','-900','transfer_out','2090-02-10','EUR','To card **1234');
+  await entry('ambiguous','a','-900','transfer_out','2090-02-10','EUR','To card **5678');
+  const result=await read();
+  expect(result.entries.find(e=>e.id==='missing')).toMatchObject({counterpartyProvider:'synthetic-destination',provenance:'confirmed_payee_history'});
+  expect(result.flow?.links.find(l=>l.entryIds.includes('missing'))).toMatchObject({to:'destination',status:'historical_destination',creditIds:[]});
+  expect(result.entries.find(e=>e.id==='ambiguous')?.counterpartyProvider).toBeUndefined();
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).toContain('ambiguous');
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toContain('missing');
+  expect(result.entries.filter(e=>e.id==='missing')).toHaveLength(1);
+ });
  it('does not use mobile top-ups or merchant currency conversion as transfer sources',async()=>{
   await entry('mobile','a','-1000','unclassified',undefined,'EUR','SYNTHETIC mobile top up');await entry('purchase','a','-1000','unclassified',undefined,'EUR','SYNTHETIC payment currency conversion');await entry('in','b','1000','personal_income');
   expect((await read()).routes.filter(r=>r.status==='hypothesis')).toHaveLength(0);
@@ -116,5 +167,10 @@ describe('monthly cash explanations',()=>{
   const withdrawal=cashEntry('withdrawal','-40000',{accountId:'bank',currency:'UAH',sourceMoney:{minor:'1000',currency:'EUR'},cashSignal:'withdrawal'});
   expect(explain([observation('2090-01','0'),observation('2090-02','1000')],[withdrawal])[0]?.suggestions[0]).toMatchObject({amountMinor:'1000',estimated:false});
   expect(explain([observation('2090-01','0'),observation('2090-02','1000')],[{...withdrawal,sourceConflict:true}])[0]?.suggestions).toEqual([]);
+ });
+ it('keeps rounded cash observations approximate without exact-match suggestions',()=>{
+  const withdrawal=cashEntry('withdrawal','-1000',{accountId:'bank',cashSignal:'withdrawal'});
+  const r=explainCash([observation('2090-01','3000'),observation('2090-02','4000')],[withdrawal],[cashAccount,bankAccount],initialState(report()),{from:'2090-01-01',to:'2090-03-31'},true);
+  expect(r[0]).toMatchObject({approximate:true,residualMinor:'1000',suggestions:[]});
  });
 });

@@ -49,6 +49,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     '/':{file:'index.html',type:'text/html'},'/app.js':{file:'app.js',type:'text/javascript'},'/navigation.js':{file:'navigation.js',type:'text/javascript'},'/waves.js':{file:'waves.js',type:'text/javascript'},'/privacy.js':{file:'privacy.js',type:'text/javascript'},'/capital-chart.js':{file:'capital-chart.js',type:'text/javascript'},'/style.css':{file:'style.css',type:'text/css'},
     '/moneywave-mark.png':{file:'moneywave-mark.png',type:'image/png'},
     '/vendor/echarts.min.js':{file:'echarts.min.js',path:chartLibrary,type:'text/javascript'},
+    '/wave-sankey.js':{file:'wave-sankey.js',type:'text/javascript'},
   };
   const server = createServer(async (req,res) => {
     res.setHeader('Cache-Control','no-store');

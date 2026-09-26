@@ -10,6 +10,7 @@ import { PrivatPersonalStatementAdapter } from "@/server/import/privat-personal"
 import { RevolutStatementAdapter } from "@/server/import/revolut";
 import { WiseStatementAdapter } from "@/server/import/wise";
 import { ErsteStatementAdapter } from "@/server/import/erste";
+import { ZenStatementAdapter } from "@/server/import/zen";
 import { MonobankStatementAdapter } from "@/server/import/monobank";
 import { createStatementImportAdapter } from "@/server/import/adapter";
 import { SecurePreviewStore } from "@/server/import/preview-store";
@@ -130,10 +131,16 @@ export async function withImportService<T>(operation: (service: ImportService) =
     const fop = new PrivatFopJournalAdapter({ identifierKey });
     const mono = new MonobankStatementAdapter({ identifierKey });
     const erste = new ErsteStatementAdapter({ identifierKey });
+    const zen = new ZenStatementAdapter({ identifierKey });
     const revolut = options?.revolutAccountIdentifier ? new RevolutStatementAdapter({ identifierKey, accountIdentifier: options.revolutAccountIdentifier }) : null;
     const wise = options?.wiseAccountIdentifier ? new WiseStatementAdapter({ identifierKey, accountIdentifier: options.wiseAccountIdentifier }) : null;
     const service = new ImportService({
       adapters: [
+        createStatementImportAdapter({
+          providerCode: 'zen', providerDisplayName: 'ZEN', parserKind: 'zen_personal',
+          parserVersion: 'zen-personal@1', ownershipPolicy: 'all_discovered', minimumPostedRows: 1,
+          statement: zen, discover: parsed => zen.discoverAccounts(parsed), identifierKind: 'account',
+        }),
         ...(revolut ? [createStatementImportAdapter({
           providerCode: "revolut", providerDisplayName: "Revolut", parserKind: "revolut_personal",
           parserVersion: "revolut-personal@1", ownershipPolicy: "all_discovered", minimumPostedRows: 1,

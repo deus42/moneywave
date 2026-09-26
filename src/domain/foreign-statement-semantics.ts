@@ -11,5 +11,7 @@ export function foreignStatementCategory(provider: string, metadata: Record<stri
     if (metadata.providerType === 'ATM' && direction === 'debit') return 'cash withdrawal';
   }
   if (provider === 'erste' && direction === 'debit' && /\bnaknad[aeu]\b/iu.test(description)) return 'bank_fee';
+  if (provider === 'erste' && direction === 'credit' && /kamat/iu.test(description)) return 'interest';
+  if (provider === 'erste' && direction === 'credit' && /\bATM\b/iu.test(description)) return 'cash deposit';
   return null;
 }
