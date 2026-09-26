@@ -3,7 +3,8 @@ import {addBrokerageToCapital,brokeragePosition} from './brokerage';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { isIPv4 } from 'node:net';
 import type { WorkspaceStore } from './store';
 import {purchaseLinkAudit} from './purchase-links';
@@ -21,6 +22,9 @@ import type {WorkspaceWavesReader} from './waves';
 import { addCryptoToCapital, type CryptoStore } from './crypto';
 import { capitalCashBreakdown, type FinanceCenters } from '@/server/read-model/finance-centers';
 import { monthEnd } from '@/server/manual/position-workbook';
+
+// Owner-requested chart framework (MW-043): the pinned package's prebuilt bundle, served same-origin.
+const chartLibrary=join(dirname(createRequire(import.meta.url).resolve('echarts')),'echarts.min.js');
 
 function same(a: string | undefined, b: string): boolean {
   return typeof a === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a),Buffer.from(b));
@@ -41,9 +45,10 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
     || (options.tailscale!.proxyAddress!==undefined&&!isIPv4(options.tailscale!.proxyAddress)))) throw new Error('TAILSCALE_CONFIG_INVALID');
   const session = randomBytes(32).toString('hex'), csrf = randomBytes(32).toString('hex');
-  const assets: Record<string,{file:string;type:string}> = {
-    '/':{file:'index.html',type:'text/html'},'/app.js':{file:'app.js',type:'text/javascript'},'/navigation.js':{file:'navigation.js',type:'text/javascript'},'/waves.js':{file:'waves.js',type:'text/javascript'},'/privacy.js':{file:'privacy.js',type:'text/javascript'},'/style.css':{file:'style.css',type:'text/css'},
+  const assets: Record<string,{file:string;type:string;path?:string}> = {
+    '/':{file:'index.html',type:'text/html'},'/app.js':{file:'app.js',type:'text/javascript'},'/navigation.js':{file:'navigation.js',type:'text/javascript'},'/waves.js':{file:'waves.js',type:'text/javascript'},'/privacy.js':{file:'privacy.js',type:'text/javascript'},'/capital-chart.js':{file:'capital-chart.js',type:'text/javascript'},'/style.css':{file:'style.css',type:'text/css'},
     '/moneywave-mark.png':{file:'moneywave-mark.png',type:'image/png'},
+    '/vendor/echarts.min.js':{file:'echarts.min.js',path:chartLibrary,type:'text/javascript'},
   };
   const server = createServer(async (req,res) => {
     res.setHeader('Cache-Control','no-store');
@@ -69,7 +74,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
       if (req.method === 'GET' && Object.hasOwn(assets,url.pathname)) {
         if (url.pathname === '/') res.setHeader('Set-Cookie',`${cookieName}=${session}; HttpOnly; SameSite=Strict; Path=/${viaTailscale ? '; Secure' : ''}`);
         const asset = assets[url.pathname];
-        const content = await readFile(join(options.staticDirectory,asset.file));
+        const content = await readFile(asset.path ?? join(options.staticDirectory,asset.file));
         res.writeHead(200,{'Content-Type':asset.type.startsWith('text/')?`${asset.type}; charset=utf-8`:asset.type}); res.end(content); return;
       }
       if (!authenticated) return reply(res,401,{error:'SESSION_REQUIRED'});

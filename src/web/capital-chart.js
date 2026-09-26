@@ -1,0 +1,326 @@
+/* Capital history charts drawn by Apache ECharts (vendor script served locally as window.echarts).
+   Presentation only: amounts stay exact minor-unit strings from the protected server. The charts plot EUR,
+   while record labels, tooltips and announcements print from the source strings. */
+export const capitalComponents=[
+ {field:'brokerMinor',label:'IBKR',tone:'ibkr'},
+ {field:'cryptoMinor',label:'Крипто',tone:'crypto',count:'cryptoValuedCount'},
+ {field:'bankAccountMinor',label:'Банки',tone:'banks',count:'bankAccountValuedCount'},
+ {field:'cashMinor',label:'Готівка',tone:'cash',count:'cashValuedCount'},
+];
+export const capitalNetWorth={field:'knownMinor',label:'Net Worth',tone:'net-worth',count:'valuedCount'};
+export const capitalChartLayout={components:{left:8,right:66,top:30,bottom:30},'net-worth':{left:8,right:66,top:34,bottom:30}};
+
+const font='-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+const ink='#193d40',muted='#56696a',gridColor='#e6ede8',axisColor='#cfdad3';
+const fallbackColors={ibkr:'#e87822',crypto:'#6d5bd0',banks:'#087d68',cash:'#4e86b5','net-worth':'#087d68'};
+const locale={time:{
+ month:['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'],
+ monthAbbr:['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'],
+ dayOfWeek:['Неділя','Понеділок','Вівторок','Середа','Четвер','Пʼятниця','Субота'],dayOfWeekAbbr:['нд','пн','вт','ср','чт','пт','сб'],
+}};
+// Legend visibility lasts for the page session, across period changes and re-renders.
+const hiddenFields=new Set();
+
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dayTime=asOf=>Date.parse(`${asOf.slice(0,10)}T00:00:00Z`);
+const eur=minor=>minor===null?null:Number(minor)/100;
+const byMinorDesc=(a,b)=>BigInt(b.minor)>BigInt(a.minor)?1:BigInt(b.minor)<BigInt(a.minor)?-1:0;
+
+/** Exact minor-unit string, or null when the component is unknown on that date. */
+export function capitalValue(point,series){
+ const value=point[series.field];
+ return value==null||(series.count&&point[series.count]===0)?null:String(value);
+}
+
+/** Record high per series by exact integer comparison; ties keep the earliest date. */
+export function capitalPeaks(points,series){
+ return series.flatMap(s=>{
+  let peak=null;
+  points.forEach((point,index)=>{
+   const minor=capitalValue(point,s);if(minor===null)return;
+   if(!peak||BigInt(minor)>BigInt(peak.minor)||(BigInt(minor)===BigInt(peak.minor)&&point.asOf<peak.asOf))peak={field:s.field,label:s.label,tone:s.tone,index,minor,asOf:point.asOf};
+  });
+  return peak?[peak]:[];
+ });
+}
+
+/** Compact axis amount: €0, €850, €12,5k, €1,2M. */
+export function compactEuro(value){
+ const abs=Math.abs(value),[scaled,unit]=abs>=1e6?[abs/1e6,'M']:abs>=1e3?[abs/1e3,'k']:[abs,''];
+ return `${value<0?'−':''}€${scaled.toLocaleString('uk-UA',{maximumFractionDigits:2})}${unit}`;
+}
+
+function pointMeta(point,date){
+ return [point.missingCount>0?`без оцінки: ${point.missingCount}`:'',point.cryptoUnpricedCount>0?'крипто частково без ціни':'',
+  point.brokerCarriedForward&&point.brokerObservedAt?`IBKR на ${date(point.brokerObservedAt)}`:''].filter(Boolean);
+}
+function pointDate(point,date){return date(point.asOf)+(point.cryptoQuoteAt?` · ${point.cryptoQuoteAt.slice(11,16)} UTC · пік NEAR`:'');}
+
+/** Tooltip body: the date, exact cents for each shown series and, for components, the full Net Worth. */
+export function capitalTooltip(point,series,{money,date,masked=false,total=false,records=new Set(),record='ATH'}){
+ const amount=minor=>minor===null?'—':masked?'****':money(minor,2);
+ const row=(s,isTotal=false)=>`<div class="capital-tip-row${isTotal?' capital-tip-total':''}"><span>${isTotal?'':`<i class="capital-line-${s.tone}"></i>`}${esc(s.label)}${records.has(s.field)?`<em class="capital-tip-record">${record}</em>`:''}</span><strong>${esc(amount(capitalValue(point,s)))}</strong></div>`;
+ const meta=pointMeta(point,date);
+ return `<div class="capital-tip-date">${esc(pointDate(point,date))}</div>${series.map(s=>row(s)).join('')}${total?row(capitalNetWorth,true):''}${meta.length?`<div class="capital-tip-meta">${esc(meta.join(' · '))}</div>`:''}`;
+}
+
+/** Same content as plain text for the keyboard live region. */
+export function capitalAnnouncement(point,series,{money,date,masked=false,total=false}){
+ const amount=minor=>minor===null?'немає оцінки':masked?'****':money(minor,2);
+ const rows=[...series,...(total?[capitalNetWorth]:[])].map(s=>`${s.label} ${amount(capitalValue(point,s))}`);
+ return [pointDate(point,date),...rows,...pointMeta(point,date)].join('; ');
+}
+
+function recordText(peak,{record,money,date,masked,detailed}){
+ const amount=masked?'****':money(peak.minor,0);
+ return detailed?{tag:`${record} · ${date(peak.asOf)}`,amount}:{tag:record,amount};
+}
+function alpha(color,opacity){
+ const hex=/^#([0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(color.trim())?.[1];if(!hex)return null;
+ const full=hex.length===3?[...hex].map(c=>c+c).join(''):hex,n=Number.parseInt(full,16);
+ return `rgba(${n>>16},${(n>>8)&255},${n&255},${opacity})`;
+}
+
+/** ECharts option for one chart. Pure: no DOM access, so it is unit-tested directly. */
+export function capitalChartOption({points,kind,colors=fallbackColors,allTime=true,hidden=hiddenFields,money,date,masked=false,animation=true,onPoint=()=>{}}){
+ const components=kind==='components',series=components?capitalComponents:[capitalNetWorth];
+ const shown=s=>!components||!hidden.has(s.field);
+ const times=points.map(p=>dayTime(p.asOf)),record=allTime?'ATH':'Макс';
+ const peaks=new Map(capitalPeaks(points,series).map(p=>[p.field,p])),totalPeak=components?capitalPeaks(points,[capitalNetWorth]):[];
+ const text={fontFamily:font};
+ return {
+  animation,animationDuration:650,animationDurationUpdate:320,animationEasing:'cubicOut',animationEasingUpdate:'cubicOut',
+  useUTC:true,
+  textStyle:{...text,fontSize:12,color:muted},
+  grid:{...capitalChartLayout[kind]},
+  legend:{show:false,data:series.map(s=>s.label),selected:Object.fromEntries(series.map(s=>[s.label,shown(s)]))},
+  tooltip:{trigger:'axis',confine:true,showDelay:0,hideDelay:60,transitionDuration:0,className:'capital-chart-tip',
+   backgroundColor:'#fff',borderColor:'#dbe5df',borderWidth:1,padding:[11,14],textStyle:{...text,fontSize:12,color:ink},
+   // ECharts writes these through CSSOM, which the page CSP allows; the border colour would otherwise follow the nearest series.
+   extraCssText:'border-color:#dbe5df;border-radius:12px;box-shadow:0 14px 34px -12px rgba(22,57,52,.28),0 2px 6px rgba(22,57,52,.06);',
+   axisPointer:{type:'line',snap:true,animation:false,lineStyle:{color:'#8da09d',width:1,type:[4,4]}},
+   formatter:params=>{
+    const list=Array.isArray(params)?params:[params],index=list[0]?.dataIndex;
+    if(index===undefined||!points[index])return '';
+    onPoint(index);
+    return capitalTooltip(points[index],series.filter(s=>list.some(p=>p.seriesId===s.field)),{money,date,masked,total:components,record,records:new Set([...peaks.values(),...totalPeak].filter(p=>p.index===index).map(p=>p.field))});
+   }},
+  xAxis:{type:'time',min:times[0],max:times.at(-1),
+   axisLine:{lineStyle:{color:axisColor}},axisTick:{show:false},splitLine:{show:false},
+   axisLabel:{...text,color:muted,fontSize:12,margin:12,hideOverlap:true}},
+  yAxis:{type:'value',position:'right',splitNumber:components?5:4,boundaryGap:[0,components?'6%':'14%'],
+   axisLine:{show:false},axisTick:{show:false},splitLine:{lineStyle:{color:gridColor}},
+   axisLabel:{...text,color:muted,fontSize:12,margin:12,formatter:value=>masked?'****':compactEuro(value)}},
+  series:series.map((s,n)=>{
+   const color=colors[s.tone]||fallbackColors[s.tone],peak=peaks.get(s.field),fill=alpha(color,.2);
+   const label=peak&&recordText(peak,{record,money,date,masked,detailed:!components});
+   return {
+    id:s.field,name:s.label,type:'line',z:10-n,
+    data:points.map((p,i)=>[times[i],eur(capitalValue(p,s))]),
+    showSymbol:false,symbol:'circle',symbolSize:8,connectNulls:false,smooth:false,
+    lineStyle:{color,width:components?2:2.5,cap:'round',join:'round'},
+    itemStyle:{color,borderColor:'#fff',borderWidth:2},
+    emphasis:{focus:'none'},
+    ...(components?{}:{areaStyle:fill?{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:fill},{offset:1,color:alpha(color,.02)}]}}:{color,opacity:.12}}),
+    markPoint:peak?{
+     silent:true,symbol:'circle',symbolSize:9,
+     itemStyle:{color:'#fff',borderColor:color,borderWidth:2.5},
+     label:{show:true,position:'top',distance:7,padding:[4,7],borderRadius:6,backgroundColor:'rgba(255,255,255,.96)',borderColor:alpha(color,.45)??color,borderWidth:1,
+      formatter:components?`{tag|${label.tag}} {value|${label.amount}}`:`{tag|${label.tag}}\n{value|${label.amount}}`,
+      rich:{tag:{...text,fontSize:10.5,fontWeight:700,color,lineHeight:components?16:15},value:{...text,fontSize:components?12:14,fontWeight:650,color:ink,lineHeight:components?16:19}}},
+     data:[{coord:[times[peak.index],eur(peak.minor)]}],
+    }:undefined,
+   };
+  }),
+ };
+}
+
+const recordGap=11.5; // marker radius plus label distance, as configured in the markPoint label
+const inflate=(r,d)=>({left:r.left-d,top:r.top-d,right:r.right+d,bottom:r.bottom+d});
+const intersects=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
+function segmentHits(x1,y1,x2,y2,r){
+ let t0=0,t1=1;const dx=x2-x1,dy=y2-y1;
+ for(const [p,q] of [[-dx,x1-r.left],[dx,r.right-x1],[-dy,y1-r.top],[dy,r.bottom-y1]]){
+  if(p===0){if(q<0)return false;continue;}
+  const t=q/p;
+  if(p<0){if(t>t1)return false;if(t>t0)t0=t;}else{if(t<t0)return false;if(t<t1)t1=t;}
+ }
+ return true;
+}
+function lineCrossings(paths,rect){
+ let hits=0;
+ for(const path of paths)for(let i=1;i<path.length;i++){
+  const a=path[i-1],b=path[i];
+  if(!a||!b||(a[0]<rect.left&&b[0]<rect.left)||(a[0]>rect.right&&b[0]>rect.right))continue;
+  if(segmentHits(a[0],a[1],b[0],b[1],rect))hits++;
+ }
+ return hits;
+}
+
+/** Chooses a spot beside each record point (marks sorted by value, highest first): inside the plot, clear of other labels
+    and points, crossing as few lines as possible. Offsets are relative to ECharts' default "top" label position. */
+export function placeRecordLabels(marks,bounds,paths=[]){
+ const taken=marks.map(m=>({left:m.x-7,top:m.y-7,right:m.x+7,bottom:m.y+7}));
+ return marks.map((mark,index)=>{
+  const {x,y,width:w,height:h}=mark,above=y-recordGap-h,below=y+recordGap,middle=y-h/2;
+  const spots=[[x-w/2,above,true],[x-8,above,true],[x+8-w,above,true],[x+recordGap,middle,false],[x-recordGap-w,middle,false],[x-w/2,below,true],[x-8,below,true],[x+8-w,below,true]];
+  let best=null;
+  for(const [rawLeft,rawTop,slides] of spots){
+   const left=slides?Math.min(Math.max(rawLeft,bounds.left),bounds.right-w):rawLeft;
+   const top=slides?rawTop:Math.min(Math.max(rawTop,bounds.top),bounds.bottom-h);
+   const rect={left,top,right:left+w,bottom:top+h};
+   if(rect.left<bounds.left-.5||rect.right>bounds.right+.5||rect.top<bounds.top-.5||rect.bottom>bounds.bottom+.5)continue;
+   if(taken.some(r=>intersects(inflate(r,3),rect)))continue;
+   const cost=lineCrossings(paths,inflate(rect,1));
+   if(!best||cost<best.cost)best={rect,cost};
+   if(cost===0)break;
+  }
+  // The highest record always keeps its label; others show one only where it stays clear of every line.
+  const show=index===0||best?.cost===0;
+  best??={rect:{left:Math.min(Math.max(x-w/2,bounds.left),bounds.right-w),top:Math.max(above,bounds.top),right:0,bottom:0}};
+  best.rect.right=best.rect.left+w;best.rect.bottom=best.rect.top+h;
+  if(show)taken.push(best.rect);
+  return {id:mark.id,show,offset:[Math.round(best.rect.left-(x-w/2)),Math.round(best.rect.top-above)]};
+ });
+}
+
+export function capitalHistoryHtml({fullHistory}){
+ const allHidden=capitalComponents.every(s=>hiddenFields.has(s.field));
+ const legend=capitalComponents.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hiddenFields.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('');
+ const card=(kind,title,extra='')=>`<figure class="capital-card capital-card-${kind}${kind==='components'&&allHidden?' is-empty':''}"><figcaption class="capital-card-head"><h3>${title}</h3>${extra}</figcaption><div class="capital-plot"><div class="capital-chart" data-capital-chart="${kind}" tabindex="0" role="img" aria-label="${title}: лінійний графік. Стрілки вліво й вправо перемикають дати"></div>${kind==='components'?`<p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p>`:''}</div><p class="capital-live" aria-live="polite"></p></figure>`;
+ return `<section class="net-worth-history"><div class="section-head"><h2>Net Worth · історія</h2><button class="link" data-action="capitalHistoryScope">${fullHistory?'За вибраний період':'Уся історія'}</button></div>${card('components','Склад капіталу',`<div class="capital-legend" role="group" aria-label="Лінії на графіку">${legend}</div>`)}${card('net-worth','Net Worth')}</section>`;
+}
+
+/* Browser runtime: one ECharts instance per chart element, disposed with its element. */
+const instances=new Map();
+let resizeObserver=null,measure=null,maskedState=null,listening=false;
+const masked=()=>document.body.classList.contains('amounts-hidden');
+const kindSeries=kind=>kind==='components'?capitalComponents:[capitalNetWorth];
+const visibleSeries=entry=>kindSeries(entry.kind).filter(s=>entry.kind!=='components'||!hiddenFields.has(s.field));
+
+function toneColors(host){
+ const probe=document.createElement('i'),colors={};host.append(probe);
+ for(const tone of Object.keys(fallbackColors)){probe.className=`capital-line-${tone}`;colors[tone]=window.getComputedStyle(probe).getPropertyValue('--capital-color').trim()||fallbackColors[tone];}
+ probe.remove();return colors;
+}
+function textWidth(text,size,weight){
+ measure??=document.createElement('canvas').getContext('2d');
+ if(!measure)return text.length*size*.62;
+ measure.font=`${weight} ${size}px ${font}`;return measure.measureText(text).width;
+}
+function recordSize(peak,entry){
+ const detailed=entry.kind!=='components',{tag,amount}=recordText(peak,{record:entry.allTime?'ATH':'Макс',money:entry.money,date:entry.date,masked:entry.masked,detailed});
+ if(detailed)return {width:Math.max(textWidth(tag,10.5,700),textWidth(amount,14,650))+16,height:44};
+ return {width:textWidth(tag,10.5,700)+textWidth(' ',12,400)+textWidth(amount,12,650)+16,height:26};
+}
+function placeRecords(entry){
+ const {chart}=entry,width=chart?.getWidth(),height=chart?.getHeight(),margin=capitalChartLayout[entry.kind];
+ if(!width||!height)return;
+ const marks=capitalPeaks(entry.points,visibleSeries(entry)).sort(byMinorDesc).map(peak=>{
+  const [x,y]=chart.convertToPixel({seriesId:peak.field},[dayTime(peak.asOf),eur(peak.minor)])??[];
+  return {id:peak.field,x,y,...recordSize(peak,entry)};
+ }).filter(m=>Number.isFinite(m.x)&&Number.isFinite(m.y));
+ if(!marks.length)return;
+ // Axes are linear, so two reference conversions map every point to pixels.
+ const times=entry.points.map(p=>dayTime(p.asOf)),[x0,y0]=chart.convertToPixel({gridIndex:0},[times[0],0]),[x1,y1]=chart.convertToPixel({gridIndex:0},[times.at(-1),1]);
+ const px=t=>x0+(t-times[0])*(x1-x0)/((times.at(-1)-times[0])||1),py=v=>y0+v*(y1-y0);
+ const paths=visibleSeries(entry).map(s=>entry.points.map((p,i)=>{const v=eur(capitalValue(p,s));return v===null?null:[px(times[i]),py(v)];}));
+ const places=placeRecordLabels(marks,{left:2,top:2,right:width-margin.right-2,bottom:height-margin.bottom-2},paths),key=JSON.stringify(places);
+ if(key===entry.places)return;
+ entry.places=key;
+ chart.setOption({series:places.map(p=>({id:p.id,markPoint:{label:{show:p.show,position:'top',offset:p.offset}}}))});
+}
+function syncEmpty(entry){
+ if(entry.kind!=='components')return;
+ const empty=visibleSeries(entry).length===0,card=entry.el.closest('.capital-card');
+ card?.classList.toggle('is-empty',empty);
+ const note=card?.querySelector('.capital-empty');if(note)note.hidden=!empty;
+}
+function draw(entry,animation){
+ entry.masked=masked();
+ entry.places=null;entry.focus=null;
+ entry.chart.setOption(capitalChartOption({points:entry.points,kind:entry.kind,colors:entry.colors,allTime:entry.allTime,money:entry.money,date:entry.date,masked:entry.masked,animation,onPoint:index=>{entry.index=index;}}),{notMerge:true});
+ placeRecords(entry);syncEmpty(entry);
+}
+function showPoint(entry,index){
+ const point=entry.points[index];if(!entry.chart||!point||!visibleSeries(entry).length)return;
+ entry.index=index;
+ const margin=capitalChartLayout[entry.kind],x=entry.chart.convertToPixel({xAxisIndex:0},dayTime(point.asOf));
+ entry.chart.dispatchAction({type:'showTip',x,y:margin.top+(entry.chart.getHeight()-margin.top-margin.bottom)/2});
+ const live=entry.el.closest('.capital-card')?.querySelector('.capital-live');
+ if(live)live.textContent=capitalAnnouncement(point,visibleSeries(entry),{money:entry.money,date:entry.date,masked:entry.masked,total:entry.kind==='components'});
+}
+function keyStep(entry,event){
+ const last=entry.points.length-1,steps={ArrowLeft:-1,ArrowRight:1};
+ if(!entry.chart)return;
+ if(event.key==='Escape'){entry.chart.dispatchAction({type:'hideTip'});return;}
+ const current=entry.index??last;
+ const index=Object.hasOwn(steps,event.key)?Math.min(last,Math.max(0,current+steps[event.key])):event.key==='Home'?0:event.key==='End'?last:null;
+ if(index===null)return;
+ event.preventDefault();showPoint(entry,index);
+}
+// Hovering or focusing a legend entry dims the other lines; chart hover keeps every line at full strength.
+function focusSeries(entry,field){
+ if(!entry.chart||entry.focus===field)return;
+ entry.focus=field;
+ entry.chart.setOption({series:capitalComponents.map(s=>{const opacity=!field||s.field===field?1:.16;return {id:s.field,lineStyle:{opacity},markPoint:{itemStyle:{opacity},label:{opacity}}};})});
+}
+function emphasize(button,on){
+ const field=button?.dataset.capitalToggle;if(!field)return;
+ for(const entry of instances.values())if(entry.kind==='components')focusSeries(entry,on&&!hiddenFields.has(field)?field:null);
+}
+function toggleSeries(button,event){
+ const field=button.dataset.capitalToggle,series=capitalComponents.find(s=>s.field===field);if(!series)return;
+ if(hiddenFields.has(field))hiddenFields.delete(field);else hiddenFields.add(field);
+ for(const entry of instances.values())if(entry.kind==='components'&&entry.chart){
+  entry.chart.dispatchAction({type:hiddenFields.has(field)?'legendUnSelect':'legendSelect',name:series.label});
+  placeRecords(entry);syncEmpty(entry);
+ }
+ document.querySelectorAll('[data-capital-toggle]').forEach(b=>b.setAttribute('aria-pressed',String(!hiddenFields.has(b.dataset.capitalToggle))));
+ // Touch hover sticks after a tap, so only a mouse pointer or keyboard focus keeps the other lines dimmed.
+ emphasize(button,(event.pointerType==='mouse'&&button.matches(':hover'))||button.matches(':focus-visible'));
+}
+function relayout(){for(const entry of instances.values())if(entry.chart){entry.chart.resize();placeRecords(entry);}}
+function start(entry){
+ entry.chart=window.echarts.init(entry.el,null,{renderer:'canvas',locale});
+ draw(entry,entry.animation);
+}
+function listen(){
+ if(listening)return;listening=true;
+ // Charts start once their element has a size (the overview can render behind an open detail panel).
+ resizeObserver=new window.ResizeObserver(records=>{for(const record of records){
+  const entry=instances.get(record.target),{width,height}=record.contentRect;if(!entry||!width||!height)continue;
+  if(!entry.chart)start(entry);
+  else if(entry.chart.getWidth()!==Math.round(width)||entry.chart.getHeight()!==Math.round(height)){entry.chart.resize();placeRecords(entry);}
+ }});
+ // The privacy control toggles a class on <body>; redraw axis labels, records and tooltips without animation.
+ new window.MutationObserver(()=>{if(masked()===maskedState)return;maskedState=masked();for(const entry of instances.values())if(entry.chart)draw(entry,false);}).observe(document.body,{attributes:true,attributeFilter:['class']});
+ maskedState=masked();
+ document.addEventListener('click',event=>{const button=event.target.closest?.('[data-capital-toggle]');if(button)toggleSeries(button,event);});
+ document.addEventListener('pointerover',event=>{if(event.pointerType==='mouse')emphasize(event.target.closest?.('[data-capital-toggle]'),true);});
+ document.addEventListener('pointerout',event=>{const button=event.target.closest?.('[data-capital-toggle]');if(button&&!button.contains(event.relatedTarget))emphasize(button,false);});
+ document.addEventListener('focusin',event=>{const button=event.target.closest?.('[data-capital-toggle]');if(button?.matches(':focus-visible'))emphasize(button,true);});
+ document.addEventListener('focusout',event=>emphasize(event.target.closest?.('[data-capital-toggle]'),false));
+ window.addEventListener('beforeprint',relayout);window.addEventListener('afterprint',relayout);
+}
+
+/** Mounts every chart placeholder under root and disposes charts whose elements left the page.
+    allTime: the points start at the first available observation, so a maximum is an all-time high. */
+export function mountCapitalCharts(root,{points,allTime,money,date}){
+ for(const [el,entry] of instances)if(!el.isConnected){resizeObserver?.unobserve(el);entry.chart?.dispose();instances.delete(el);}
+ const targets=[...root.querySelectorAll('[data-capital-chart]')].filter(el=>!instances.has(el));
+ if(!targets.length)return;
+ if(!window.echarts){for(const el of targets)el.closest('.capital-plot')?.classList.add('is-unavailable');return;}
+ listen();
+ const animation=!window.matchMedia('(prefers-reduced-motion: reduce)').matches,colors=toneColors(targets[0].parentElement);
+ for(const el of targets){
+  const entry={el,kind:el.dataset.capitalChart,points,allTime,money,date,colors,animation,index:null,masked:false,places:null,focus:null,chart:null};
+  instances.set(el,entry);
+  if(el.clientWidth&&el.clientHeight)start(entry);
+  resizeObserver.observe(el);
+  el.addEventListener('keydown',event=>keyStep(entry,event));
+  // Keyboard focus shows the current point; pointer focus keeps the point under the cursor.
+  el.addEventListener('focus',()=>{if(el.matches(':focus-visible'))showPoint(entry,entry.index??entry.points.length-1);});
+  el.addEventListener('blur',()=>entry.chart?.dispatchAction({type:'hideTip'}));
+ }
+}

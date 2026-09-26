@@ -112,7 +112,7 @@ Foreign-provider transaction types also feed a versioned, audited `statementCate
 
 ## Authorized local workspace — 2026-09-10
 
-The explicit site request and approved design supersede the earlier processing-only presentation boundary (MW-030). The processing core remains independent. `src/server/workspace/` provides protected local transport and versioned SQLCipher reporting overlays; `src/web/` contains the approved presentation, without financial source data or external assets. `pnpm start` runs it on loopback. `pnpm workspace:seed <ignored-local-report.json>` explicitly initializes the verified report projection after source validation and a verified encrypted backup. The site never derives, imports, rematches or contacts external services during reads. Canonical bank evidence is preserved.
+The explicit site request and approved design supersede the earlier processing-only presentation boundary (MW-030). The processing core remains independent. `src/server/workspace/` provides protected local transport and versioned SQLCipher reporting overlays; `src/web/` contains the approved presentation, without financial source data or external assets; the capital charts load the pinned Apache ECharts bundle from the installed package at a same-origin path (MW-043). `pnpm start` runs it on loopback. `pnpm workspace:seed <ignored-local-report.json>` explicitly initializes the verified report projection after source validation and a verified encrypted backup. The site never derives, imports, rematches or contacts external services during reads. Canonical bank evidence is preserved.
 
 ## Confirmed category policy — 2026-09-11
 

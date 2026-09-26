@@ -1,6 +1,7 @@
 import {renderWaves,renderWaveDetail,renderCashWaveDetail,waveDetailTitle} from './waves.js';
 import {createNavigation,navigationUrl,readNavigationUrl} from './navigation.js';
 import {createAmountPrivacy} from './privacy.js';
+import {capitalHistoryHtml,mountCapitalCharts} from './capital-chart.js';
 const amountPrivacy=createAmountPrivacy({root:document.body,button:document.querySelector('#amount-privacy'),storage:{getItem:key=>window.localStorage.getItem(key),setItem:(key,value)=>window.localStorage.setItem(key,value)},window});
 /* Local presentation only. Financial aggregates come from the protected server. */
 const $ = (s) => document.querySelector(s);
@@ -226,77 +227,8 @@ function capitalHoldings(c) {
  const row=item=>`<button class="ov-holding" ${item.crypto?'data-action="crypto"':`data-provider="${esc(item.key)}"`}><i class="ov-dot ${item.tone}" aria-hidden="true"></i><span class="ov-holding-name">${esc(item.name)}<small>${esc(item.detail)}</small></span><span class="ov-share">${share(item.value)}</span><strong>${euro(item.value)}</strong></button>`;
  return `<div class="ov-groups"><button data-action="accounts"><span>Рахунки, готівка й IBKR ↗</span><strong data-account-total>${euro(known.length?bankTotal:null)}</strong></button><div class="ov-crypto-group"><button data-action="crypto"><span>Крипто ↗</span><strong>${euro(cryptoValued(c)?c.cryptoMinor:null)}</strong></button>${cryptoRefreshButton(c)}</div></div>${bar}<div class="ov-holdings">${items.map(row).join('')}</div>`;
 }
-function capitalScale(values){
- const min=Math.min(0,...values),max=Math.max(0,...values),range=max-min||100;
- const rough=range/4,power=10**Math.floor(Math.log10(rough));
- const step=Math.max(1,[1,2,2.5,5,10].find(n=>n*power>=rough)*power);
- const lo=Math.floor((min<0?min-range*.025:0)/step)*step,hi=Math.ceil((max>0?max+range*.025:0)/step)*step;
- const top=hi===lo?lo+step:hi;
- return {lo,hi:top,ticks:Array.from({length:Math.round((top-lo)/step)+1},(_,i)=>top-i*step),decimals:step<100?2:0};
-}
-function capitalTrend(c) {
- const points=capitalHistory.filter(p=>p.asOf<=c.asOf&&(capitalFullHistory||inPeriod(p.asOf)));
- if(points.length<2)return '';
- const components=[{field:'brokerMinor',label:'IBKR',tone:'ibkr'},{field:'cryptoMinor',label:'Крипто',tone:'crypto',count:'cryptoValuedCount'},{field:'bankAccountMinor',label:'Банки',tone:'banks',count:'bankAccountValuedCount'},{field:'cashMinor',label:'Готівка',tone:'cash',count:'cashValuedCount'}];
- return `<section class="net-worth-history"><div class="section-head"><h2>Net Worth · історія</h2><button class="link" data-action="capitalHistoryScope">${capitalFullHistory?'За вибраний період':'Уся історія'}</button></div>${capitalPlot(points,components,'Склад капіталу','components')}${capitalTrendSeries(points,'knownMinor','Разом · Net Worth','net-worth')}</section>`;
-}
-function capitalTrendSeries(points,field,title,tone) {
- return capitalPlot(points,[{field,label:title,tone,count:'valuedCount'}],title,tone);
-}
-function capitalPlot(points,series,title,tone) {
- if(points.length<2)return `<div class="ov-trend"><h3>${title}</h3><p class="quiet">Недостатньо спостережень для графіка</p></div>`;
- const value=(p,s)=>p[s.field]==null||p[s.count]===0?null:Number(p[s.field]);
- const values=points.flatMap(p=>series.map(s=>value(p,s))).filter(v=>v!==null),scale=capitalScale(values),{lo,hi}=scale,span=hi-lo;
- const first=Date.parse(points[0].asOf),last=Date.parse(points.at(-1).asOf),duration=last-first||1;
- const xs=points.map(p=>(Date.parse(p.asOf)-first)/duration*100),y=v=>span?100-(v-lo)/span*100:50;
- const gradient=`capital-fill-${tone}`;
- const lines=series.map(s=>{
-  const segments=[];let segment=[];
-  for(let i=0;i<points.length;i++){const v=value(points[i],s);if(v===null){if(segment.length)segments.push(segment);segment=[];}else segment.push([xs[i],y(v)]);}
-  if(segment.length)segments.push(segment);
-  const path=segments.map(segment=>segment.map(([x,y],i)=>`${i?'L':'M'}${x.toFixed(4)},${y.toFixed(4)}`).join('')).join('');
-  const area=series.length===1?segments.filter(segment=>segment.length>1).map(segment=>`M${segment[0][0].toFixed(4)},${y(0).toFixed(4)}${segment.map(([x,y])=>`L${x.toFixed(4)},${y.toFixed(4)}`).join('')}L${segment.at(-1)[0].toFixed(4)},${y(0).toFixed(4)}Z`).join(''):'';
-  return `${area?`<path class="capital-area" fill="url(#${gradient})" d="${area}"/>`:''}<path class="ov-line capital-line-${s.tone}" data-capital-series="${s.field}" d="${path}"/>`;
- }).join('');
- const hits=points.map((p,i)=>{
-  const left=i?(xs[i-1]+xs[i])/2:0,right=i===points.length-1?100:(xs[i]+xs[i+1])/2;
-  const tip=`${date(p.asOf)}${p.cryptoQuoteAt?' · пік NEAR · '+p.cryptoQuoteAt.slice(11,16)+' UTC':''}\n${series.map(s=>`${s.label}: ${euro(value(p,s),2)}`).join('\n')}${series.length>1?'\nNet Worth: '+euro(p.knownMinor,2):''}\n${p.valuedCount} оцінено, ${p.missingCount} без оцінки${p.cryptoUnpricedCount?' · крипто частково':''}${p.brokerCarriedForward?'\nIBKR від '+date(p.brokerObservedAt):''}`;
-  return `<rect class="ov-hit" data-capital-tip="${esc(tip)}" data-capital-x="${xs[i]}" data-capital-y="${series.map(s=>value(p,s)===null?'':y(value(p,s)).toFixed(4)).join(',')}" tabindex="${i===0?0:-1}" aria-label="${esc(tip)}" x="${left.toFixed(4)}" y="0" width="${(right-left).toFixed(4)}" height="100"/>`;
- }).join('');
- const ticks=Array.from({length:5},(_,i)=>{const day=new Date(first+duration*i/4).toISOString().slice(0,10),label=duration>1460*86400000?day.slice(0,4):duration>180*86400000?day.slice(5,7)+'.'+day.slice(0,4):date(day);return `<span title="${date(day)}" data-capital-tick="${day}">${label}</span>`;}).join('');
- return `<div class="ov-trend ov-trend-${tone}"><div class="ov-trend-head"><h3>${title}</h3><span>${date(points[0].asOf)} — ${date(points.at(-1).asOf)}</span></div>${series.length>1?`<div class="capital-legend">${series.map(s=>`<span><i class="capital-line-${s.tone}" aria-hidden="true"></i>${s.label}</span>`).join('')}</div>`:''}<div class="ov-plot capital-interactive" data-capital-tones="${series.map(s=>s.tone).join(' ')}"><div class="capital-hoverline" hidden></div><div class="capital-markers" aria-hidden="true" hidden>${series.map(s=>`<i class="capital-marker capital-line-${s.tone}" hidden></i>`).join('')}</div><div class="capital-tooltip" role="tooltip" hidden></div><svg class="ov-line-chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${title}: історія оціненої частини у євро">${series.length===1?`<defs><linearGradient id="${gradient}" x1="0" y1="0" x2="0" y2="1"><stop class="capital-fill-top" offset="0%"/><stop class="capital-fill-bottom" offset="100%"/></linearGradient></defs>`:''}<path class="ov-grid" d="${scale.ticks.map(t=>`M0,${y(t)}H100`).join('')}"/>${lines}${hits}</svg><div class="ov-y" aria-hidden="true">${scale.ticks.map(t=>`<span>${euro(t,scale.decimals)}</span>`).join('')}</div><div class="capital-date-axis" aria-label="Дати">${ticks}</div></div></div>`;
-}
-function capitalTooltipContent(text,tones){
- const [date,...rows]=text.split('\n');
- const valueRow=(row,tone,total=false)=>{const at=row.lastIndexOf(': ');return `<div class="capital-tip-row${total?' capital-tip-total':''}"><span>${tone?`<i class="capital-line-${tone}"></i>`:''}${esc(row.slice(0,at))}</span><strong>${esc(row.slice(at+2))}</strong></div>`;};
- return `<div class="capital-tip-date">${esc(date)}</div>${rows.slice(0,tones.length).map((row,i)=>valueRow(row,tones[i])).join('')}${tones.length>1?valueRow(rows[tones.length],null,true):''}<div class="capital-tip-meta">${rows.slice(tones.length+(tones.length>1?1:0)).map(esc).join('<br>')}</div>`;
-}
-function showCapitalTooltip(hit,event){
- const plot=hit.closest('.capital-interactive');if(!plot)return;
- const box=plot.getBoundingClientRect(),chart=plot.querySelector('svg').getBoundingClientRect(),tip=plot.querySelector('.capital-tooltip'),line=plot.querySelector('.capital-hoverline');
- if(tip.dataset.point!==hit.dataset.capitalX){tip.innerHTML=capitalTooltipContent(hit.dataset.capitalTip,plot.dataset.capitalTones.split(' '));tip.dataset.point=hit.dataset.capitalX;amountPrivacy.refresh();}
- tip.hidden=false;
- const pointX=chart.left-box.left+chart.width*Number(hit.dataset.capitalX)/100;
- const x=event?.clientX??box.left+pointX,y=event?.clientY??chart.top+chart.height/2;
- tip.style.left=`${Math.max(8,Math.min(x+14,window.innerWidth-tip.offsetWidth-8))}px`;
- tip.style.top=`${Math.max(8,Math.min(y+12,window.innerHeight-tip.offsetHeight-8))}px`;
- line.hidden=false;line.style.left=`${pointX}px`;line.style.height=`${chart.height}px`;
- const markers=plot.querySelector('.capital-markers');markers.hidden=false;markers.style.left=`${pointX}px`;
- hit.dataset.capitalY.split(',').forEach((y,i)=>{const marker=markers.children[i];marker.hidden=y==='';if(y!=='')marker.style.top=`${chart.height*Number(y)/100}px`;});
-}
-function hideCapitalTooltips(){document.querySelectorAll('.capital-tooltip,.capital-hoverline,.capital-markers').forEach(el=>el.hidden=true);}
-window.addEventListener('scroll',hideCapitalTooltips,{passive:true});
-document.addEventListener('pointermove',event=>{const hit=event.target.closest?.('[data-capital-tip]');if(hit)showCapitalTooltip(hit,event);else hideCapitalTooltips();});
-document.addEventListener('pointerdown',event=>{const hit=event.target.closest?.('[data-capital-tip]');if(hit)showCapitalTooltip(hit,event);else hideCapitalTooltips();});
-document.addEventListener('pointerout',event=>{if(event.target.closest?.('.capital-interactive')&&!event.relatedTarget?.closest?.('.capital-interactive'))hideCapitalTooltips();});
-document.addEventListener('focusin',event=>{const hit=event.target.closest?.('[data-capital-tip]');if(hit)showCapitalTooltip(hit);else hideCapitalTooltips();});
-document.addEventListener('keydown',event=>{
- const hit=event.target.closest?.('[data-capital-tip]');if(!hit)return;
- if(event.key==='Escape'){hideCapitalTooltips();return;}
- if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
- const points=[...hit.closest('svg').querySelectorAll('[data-capital-tip]')],next=points[points.indexOf(hit)+(event.key==='ArrowLeft'?-1:1)];
- if(next){event.preventDefault();hit.setAttribute('tabindex','-1');next.setAttribute('tabindex','0');next.focus();}
-});
+const capitalTrendPoints=c=>capitalHistory.filter(p=>p.asOf<=c.asOf&&(capitalFullHistory||inPeriod(p.asOf)));
+function capitalTrend(c) {return capitalTrendPoints(c).length<2?'':capitalHistoryHtml({fullHistory:capitalFullHistory});}
 function monthSpending(m){return allRows().filter(r=>cashflowRow(r)&&r.date.startsWith(m.month)).reduce((a,r)=>a+r.eur,0)-(m.grossSpending-m.netSpending);}
 function flowBar() {
  if(view.manualOnly||!(view.income>0))return '';
@@ -639,6 +571,8 @@ function render() {
  if(!activePanel&&head?.children.length>1){const actions=document.createElement('div');actions.className='page-actions';actions.append(...[...head.children].slice(1));head.append(actions);}
  $('.topbar').hidden=!activePanel&&!(page==='transactions'&&category);
  amountPrivacy.refresh();
+ const capitalPoints=page==='overview'&&view?capitalTrendPoints(selectedCapital()):[];
+ mountCapitalCharts($('#screen'),{points:capitalPoints,allTime:capitalFullHistory||capitalPoints[0]?.asOf===capitalHistory[0]?.asOf,money:euro,date});
  navigation?.remember();
 }
 function formFingerprint(){const form=detailPage.querySelector('form');return form?JSON.stringify([...new FormData(form)])+JSON.stringify([...selectedRowIds].sort()):'';}

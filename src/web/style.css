@@ -1575,20 +1575,11 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 
 /* Combined history reuses the existing capital charts. */
 .net-worth-history{margin-top:32px;padding-top:24px;border-top:1px solid var(--line)}
-.ov-trend-net-worth{margin-top:34px;--ov-trend-color:var(--green)}
 .net-worth-table{margin-top:24px}.net-worth-table summary{cursor:pointer;padding:12px 0}
 .brokerage-detail{margin-bottom:24px}.brokerage-detail h3{margin-top:24px}
 .ov-dot.k-ibkr,rect.k-ibkr{background:#e87822;fill:#e87822}
-.ov-trend-components{margin-top:24px}
 .capital-line-ibkr{--capital-color:#e87822}.capital-line-crypto{--capital-color:var(--ov-c0)}
 .capital-line-banks,.capital-line-net-worth{--capital-color:var(--green)}.capital-line-cash{--capital-color:#4e86b5}
-.ov-line[class*="capital-line-"]{stroke:var(--capital-color)}
-.capital-legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0 0 24px;font-size:12px}
-.capital-legend span{display:flex;align-items:center;gap:7px}.capital-legend i{display:block;width:18px;height:3px;border-radius:2px;background:var(--capital-color)}
-.capital-date-axis{grid-column:1;position:relative;height:20px;margin-top:14px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-.capital-date-axis span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
-.capital-date-axis span:first-child{transform:none}.capital-date-axis span:last-child{transform:translateX(-100%)}
-@media(max-width:600px){.capital-date-axis span:nth-child(even){display:none}}
 
 /* Existing-UI polish (2026-09-25): stable page header, readable presets, labelled budget actions, readable secondary text. */
 :root{--muted:#56696a}
@@ -1610,36 +1601,38 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 #screen thead th,#screen td>small{font-size:12px}
 @media(max-width:700px){.budget-heading-action{width:40px;padding:0;justify-content:center}.budget-heading-action span{display:none}.collection-toolbar .tx-search{flex:1 1 100%}}
 
-/* Exact dated capital values at the pointer or keyboard focus. */
-.net-worth-history .ov-trend-head{margin-bottom:24px;gap:8px 16px}
-.net-worth-history .ov-trend-head h3{font-size:14px;letter-spacing:-.2px}
-.net-worth-history .ov-trend-head>span{font-size:11px;font-variant-numeric:tabular-nums}
-.capital-interactive{position:relative;grid-template-rows:240px auto;column-gap:16px}
-.capital-interactive .ov-grid{stroke-dasharray:2 5;opacity:.8}
-.capital-interactive .ov-line{stroke-width:2.4}
-.ov-trend-net-worth .ov-line{stroke-width:2.7}
-.capital-fill-top{stop-color:var(--green);stop-opacity:.18}
-.capital-fill-bottom{stop-color:var(--green);stop-opacity:.015}
-.capital-area{stroke:none;pointer-events:none}
-.capital-tooltip{position:fixed;z-index:20;pointer-events:none;width:260px;max-width:calc(100vw - 24px);padding:14px 16px;border:1px solid #d9e4df;border-radius:12px;background:var(--paper);color:var(--ink);box-shadow:0 12px 36px #1639341c,0 2px 6px #1639340a;font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums}
-.capital-tip-date{font-size:11px;font-weight:600;color:var(--muted);padding-bottom:10px;margin-bottom:3px;border-bottom:1px solid var(--line)}
-.capital-tip-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:5px 0}
-.capital-tip-row>span{display:flex;align-items:center;gap:7px;min-width:0}
-.capital-tip-row i{width:7px;height:7px;border-radius:50%;background:var(--capital-color);flex:none}
-.capital-tip-row strong{font-size:13px;font-weight:600;white-space:nowrap}
-.capital-tip-total{border-top:1px solid var(--line);margin-top:5px;padding-top:10px;font-weight:600}
-.capital-tip-total strong{font-size:15px}
-.capital-tip-meta{margin-top:9px;font-size:10px;line-height:1.5;color:var(--muted)}
-.capital-hoverline{position:absolute;top:0;width:0;border-left:1px dashed var(--muted);pointer-events:none;z-index:1;opacity:.55}
-.capital-markers{position:absolute;top:0;pointer-events:none;z-index:2}
-.capital-marker{position:absolute;display:block;width:9px;height:9px;border:2px solid var(--paper);border-radius:50%;background:var(--capital-color);box-shadow:0 0 0 1px var(--capital-color);transform:translate(-50%,-50%)}
-.capital-marker[hidden]{display:none}
-.capital-interactive .ov-hit:hover,.capital-interactive .ov-hit:focus{outline:none;fill:transparent}
-@media(max-width:600px){.capital-interactive{grid-template-rows:200px auto;column-gap:10px}.capital-legend{gap:10px 16px;margin-bottom:20px}.net-worth-history .ov-trend-head{margin-bottom:18px}.net-worth-history .ov-trend-head>span{font-size:10px}.ov-trend-net-worth{margin-top:28px}}
-@media print{.capital-tooltip,.capital-hoverline,.capital-markers{display:none!important}.capital-interactive{grid-template-rows:180px auto}}
-
-.capital-date-axis span:nth-child(1){left:0}
-.capital-date-axis span:nth-child(2){left:25%}
-.capital-date-axis span:nth-child(3){left:50%}
-.capital-date-axis span:nth-child(4){left:75%}
-.capital-date-axis span:nth-child(5){left:100%}
+/* Capital history charts (MW-043): Apache ECharts draws the canvas; the capital-line classes above supply the series colours. */
+.net-worth-history>.section-head{margin-bottom:10px}
+.capital-card{margin:0;min-width:0;break-inside:avoid}
+.capital-card+.capital-card{margin-top:30px}
+.capital-card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:0 0 4px}
+.capital-card-head h3{margin:0;font-size:14px;font-weight:600;letter-spacing:-.1px;color:var(--ink)}
+.capital-legend{display:flex;flex-wrap:wrap;gap:6px}
+.capital-legend-item{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:12px;font-weight:550;line-height:1;transition:border-color .15s ease,background-color .15s ease,color .15s ease}
+.capital-legend-item i{width:8px;height:8px;flex:none;border-radius:50%;background:var(--capital-color)}
+.capital-legend-item:hover{border-color:var(--capital-color);color:var(--ink)}
+.capital-legend-item:focus-visible{outline:2px solid var(--capital-color);outline-offset:2px}
+.capital-legend-item[aria-pressed=false]{background:transparent;border-style:dashed;color:var(--muted)}
+.capital-legend-item[aria-pressed=false] i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--capital-color)}
+.capital-plot{position:relative}
+.capital-chart{height:320px}
+.capital-card-net-worth .capital-chart{height:260px}
+.capital-chart:focus-visible{outline:2px solid var(--green);outline-offset:4px;border-radius:4px}
+.capital-card.is-empty .capital-chart{visibility:hidden}
+.capital-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;font-size:13px;color:var(--muted)}
+.capital-empty[hidden]{display:none}
+.capital-plot.is-unavailable::after{content:"Графік недоступний";position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:var(--muted)}
+.capital-live{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.capital-chart-tip{min-width:200px;font-variant-numeric:tabular-nums}
+.capital-tip-date{margin:0 0 6px;font-size:11.5px;font-weight:600;color:var(--muted)}
+.capital-tip-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:3px 0;font-size:12px}
+.capital-tip-row>span{display:flex;align-items:center;gap:8px;min-width:0}
+.capital-tip-row i{width:8px;height:8px;flex:none;border-radius:50%;background:var(--capital-color)}
+.capital-tip-row strong{font-size:12.5px;font-weight:600;white-space:nowrap}
+.capital-tip-record{margin-left:2px;padding:1px 5px;border-radius:4px;background:var(--soft);color:var(--green);font-size:10px;font-weight:700;font-style:normal;line-height:1.4}
+.capital-tip-total{margin-top:6px;padding-top:8px;border-top:1px solid var(--line);font-weight:650}
+.capital-tip-total strong{font-size:13.5px;font-weight:700}
+.capital-tip-meta{max-width:260px;margin-top:7px;font-size:11px;line-height:1.4;color:var(--muted);white-space:normal}
+@media(max-width:700px){.capital-card+.capital-card{margin-top:24px}.capital-chart{height:260px}.capital-card-net-worth .capital-chart{height:220px}.capital-legend-item{min-height:30px;padding:0 10px}}
+@media(prefers-reduced-motion:reduce){.capital-legend-item{transition:none}}
+@media print{.capital-chart-tip{display:none!important}.capital-legend-item{border-style:solid}}

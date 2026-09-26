@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { get, request } from 'node:http';
 import { openEncryptedDatabase, type EncryptedDatabase } from '@/server/db/database';
 import { applyMigrations } from '@/server/db/migrations';
@@ -171,6 +173,11 @@ describe('encrypted workspace and protected HTTP',()=>{
    expect(landing.headers.get('content-type')).toBe('text/html; charset=utf-8');
    const logo=await fetch(origin+'/moneywave-mark.png');expect(logo.status).toBe(200);expect(logo.headers.get('content-type')).toBe('image/png');
    expect(Buffer.from(await logo.arrayBuffer()).subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+   const charts=await fetch(origin+'/capital-chart.js');expect(charts.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+   const library=await fetch(origin+'/vendor/echarts.min.js');expect(library.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+   const bundle=Buffer.from(await library.arrayBuffer());
+   expect(bundle.equals(readFileSync(join(dirname(createRequire(import.meta.url).resolve('echarts')),'echarts.min.js')))).toBe(true);
+   expect(bundle.toString('utf8')).toContain('t.version="6.1.0"');
    expect((await fetch(origin+'/moneywave-mark.png',{headers:{Origin:'https://evil.invalid'}})).status).toBe(403);
    expect((await fetch(origin+'/unknown.png',{headers:{Cookie:cookie}})).status).toBe(404);
    const data=await (await fetch(origin+'/api/workspace',{headers:{Cookie:cookie}})).json();
