@@ -115,6 +115,30 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     }
     return history;
   }
+  // The overview reads Waves on every visit (OVR-05) and each read replays full-history FIFO, seconds on a real ledger. The
+  // two latest results stay in memory under a key covering their inputs: the period, the day and the store change stamp.
+  // A failed or outdated run is dropped.
+  const wavesCache=new Map<string,Promise<Record<string,unknown>>>();
+  async function computeWaves(period:string,today:string):Promise<Record<string,unknown>> {
+    const {revision,report,state}=await options.store.read();
+    const selected=summary(report,state,period,today);
+    const range={from:selected.period==='all'?'0001-01-01':selected.range.from,to:selected.period==='all'?today:[selected.range.to,today].sort()[0]!};
+    const waves=await options.waves!.read(range,report,state,today,selected.period==='all');
+    if((await options.store.read()).revision!==revision)throw new Error('DATA_CHANGED');
+    return {revision,...waves};
+  }
+  async function cachedWaves(period:string,today:string):Promise<Record<string,unknown>> {
+    const key=[period,today,await options.store.version()].join('|');
+    let value=wavesCache.get(key);
+    if(value){wavesCache.delete(key);wavesCache.set(key,value);}
+    else{
+      const computed=computeWaves(period,today);value=computed;
+      wavesCache.set(key,computed);
+      while(wavesCache.size>2)wavesCache.delete(wavesCache.keys().next().value!);
+      computed.catch(()=>{if(wavesCache.get(key)===computed)wavesCache.delete(key);});
+    }
+    return value;
+  }
   const server = createServer(async (req,res) => {
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
@@ -146,12 +170,9 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
       if (!authenticated) return reply(res,401,{error:'SESSION_REQUIRED'});
       if (req.method === 'GET' && url.pathname === '/api/waves') {
         if(!options.waves)return reply(res,503,{error:'WAVES_UNAVAILABLE'});
-        const {revision,report,state}=await options.store.read(),today=(options.now?.()??new Date()).toISOString().slice(0,10);
-        const selected=summary(report,state,url.searchParams.get('period')??'all',today);
-        const range={from:selected.period==='all'?'0001-01-01':selected.range.from,to:selected.period==='all'?today:[selected.range.to,today].sort()[0]!};
-        const waves=await options.waves.read(range,report,state,today,selected.period==='all');
-        if((await options.store.read()).revision!==revision)return reply(res,409,{error:'DATA_CHANGED'});
-        return reply(res,200,{revision,...waves});
+        const today=(options.now?.()??new Date()).toISOString().slice(0,10);
+        try{return reply(res,200,await cachedWaves(url.searchParams.get('period')??'all',today));}
+        catch(error){if(error instanceof Error&&error.message==='DATA_CHANGED')return reply(res,409,{error:'DATA_CHANGED'});throw error;}
       }
       if (req.method === 'GET' && url.pathname === '/api/workspace') {
         const {revision,report,state} = await options.store.read();

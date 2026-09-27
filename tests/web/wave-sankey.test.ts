@@ -26,6 +26,9 @@ describe('Sankey contracts',()=>{
   for(const period of ['2090','2090-02','range:2090-01-01:2090-03-31','all'])for(const view of ['','waves','routes'])expect(invoke('waveMode(view,period)',{view,period})).toBe('waves');
   const html=invoke('renderFlowWaves(syntheticFlow)',{syntheticFlow:syntheticFlow()}) as string;
   expect(html).not.toContain('data-wave-view');expect(html).not.toContain('wave-route-index');expect(html).not.toContain('id="wave-account"');
+  // OVR-05: the overview card supplies the «Хвилі» heading; the renderer adds only the three flow titles under it.
+  expect(html.startsWith('<div class="wv">')).toBe(true);expect(html).not.toContain('<h1');expect(html).not.toContain('class="head"');
+  expect(html.match(/<h3 id="wave-title-(?:in|out|privat)" class="wv-flow-title">/gu)).toHaveLength(3);
  });
  it('highlights only selected allocations through a shared account and retains out-of-period context',()=>{
   const data=syntheticFlow(),s=option(data,{root:'root:pay1'}).series[0]!;

@@ -1,5 +1,4 @@
-import {renderWaves,renderWaveDetail,renderCashWaveDetail,waveDetailTitle} from './waves.js';
-import {mountWaveSankey,disposeWaveSankey,waveMode} from './wave-sankey.js';
+import {renderFlowWaves,mountWaveSankey,disposeWaveSankey} from './wave-sankey.js';
 import {createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace} from './navigation.js';
 import {createAmountPrivacy} from './privacy.js';
 import {capitalModeSwitch,capitalOverviewCard,mountCapitalCharts} from './capital-chart.js';
@@ -20,8 +19,8 @@ const prettyProvider=v=>providerNames[String(v).toLowerCase()]??v;
 const date = v => v?.slice(0,10).split('-').reverse().join('.') ?? '—';
 const monthNames = ['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'];
 const fullMonths = ['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
-let waveData=null,waveAccount='',waveStatus='all',waveQuery='',waveLimit=60,waveUnknownLimit=30,waveView='',waveRoot='';
-const pages = {waves:'Хвилі',overview:'Огляд',investments:'Інвестиції',budget:'Бюджет',cash:'Готівка',events:'Поїздки',purchases:'Покупки',transactions:'Операції'};
+let waveData=null,waveKey='',waveState='idle',waveRequest=0,waveScroll=null,waveRoot='';
+const pages = {overview:'Огляд',investments:'Інвестиції',budget:'Бюджет',cash:'Готівка',events:'Поїздки',purchases:'Покупки',transactions:'Операції'};
 let investmentData=null;
 let workspace, view, previous, capitalHistory=[], page='overview', period='', category='', query='', allCollections=false, seasonOnly=false, generation=0, selectedRowIds=new Set();
 let transactionLimit=80, budgetSort='spent', budgetSortDirection='desc', collectionQuery='', collectionKind='all', transactionStatus='all', transactionProvider='', formBaseline='';
@@ -34,28 +33,20 @@ const nativeAmount=r=>r.nativeMinor!=null&&r.currency?`${new Intl.NumberFormat('
 const usd=minor=>minor===null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(minor/100);
 const detailPage = $('#detail-page');
 let navigation, activePanel=null, navigationRender=0, pendingLeave=null;
-const waveGraphMedia=window.matchMedia('(max-width:700px)');
-waveGraphMedia.addEventListener('change',()=>{
- if(activePanel?.type!=='wave'||!detailPage.querySelector('.wave-group-detail'))return;
- const focus=focusSelector(),scroll=window.scrollY;
- open(waveDetailTitle(waveData,activePanel.id),renderWaveDetail(waveData,activePanel.id,{vertical:waveGraphMedia.matches}));
- if(focus)detailPage.querySelector(focus)?.focus({preventScroll:true});
- window.scrollTo(0,scroll);
-});
-const navigationDefaults={page:'overview',period:'',category:'',query:'',transactionLimit:80,transactionStatus:'all',transactionProvider:'',budgetSort:'spent',budgetSortDirection:'desc',collectionQuery:'',collectionKind:'all',allCollections:false,seasonOnly:false,waveAccount:'',waveStatus:'all',waveQuery:'',waveLimit:60,waveUnknownLimit:30,waveView:'',waveRoot:'',panel:null,scroll:0,focus:null};
+const navigationDefaults={page:'overview',period:'',category:'',query:'',transactionLimit:80,transactionStatus:'all',transactionProvider:'',budgetSort:'spent',budgetSortDirection:'desc',collectionQuery:'',collectionKind:'all',allCollections:false,seasonOnly:false,waveRoot:'',panel:null,scroll:0,focus:null};
 function focusSelector(){
  const el=document.activeElement;if(!el||el===document.body)return null;
  if(el.id)return '#'+CSS.escape(el.id);
- for(const attr of ['data-row','data-category','data-collection','data-budget','data-budget-sort','data-page','data-period','data-wave','data-wave-cash'])if(el.hasAttribute(attr))return `[${attr}="${CSS.escape(el.getAttribute(attr))}"]`;
+ for(const attr of ['data-row','data-category','data-collection','data-budget','data-budget-sort','data-page','data-period'])if(el.hasAttribute(attr))return `[${attr}="${CSS.escape(el.getAttribute(attr))}"]`;
  return null;
 }
-function captureNavigation(){return {page,period,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,collectionQuery,collectionKind,allCollections,seasonOnly,waveAccount,waveStatus,waveQuery,waveLimit,waveUnknownLimit,waveView,waveRoot,panel:activePanel,scroll:window.scrollY,focus:focusSelector()};}
+function captureNavigation(){return {page,period,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,collectionQuery,collectionKind,allCollections,seasonOnly,waveRoot,panel:activePanel,scroll:window.scrollY,focus:focusSelector()};}
 function locationNavigation(){
  return readNavigationUrl(location.pathname+location.search,{defaults:navigationDefaults,pages,validPeriod});
 }
 function renderNavigation(){
  const button=$('#navigation-back');if(!button)return;
- const previous=navigation?.previous(),labels={waves:'До хвиль',overview:'До огляду',investments:'До інвестицій',budget:'До бюджету',cash:'До готівки',transactions:'До операцій',events:'До подій',purchases:'До покупок'};
+ const previous=navigation?.previous(),labels={overview:'До огляду',investments:'До інвестицій',budget:'До бюджету',cash:'До готівки',transactions:'До операцій',events:'До подій',purchases:'До покупок'};
  const target=previous?.page??(activePanel?.type==='row'?'transactions':page==='transactions'?'budget':'overview');
  button.hidden=!activePanel&&!(page==='transactions'&&category);button.disabled=!navigation;
  $('#navigation-forward').hidden=!navigation?.canForward();
@@ -67,14 +58,16 @@ function requestLeave(resume){
 }
 function clearDetail(){detailPage.hidden=true;detailPage.innerHTML='';$('#screen').hidden=false;$('#periods').hidden=false;$('#page-heading').hidden=false;formBaseline='';pendingLeave=null;document.body.classList.remove('print-preview');$('#print-report').innerHTML='';}
 async function restoreNavigation(state){
- const token=++navigationRender;clearDetail();
- ({page,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,collectionQuery,collectionKind,allCollections,seasonOnly,waveAccount,waveStatus,waveQuery,waveLimit,waveUnknownLimit,waveView,waveRoot}=state);
+ const token=++navigationRender;clearDetail();waveScroll=null;
+ ({page,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,collectionQuery,collectionKind,allCollections,seasonOnly,waveRoot}=state);
  activePanel=state.panel;
  await selectPeriod(state.period);
  if(token!==navigationRender)return;
- if(activePanel){const p=activePanel;const panels={wave:()=>open(waveDetailTitle(waveData,p.id),renderWaveDetail(waveData,p.id,{vertical:waveGraphMedia.matches})),waveCash:()=>open('Готівка',renderCashWaveDetail(waveData,p.id)),cashExpense:()=>cashExpenseEdit(p.id),row:()=>rowEdit(p.id),operationSplit:()=>operationSplitEdit(p.id),categoryName:()=>categoryEdit(p.category),categories:categoriesEdit,budgetYears:showBudgetYears,budget:()=>budgetEdit(p.category??''),collection:()=>collectionEdit(p.id??null,p.kind??'trip'),collectionSettings:()=>collectionEdit(p.id,'trip',true),payment:()=>paymentEdit(p.collectionId,p.id),accounts:()=>showAccounts(p.provider),crypto:()=>open('Крипто',cryptoBox()),monthly:showMonthly,costs:showCosts,savings:showSavings,history:showHistory,print:printReport};try{await panels[p.type]?.();}catch(error){failure(error);}}
+ if(activePanel){const p=activePanel;const panels={cashExpense:()=>cashExpenseEdit(p.id),row:()=>rowEdit(p.id),operationSplit:()=>operationSplitEdit(p.id),categoryName:()=>categoryEdit(p.category),categories:categoriesEdit,budgetYears:showBudgetYears,budget:()=>budgetEdit(p.category??''),collection:()=>collectionEdit(p.id??null,p.kind??'trip'),collectionSettings:()=>collectionEdit(p.id,'trip',true),payment:()=>paymentEdit(p.collectionId,p.id),accounts:()=>showAccounts(p.provider),crypto:()=>open('Крипто',cryptoBox()),monthly:showMonthly,costs:showCosts,savings:showSavings,history:showHistory,print:printReport};try{await panels[p.type]?.();}catch(error){failure(error);}}
  if(token!==navigationRender)return;
  window.scrollTo(0,state.panel?.type==='print'?0:state.scroll);
+ // Waves load after the overview; when the page was still too short for this position, their arrival completes it.
+ if(page==='overview'&&!activePanel&&waveState==='loading'&&window.scrollY+2<state.scroll)waveScroll={y:state.scroll,at:window.scrollY};
  const focus=state.focus?document.querySelector(state.focus):null;
  if(focus?.getClientRects().length)focus.focus({preventScroll:true});
  else (activePanel?.type==='cashExpense'?$('#cash-amount'):activePanel?$('#detail-title'):$('#page-heading h1'))?.focus({preventScroll:true});
@@ -157,14 +150,13 @@ function previewRange(target){
 document.addEventListener('mouseover',event=>previewRange(event.target));
 document.addEventListener('focusin',event=>previewRange(event.target));
 function renderPeriods() {
- const displayRange=page==='waves'&&waveData?waveData.range:view.range;
  const years=[...new Set(calendarMonths().map(m=>m.slice(0,4)))],today=view.currentCapital.asOf,currentMonth=today.slice(0,7),currentYear=today.slice(0,4);
  const priorMonth=new Date(Date.UTC(Number(currentYear),Number(today.slice(5,7))-2,1)).toISOString().slice(0,7);
  const year=monthRange(period)?.to.slice(0,4)??(/^\d{4}/.test(period)?period.slice(0,4):years.includes(currentYear)?currentYear:years.at(-1));
  const short=m=>`${monthNames[Number(m.slice(5))-1]} ${m.slice(0,4)}`;
  const choices=[['Цей місяць',currentMonth,short(currentMonth)],['Минулий місяць',priorMonth,short(priorMonth)],['Цей рік',currentYear,currentYear],['Останні 12 місяців','last12','12 міс.'],['Весь період','all',`з ${years[0]}`]];
  const [prev,next]=periodNeighbours(years);
- $('#periods').innerHTML=`<div class="period-toolbar"><div class="period-control"><div class="period-bar"><button id="period-previous" class="period-step" data-period="${prev??''}" aria-label="Попередній період" ${prev?'':'disabled'}>${periodIcon('prev')}</button><button id="period-trigger" class="period-trigger" data-action="periodPicker" aria-haspopup="dialog" aria-expanded="false" aria-controls="period-popover">${periodIcon('calendar','period-icon')}<span class="period-trigger-text"><strong>${esc(titlePeriod())}</strong><small>${date(displayRange.from)} — ${date(displayRange.to)}</small></span>${periodIcon('down','period-chevron')}</button><button id="period-next" class="period-step" data-period="${next??''}" aria-label="Наступний період" ${next?'':'disabled'}>${periodIcon('next')}</button></div><div id="period-popover" class="period-popover" role="dialog" aria-label="Вибрати період" hidden><div class="period-presets" role="group" aria-label="Швидкий вибір"><span class="period-label">Швидкий вибір</span>${choices.map(([label,value,hint])=>`<button class="period-option period-preset" data-period="${value}" aria-pressed="${period===value}" ${validPeriod(value)?'':'disabled'}><span>${label}</span><small>${esc(hint)}</small>${periodIcon('check','period-check')}</button>`).join('')}</div><div id="period-calendar" class="period-calendar">${periodCalendar(year)}</div></div></div></div>`;
+ $('#periods').innerHTML=`<div class="period-toolbar"><div class="period-control"><div class="period-bar"><button id="period-previous" class="period-step" data-period="${prev??''}" aria-label="Попередній період" ${prev?'':'disabled'}>${periodIcon('prev')}</button><button id="period-trigger" class="period-trigger" data-action="periodPicker" aria-haspopup="dialog" aria-expanded="false" aria-controls="period-popover">${periodIcon('calendar','period-icon')}<span class="period-trigger-text"><strong>${esc(titlePeriod())}</strong><small>${date(view.range.from)} — ${date(view.range.to)}</small></span>${periodIcon('down','period-chevron')}</button><button id="period-next" class="period-step" data-period="${next??''}" aria-label="Наступний період" ${next?'':'disabled'}>${periodIcon('next')}</button></div><div id="period-popover" class="period-popover" role="dialog" aria-label="Вибрати період" hidden><div class="period-presets" role="group" aria-label="Швидкий вибір"><span class="period-label">Швидкий вибір</span>${choices.map(([label,value,hint])=>`<button class="period-option period-preset" data-period="${value}" aria-pressed="${period===value}" ${validPeriod(value)?'':'disabled'}><span>${label}</span><small>${esc(hint)}</small>${periodIcon('check','period-check')}</button>`).join('')}</div><div id="period-calendar" class="period-calendar">${periodCalendar(year)}</div></div></div></div>`;
 }
 function closePeriodPicker(focus=false) {
  const popover=$('#period-popover');if(!popover||popover.hidden)return;
@@ -185,7 +177,6 @@ async function selectPeriod(next) {
   for(let attempt=0;result.revision!==current.revision&&attempt<2;attempt++){current=await api('/api/workspace');result=await api(`/api/period?period=${encodeURIComponent(next)}`);}
   if(result.revision!==current.revision)throw new Error('DATA_CHANGED');
   if(token!==generation)return;
-  if(page==='waves'){const data=await api(`/api/waves?period=${encodeURIComponent(next)}`);if(data.revision!==current.revision)throw new Error('DATA_CHANGED');if(token!==generation)return;waveData=data;}
   if(page==='investments'){const data=await api(`/api/investments?period=${encodeURIComponent(next)}`);if(data.revision!==current.revision)throw new Error('DATA_CHANGED');if(token!==generation)return;investmentData=data;}
   workspace=current;period=next;view=result;previous=result.comparison;
   if(token!==generation)return;
@@ -299,8 +290,49 @@ function overview() {
  const capital=`<section class="ov-card ov-summary ov-capital"><div class="ov-row ov-row-a ov-card-head"><div class="ov-card-title"><h2>${c.asOf===view.currentCapital.asOf?'Net Worth':'Net Worth на кінець періоду'}</h2><span>на ${date(c.asOf)}</span></div></div><div class="ov-row ov-row-b"><div class="capital-amount ov-hero-amount" data-private>${hero(total)}</div></div><div class="ov-row ov-row-c">${summary.groups}</div><div class="ov-row ov-row-d">${summary.bar}</div><div class="ov-row ov-row-e">${summary.list}</div></section>`;
  const head=`<div class="ov-row ov-row-a ov-card-head"><div class="ov-card-title"><h2>Дохід</h2><span>${date(range.from)} — ${date(range.to)}${view.months.length&&view.partial?' · часткові дані':''}</span></div><button class="link" data-action="monthly">Деталі ↗</button></div>`;
  const income=view.months.length?`<div class="ov-row ov-row-b"><button class="ov-hero-link" data-action="monthly"><span class="ov-hero-amount" data-private>${hero(euro(view.manualOnly?null:view.income))}</span></button></div><div class="ov-row ov-row-c">${legend}</div><div class="ov-row ov-row-d">${flow}</div><div class="ov-row ov-row-e month-lines">${flowLine('Особисті витрати',view.net,'','spending',dot('k-spend'),spendComparison())}${flowLine(view.fx===null?'Податки й комісії':'Податки, комісії й FX',view.manualOnly?null:costsAll,'','costs',dot('k-cost'),costsNote())}${flowLine('Залишок доходу',view.manualOnly?null:rest,'ov-remainder'+(rest<0?' red':''),'monthly',dot('k-rest'))}${view.manualOnly?'<p class="quiet">Лише ручні оплати</p>':savingsLine()}</div>`:`<div class="ov-row ov-row-b">${periodEmpty()}</div>`;
- return heading('Огляд')+`<div class="ov-dashboard">${capital}<section class="ov-card ov-summary ov-income period-flow">${head}${income}</section>${history?`<section class="ov-card ov-history"><div class="ov-card-head"><div class="ov-card-title"><h2>Історія</h2></div>${capitalModeSwitch()}</div>${capitalOverviewCard()}</section>`:historyPlaceholder(capitalHistoryState)}</div>`;
+ return heading('Огляд')+`<div class="ov-dashboard">${capital}<section class="ov-card ov-summary ov-income period-flow">${head}${income}</section>${history?`<section class="ov-card ov-history"><div class="ov-card-head"><div class="ov-card-title"><h2>Історія</h2></div>${capitalModeSwitch()}</div>${capitalOverviewCard()}</section>`:historyPlaceholder(capitalHistoryState)}</div>${overviewWaves()}`;
 }
+/* Waves (owner, 2026-09-27): the three route Sankeys sit under the overview charts and load after the overview, per period and data revision. */
+const wavesKey=()=>`${period}|${workspace.revision}`;
+function overviewWaves(){
+ const state=waveKey===wavesKey()?waveState:'idle',loading=state==='idle'||state==='loading';
+ if(state==='unavailable'||state==='ready'&&!waveData.flow)return '';
+ const head='<div class="ov-card-head"><div class="ov-card-title"><h2 id="overview-waves-title">Хвилі</h2></div></div>';
+ const body=state==='ready'?renderFlowWaves(waveData):state==='failed'?'<div class="capital-failed" role="alert"><p>Не вдалося завантажити хвилі</p><button type="button" class="link" data-action="retryWaves">Повторити</button></div>':'<div class="ov-waves-plot"><div class="ov-waves-skeleton" aria-hidden="true"></div><p class="capital-loading" role="status"><i aria-hidden="true"></i>Завантаження хвиль</p></div>';
+ return `<section id="overview-waves" class="ov-card ov-waves${loading?' is-loading':''}" aria-labelledby="overview-waves-title"${loading?' aria-busy="true"':''}>${head}${body}</section>`;
+}
+/** Mounts loaded Waves; otherwise the card keeps its previous height while the selected period loads. */
+function showOverviewWaves(height=0){
+ if(waveKey===wavesKey()&&waveState==='ready'){if(waveData.flow)mountWaveSankey(waveData,{root:waveRoot});return;}
+ const card=$('#overview-waves');if(card&&height)card.style.minHeight=`${height}px`;
+ // The history chart comes first; its arrival renders the overview again, which then starts the Waves read.
+ if(capitalHistoryState!=='loading')loadOverviewWaves();
+}
+function loadOverviewWaves(){
+ const key=wavesKey();if(waveKey===key&&waveState!=='idle')return;
+ const token=++waveRequest;waveKey=key;waveState='loading';
+ api(`/api/waves?period=${encodeURIComponent(period)}`).then(data=>{
+  if(token!==waveRequest)return;
+  // Waves describe the same data revision as the overview; «Повторити» reloads both after a change elsewhere.
+  if(data.revision!==workspace.revision)throw new Error('DATA_CHANGED');
+  waveData=data;waveState='ready';fillOverviewWaves();
+ }).catch(error=>{
+  if(token!==waveRequest)return;
+  waveState=error.message==='WAVES_UNAVAILABLE'?'unavailable':'failed';fillOverviewWaves();
+ });
+}
+/** Redraws only the Waves card and keeps the reader's place; the Sankey just used stays where it was on screen. */
+function fillOverviewWaves(anchor=''){
+ const card=$('#overview-waves');if(!card||page!=='overview'||!detailPage.hidden)return;
+ const flow=()=>anchor?$(`#overview-waves .wv-flow[data-wave-flow="${CSS.escape(anchor)}"]`):null,y=window.scrollY,top=flow()?.getBoundingClientRect().top;
+ disposeWaveSankey();card.outerHTML=overviewWaves();amountPrivacy.refresh();
+ if(waveKey===wavesKey()&&waveState==='ready'&&waveData.flow)mountWaveSankey(waveData,{root:waveRoot});
+ const next=top===undefined?null:flow();
+ window.scrollTo(0,next?window.scrollY+next.getBoundingClientRect().top-top:y);
+ // A pending history position applies once, unless the reader has scrolled since.
+ if(waveScroll&&waveState!=='loading'){if(Math.abs(window.scrollY-waveScroll.at)<2)window.scrollTo(0,waveScroll.y);waveScroll=null;}
+}
+function retryWaves(){waveKey='';waveState='idle';fillOverviewWaves();return reload().catch(failure);}
 
 let refreshingCrypto=false;
 /** History card while capital history is still computing (a skeleton that keeps the chart's place) or failed to load. */
@@ -585,11 +617,10 @@ function categoryEdit(cat){open('Категорія',`<form id="category-form" d
 
 function render() {
  renderMarketTicker();
- const waveFiltersOpen=Boolean($('#wave-filters')?.open);
  renderPeriods();
  $('#history').disabled=false;
  document.title=`${pages[page]} · MoneyWave`;
- document.querySelectorAll('a[data-page]').forEach(link=>link.setAttribute('href',navigationUrl({page:link.dataset.page,period,waveView})));
+ document.querySelectorAll('a[data-page]').forEach(link=>link.setAttribute('href',navigationUrl({page:link.dataset.page,period})));
  document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
  document.querySelectorAll('.app-header .nav [data-page]').forEach(link=>{if(link.dataset.page===page)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
  // The mobile bar scrolls sideways; keep the current chapter in view.
@@ -598,16 +629,16 @@ function render() {
  renderNavigation();
  document.querySelectorAll('nav [data-page]').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'));
  disposeWaveSankey();
+ const wavesHeight=page==='overview'?$('#overview-waves')?.offsetHeight??0:0;
  const investmentHistory=page==='investments'?investmentPoints(capitalHistory,period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,view.capital.asOf):[];
- $('#screen').innerHTML={waves:()=>renderWaves(waveData,{account:waveAccount,status:waveStatus,query:waveQuery,limit:waveLimit,unknownLimit:waveUnknownLimit,mode:waveMode(waveView,period),root:waveRoot}),overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1}),budget,cash,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions}[page]();
- if(waveFiltersOpen&&page==='waves')$('#wave-filters').open=true;
+ $('#screen').innerHTML={overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1}),budget,cash,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions}[page]();
  const head=$('#screen .head, #screen .journey-head');$('#page-heading').replaceChildren(...(head?[head]:[]));
  if(!activePanel&&head?.children.length>1){const actions=document.createElement('div');actions.className='page-actions';actions.append(...[...head.children].slice(1));head.append(actions);}
  $('.topbar').hidden=!activePanel&&!(page==='transactions'&&category);
  amountPrivacy.refresh();
  const capitalPoints=page==='investments'?investmentHistory:page==='overview'&&view?capitalTrendPoints(selectedCapital()):[];
  mountCapitalCharts($('#screen'),{points:capitalPoints,allTime:page==='investments'?period==='all':capitalPoints[0]?.asOf===capitalHistory[0]?.asOf,money:euro,date});
- if(page==='waves')mountWaveSankey(waveData,{mode:waveMode(waveView,period),root:waveRoot,account:waveAccount,query:waveQuery});
+ if(page==='overview')showOverviewWaves(wavesHeight);
  navigation?.remember();
 }
 function formFingerprint(){const form=detailPage.querySelector('form');return form?JSON.stringify([...new FormData(form)])+JSON.stringify([...selectedRowIds].sort()):'';}
@@ -979,7 +1010,6 @@ document.addEventListener('click',async event=>{
  if(bpState&&!event.target.closest('.bp-popover,.bp-range-trigger'))bpClose();
  if(!event.target.closest('.period-control'))closePeriodPicker();
  const b=event.target.closest('button');if(!b||b.disabled)return;
- if(b.dataset.waveEvidence){await navigate({waveStatus:b.dataset.waveEvidence,...(b.dataset.waveEvidence==='pending'?{period:'all'}:{})});return;}
  if(b.hasAttribute('data-bp-open')){const row=b.closest('.budget-period');if(bpState?.row===row)bpClose(true);else bpOpen(row);return;}
  if(b.dataset.bpYear){bpState.right=b.dataset.bpYear;const label=b.getAttribute('aria-label');bpRender();bpState.row.querySelector(`.bp-popover [aria-label="${label}"]`)?.focus({preventScroll:true});return;}
  if(b.dataset.bpMonth){const month=b.dataset.bpMonth;if(!bpState.anchor){bpState.anchor=month;bpRender();bpState.row.querySelector(`[data-bp-month="${month}"]`)?.focus({preventScroll:true});return;}const [from,to]=[bpState.anchor,month].sort();bpSet(from,to);bpClose(true);return;}
@@ -1002,8 +1032,6 @@ document.addEventListener('click',async event=>{
  if(b.dataset.action==='addSplitPart'){detailPage.querySelector('#split-parts').insertAdjacentHTML('beforeend',splitPartFields({id:crypto.randomUUID(),name:'',amountMinor:0,kind:'expense',category:categoryKeys()[0]},detailPage.querySelector('form').dataset.currency));updateSplitTotal();return;}
  if(b.dataset.action==='removeSplitPart'){b.closest('.split-part').remove();updateSplitTotal();return;}
  if(b.dataset.removeSplit){await mutate({action:'operationSplit',id:b.dataset.removeSplit,split:null});return;}
- if(b.dataset.wave){showPanel({type:'wave',id:b.dataset.wave});return;}
- if(b.dataset.waveCash){showPanel({type:'waveCash',id:b.dataset.waveCash});return;}
  if(b.dataset.row){showPanel({type:'row',id:b.dataset.row});return;}
  if(b.dataset.payment){showPanel({type:'payment',collectionId:b.dataset.payment,id:b.dataset.paymentId??null});return;}
  if(b.dataset.collection){showPanel({type:'collection',id:b.dataset.collection});return;}
@@ -1011,14 +1039,11 @@ document.addEventListener('click',async event=>{
  if(b.dataset.nearPage){nearLedgerPage=Math.max(0,nearLedgerPage+Number(b.dataset.nearPage));open('Крипто',cryptoBox());return;}
  if(b.dataset.provider){showPanel({type:'accounts',provider:b.dataset.provider});return;}
  if(b.dataset.delete){await mutate({action:'deleteCollection',id:b.dataset.delete});return;}
- const actions={retryCapitalHistory:()=>{loadCapitalHistory();render();},pauseMarket,clearWaveFilters:()=>{waveAccount='';waveQuery='';waveLimit=60;waveUnknownLimit=30;render();$('#wave-search').focus();},moreWaves:()=>{waveLimit+=60;render();},moreUnknownWaves:()=>{waveUnknownLimit+=30;render();},newExpense:()=>showPanel({type:'cashExpense',id:null}),deleteExpense:()=>deleteCashExpense(),back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'}),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),reviewTransfers:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'review',transactionProvider:'',transactionLimit:80}),budgetOver:()=>navigate({page:'budget',budgetSort:'difference',budgetSortDirection:'desc'}),crypto:()=>showPanel({type:'crypto'}),refreshCrypto,refreshMarketRates:()=>refreshCrypto(true),periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'})};
+ const actions={retryCapitalHistory:()=>{loadCapitalHistory();render();},retryWaves,pauseMarket,newExpense:()=>showPanel({type:'cashExpense',id:null}),deleteExpense:()=>deleteCashExpense(),back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'}),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),reviewTransfers:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'review',transactionProvider:'',transactionLimit:80}),budgetOver:()=>navigate({page:'budget',budgetSort:'difference',budgetSortDirection:'desc'}),crypto:()=>showPanel({type:'crypto'}),refreshCrypto,refreshMarketRates:()=>refreshCrypto(true),periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'})};
  if(actions[b.dataset.action])await actions[b.dataset.action]();
 });
-document.addEventListener('click',event=>{if(!event.target.closest('#wave-filters')&&$('#wave-filters'))$('#wave-filters').open=false;});
-document.addEventListener('wave-open',event=>showPanel({type:'wave',id:event.detail}));
-document.addEventListener('wave-root-select',event=>{waveRoot=event.detail;render();$('.wv-detail:not([hidden]) h2')?.focus({preventScroll:true});});
+document.addEventListener('wave-root-select',event=>{waveRoot=event.detail;fillOverviewWaves(event.target.closest?.('.wv-flow')?.dataset.waveFlow);navigation?.remember();$('.wv-detail:not([hidden]) h4')?.focus({preventScroll:true});});
 document.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&$('#wave-filters')?.open){event.preventDefault();$('#wave-filters').open=false;$('#wave-filters summary').focus();return;}
  if(event.key==='Escape'&&bpState){event.preventDefault();bpClose(true);return;}
  if(event.key==='Escape'&&$('#period-popover')&&!$('#period-popover').hidden){event.preventDefault();closePeriodPicker(true);return;}
  if(!event.target.matches('[data-trip-tab]')||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
@@ -1027,15 +1052,12 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('focusin',event=>{if(!event.target.closest('.period-control'))closePeriodPicker();});
 document.addEventListener('input',event=>{
- if(event.target.id==='wave-search'){const caret=event.target.selectionStart;waveQuery=event.target.value;waveLimit=60;waveUnknownLimit=30;render();$('#wave-search').focus();$('#wave-search').setSelectionRange(caret,caret);}
  if(event.target.id==='search'){const caret=event.target.selectionStart;query=event.target.value;transactionLimit=80;render();$('#search').focus();$('#search').setSelectionRange(caret,caret);navigation.remember();}
  if(event.target.closest('#operation-split-form'))updateSplitTotal();
  if(event.target.id==='link-search')renderLinks(event.target.value);
  if(event.target.id==='collection-search'){const caret=event.target.selectionStart;collectionQuery=event.target.value;render();$('#collection-search').focus();$('#collection-search').setSelectionRange(caret,caret);navigation.remember();}
 });
 document.addEventListener('change',async event=>{
- if(event.target.id==='wave-account'){waveAccount=event.target.value;waveLimit=60;waveUnknownLimit=30;render();$('#wave-account').focus();}
- if(event.target.id==='wave-status'){waveStatus=event.target.value;waveLimit=60;waveUnknownLimit=30;render();$('#wave-status')?.focus();}
  if(event.target.name==='budgetFromMonth'||event.target.name==='budgetToMonth'){const row=event.target.closest('.budget-period'),kind=event.target.name.slice(0,-5),year=row?.querySelector(`[name=${kind}Year]`);if(year&&!event.target.value&&kind==='budgetTo')year.value='';else if(year&&event.target.value&&!year.value)year.value=row.querySelector('[name=budgetFromYear]')?.value||String(new Date().getFullYear());}
  if(['budget-year-first','budget-year-second'].includes(event.target.id)){renderBudgetYearComparison();return;}
  if(event.target.name==='cashAccount'){updateCashAccount();return;}

@@ -187,6 +187,23 @@ describe('complete Waves read model',()=>{
   const server=createWorkspaceServer({store,centers:new FinanceCenters(db),waves:new WorkspaceWavesReader(db),staticDirectory:join(process.cwd(),'src/web'),sourceCurrent:true,now:()=>new Date('2090-04-01')});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   try{const address=server.address();if(!address||typeof address==='string')throw Error('TEST_ADDRESS');const origin=`http://127.0.0.1:${address.port}`;expect((await fetch(origin+'/api/waves?period=all')).status).toBe(401);const home=await fetch(origin);const cookie=home.headers.get('set-cookie')!.split(';')[0]!;const res=await fetch(origin+'/api/waves?period=all',{headers:{cookie}});expect(res.status).toBe(200);expect((await res.json()).counts.credits).toBe(1);expect((await fetch(origin+'/waves.js')).status).toBe(200);}finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
  });
+ it('replays Waves once per period, day and data version and keeps the two latest results (OVR-05)',async()=>{
+  await entry('incoming','b','500','business_income','2090-04-01');const store=new WorkspaceStore(db);await store.seed(report());
+  const reader=new WorkspaceWavesReader(db);let reads=0;
+  const counting={read:(...args:Parameters<WorkspaceWavesReader['read']>)=>{reads++;return reader.read(...args);}} as unknown as WorkspaceWavesReader;
+  const server=createWorkspaceServer({store,centers:new FinanceCenters(db),waves:counting,staticDirectory:join(process.cwd(),'src/web'),sourceCurrent:true,now:()=>new Date('2090-04-01')});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+  try{
+   const address=server.address();if(!address||typeof address==='string')throw Error('TEST_ADDRESS');const origin=`http://127.0.0.1:${address.port}`;
+   const cookie=(await fetch(origin)).headers.get('set-cookie')!.split(';')[0]!;
+   const get=async(period:string)=>{const res=await fetch(`${origin}/api/waves?period=${period}`,{headers:{cookie}});expect(res.status).toBe(200);return await res.json() as {revision:number;counts:{credits:number}};};
+   const first=await get('all');expect((await get('all')).revision).toBe(first.revision);expect(reads).toBe(1);
+   await get('2090');expect(reads).toBe(2);await get('all');expect(reads).toBe(2);
+   // Any ledger write changes the store stamp, so the next read replays FIFO with the new entry.
+   await entry('later','b','300','business_income','2090-04-01');expect((await get('all')).counts.credits).toBe(2);expect(reads).toBe(3);
+   await get('2090');await get('all');expect(reads).toBe(4);
+   await get('2090-03');expect(reads).toBe(5);await get('2090');expect(reads).toBe(6);
+  }finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
+ });
 });
 const cashAccount:WaveAccount={id:'cash',name:'SYNTHETIC cash',provider:'cash',currency:'EUR',type:'cash',scope:'PERSONAL'};
 const bankAccount:WaveAccount={...cashAccount,id:'bank',provider:'synthetic',type:'card'};

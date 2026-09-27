@@ -96,14 +96,13 @@ export function renderWaveMappingAudit(data){
  return `<details id="wave-mapping-audit" class="wave-mapping-audit"><summary>Не замаплено · ${m.unresolvedTransfers.length} записів</summary><p>За всю історію, незалежно від вибраного періоду. Клік на операцію з потоком розгортає її в графі.</p>${section('material','Банківські рухи від €100 без пари',groups.material,'Записи без EUR-оцінки також залишаються тут.')}${section('investment','Інвестиційні сторони без пари',groups.investment)}${section('minor','Дрібні банківські рухи',groups.minor,'Менше €100. Збережені в обліку та деталях; не відображаються в загальному графі.')}${groups.other.length?section('other','Інші рухи без пари',groups.other):''}<h3>Окремі прогалини доказів</h3><p>Ці показники можуть перетинатися з переліком вище. Вони не додаються до кількості незамаплених операцій.</p>${section('known','Відомі маршрути без повних документів',known,'Маршрут відомий; бракує конкретної другої сторони, дати, суми або виконання обміну. Це не нове невідоме джерело.')}
  <details class="wave-audit-group" data-wave-audit-group="fifo"><summary>Непокриті джерела списань FIFO · ${roots.length}</summary><p>Попередніх надходжень або початкового залишку недостатньо для розподілу. Це не комісія і не додатковий переказ.</p>${roots.map(r=>{const e=r.entryIds.map(id=>entries.get(id)).find(e=>e?.currency===r.currency),actionable=waveAuditSelection(data,{rootId:r.id}),tag=actionable?'button':'div';return `<${tag} class="wave-flow-row" data-wave-audit-gap="${esc(r.id)}" ${actionable?`type="button" data-wave-audit-root="${esc(r.id)}"`:''}><span>${day(r.date)} · ${esc(accountName(data,r.accountId))}<small data-private>${esc(e?.description??'Операція готівки')}</small><small data-private>${esc(r.missing)}</small></span><b data-private>${esc(nativeMoney(r.amountMinor,r.currency,e?.assetDecimals))}</b></${tag}>`;}).join('')||'<p>Немає таких записів.</p>'}</details>${creditHtml}${estimateHtml}</details>`;
 }
+/** The three route Sankeys without a page heading; the overview's «Хвилі» card holds them (owner, 2026-09-27). */
 export function renderFlowWaves(data){
  const stats=waveFlowStats(data),figure=(label,value,cls='')=>`<div${cls?` class="${cls}"`:''}><dt>${label}</dt><dd data-private>${value}</dd></div>`;
  const figures=id=>{const s=stats[id];if(!s.links&&!s.fees.size)return '';const fees=[...s.fees].filter(([,n])=>n>0n).map(([currency,n])=>feeMoney(n.toString(),currency));return `<dl class="wv-figures">${id==='privat'?figure('Дохід',euro0(s.income.toString())):figure(id==='in'?'Дійшло в гаманці':'Повернулось у фіат',euro0(s.moved.toString()))}${figure('Комісії',fees.length?esc(fees.join(' · ')):'—','wv-fees')}</dl>`;};
  // Three Sankeys, never mixed (WAV-23); each has its own zoom, expansion and details.
- const flows=waveFlows.map(([id,title])=>`<section class="wv-flow" data-wave-flow="${id}" aria-labelledby="wave-title-${id}"><div class="wv-flow-head"><h2 id="wave-title-${id}" class="wv-flow-title">${title}</h2>${figures(id)}</div><div class="wv-canvas"><div class="wv-bar"><div class="wv-crumbs" data-wave-part="crumbs"></div><div class="wv-zoom" role="group" aria-label="Масштаб графіка"><button type="button" data-wave-zoom="out" aria-label="Зменшити">−</button><button type="button" data-wave-zoom="in" aria-label="Збільшити">+</button><button type="button" data-wave-zoom="reset" aria-label="Показати весь графік">Усе</button></div></div><div class="wv-keys" data-wave-part="keys" role="group" aria-label="Банки на графіку"></div><div class="wv-stage"><div id="wave-sankey-${id}" class="wave-sankey" role="img" aria-label="${title}: рух грошей між банками. Клік по банку розгортає його рахунки на цьому ж графіку."></div><svg class="wv-returns" data-wave-part="returns" aria-hidden="true"></svg></div><p class="wave-chart-empty" hidden>За цей період руху немає.</p></div><section class="wv-detail" data-wave-part="detail" aria-live="polite" hidden></section></section>`).join('');
- return `<div class="head"><h1 tabindex="-1">Хвилі</h1></div><section class="wv" aria-label="Рух грошей">
- ${flows}
- </section>`;
+ const flows=waveFlows.map(([id,title])=>`<section class="wv-flow" data-wave-flow="${id}" aria-labelledby="wave-title-${id}"><div class="wv-flow-head"><h3 id="wave-title-${id}" class="wv-flow-title">${title}</h3>${figures(id)}</div><div class="wv-canvas"><div class="wv-bar"><div class="wv-crumbs" data-wave-part="crumbs"></div><div class="wv-zoom" role="group" aria-label="Масштаб графіка"><button type="button" data-wave-zoom="out" aria-label="Зменшити">−</button><button type="button" data-wave-zoom="in" aria-label="Збільшити">+</button><button type="button" data-wave-zoom="reset" aria-label="Показати весь графік">Усе</button></div></div><div class="wv-keys" data-wave-part="keys" role="group" aria-label="Банки на графіку"></div><div class="wv-stage"><div id="wave-sankey-${id}" class="wave-sankey" role="img" aria-label="${title}: рух грошей між банками. Клік по банку розгортає його рахунки на цьому ж графіку."></div><svg class="wv-returns" data-wave-part="returns" aria-hidden="true"></svg></div><p class="wave-chart-empty" hidden>За цей період руху немає.</p></div><section class="wv-detail" data-wave-part="detail" aria-live="polite" hidden></section></section>`).join('');
+ return `<div class="wv">${flows}</div>`;
 }
 /** Main view is institution-level; account identities remain intact in member links. */
 export function waveGraphIdentity(data,id){const a=data.accounts.find(a=>a.id===id);return a?'bank:'+institution(a):id;}
@@ -326,7 +325,7 @@ function mountFlow(section,data,{root,flow,scope,hidden,expanded:initial,remembe
   shown=sel;if(!panel)return;
   if(!sel){panel.hidden=true;panel.innerHTML='';return;}
   const body=sel.kind==='root'?renderFlowDetail(data,sel.id)??'':renderWaveExpansion(data,sel,{root:sel.unfiltered?'':root}).replace('<details class="wave-operation-list">',sel.kind==='bank'?'<details class="wave-operation-list">':'<details class="wave-operation-list" open>');
-  panel.innerHTML=`<div class="wv-detail-head"><h2 tabindex="-1">${esc(title(sel))}</h2><button type="button" class="wv-close" data-wave-close aria-label="Закрити деталі">✕</button></div>${body}`;panel.hidden=false;
+  panel.innerHTML=`<div class="wv-detail-head"><h4 tabindex="-1">${esc(title(sel))}</h4><button type="button" class="wv-close" data-wave-close aria-label="Закрити деталі">✕</button></div>${body}`;panel.hidden=false;
   if(reveal&&panel.getBoundingClientRect().top>window.innerHeight-96)panel.scrollIntoView({block:'nearest',behavior:still()?'auto':'smooth'});
  };
  // A selected salary's full path opens under the Sankey that carries its income.
@@ -345,8 +344,10 @@ function mountFlow(section,data,{root,flow,scope,hidden,expanded:initial,remembe
   show({kind:'links',ids:edge.memberIds,title:heading,unfiltered:!!audit},{reveal:true});
  };
  const openAccount=id=>{focus={ids:waveGraphSelection(data,{kind:'account',id,unfiltered:!!audit},audit?'':root).map(l=>l.id)};draw();show({kind:'account',id,unfiltered:!!audit},{reveal:true});};
+ // A salary choice bubbles from this Sankey, so the page can keep it steady while every Sankey redraws.
+ const select=id=>section.dispatchEvent(new window.CustomEvent('wave-root-select',{detail:id,bubbles:true}));
  const closeDetail=()=>{
-  if(shown?.kind==='root'){document.dispatchEvent(new window.CustomEvent('wave-root-select',{detail:''}));return;}
+  if(shown?.kind==='root'){select('');return;}
   const redraw=focus||audit,reset=!!audit;focus=null;audit=null;if(redraw){draw({reset});viewTo(1,home());}restPanel();
  };
  // W4: hovering lights only the same source's allocated shares, never graph adjacency.
@@ -363,7 +364,7 @@ function mountFlow(section,data,{root,flow,scope,hidden,expanded:initial,remembe
   const d=p.data;if(!d)return;api.touched=Date.now();
   if(p.dataType==='edge'){openLinks(d);return;}
   const id=d.identity??'';
-  if(d.rootId){document.dispatchEvent(new window.CustomEvent('wave-root-select',{detail:d.rootId===root?'':d.rootId}));return;}
+  if(d.rootId){select(d.rootId===root?'':d.rootId);return;}
   if(id.startsWith('payer:')){toggleBank(id);return;}
   if(id.startsWith('unspecified:')){show({kind:'bank',id:id.slice(12)},{reveal:true});return;}
   if(id.startsWith('bank:')){toggleBank(id.slice(5));return;}
@@ -388,7 +389,7 @@ function mountFlow(section,data,{root,flow,scope,hidden,expanded:initial,remembe
    if(b.dataset.waveZoom){if(b.dataset.waveZoom==='reset')viewTo(1,home());else zoomBy(b.dataset.waveZoom==='in'?1.4:1/1.4);return;}
    if(b.dataset.waveCrumb){if(b.dataset.waveCrumb==='audit'){audit=null;focus=null;draw({reset:true});restPanel();}else toggleBank(b.dataset.waveCrumb);return;}
    if(b.hasAttribute('data-wave-close')){closeDetail();return;}
-   if(b.dataset.waveKey){toggleBank(b.dataset.waveKey);panel?.querySelector('h2')?.focus({preventScroll:true});return;}
+   if(b.dataset.waveKey){toggleBank(b.dataset.waveKey);panel?.querySelector('h4')?.focus({preventScroll:true});return;}
    if(b.dataset.waveReturn){const r=returns[+b.dataset.waveReturn];if(r)openLinks(r.edge);}
   },
   audit(next){api.touched=Date.now();audit=next;focus=null;draw({reset:true});show(next);section.scrollIntoView({block:'start',behavior:still()?'auto':'smooth'});},
@@ -416,7 +417,7 @@ export function mountWaveSankey(data,options={}){
   const b=e.target.closest?.('[data-wave-zoom],[data-wave-crumb],[data-wave-close],[data-wave-key],[data-wave-return],[data-wave-route],[data-wave-audit-open],[data-wave-audit-entry],[data-wave-audit-root],[data-wave-expand]');if(!b)return;
   if(b.hasAttribute('data-wave-audit-open')){const a=document.querySelector('#wave-mapping-audit');if(a){a.open=true;a.querySelector('summary')?.focus();}return;}
   if(b.dataset.waveAuditEntry||b.dataset.waveAuditRoot){const next=waveAuditSelection(data,{entryId:b.dataset.waveAuditEntry,rootId:b.dataset.waveAuditRoot});if(!next)return;const first=waveGraphSelection(data,next,'')[0];(flows.find(f=>f.flow===flowOf.get(first?.id))??flows.at(-1)).audit(next);return;}
-  if(b.dataset.waveExpand){document.dispatchEvent(new window.CustomEvent('wave-root-select',{detail:b.dataset.waveExpand}));return;}
+  if(b.dataset.waveExpand){b.dispatchEvent(new window.CustomEvent('wave-root-select',{detail:b.dataset.waveExpand,bubbles:true}));return;}
   flows.find(f=>f.section.contains(b))?.click(b);
  };
  // Escape acts on the graph used most recently.
@@ -431,5 +432,5 @@ export function renderFlowDetail(data,id){
  const links=root?f.links.filter(l=>l.allocations.some(a=>a.rootId===id)):f.links.filter(l=>aggregate.linkIds.includes(l.id));
  const entries=new Map(data.entries.map(e=>[e.id,e]));
  const routeIds=[...new Set(links.map(l=>l.routeId))];
- return `<div class="wave-detail"><p>${root?esc(rootName(root)):esc(accountName(data,aggregate.from)+' → '+accountName(data,aggregate.to))}</p>${root?`<p>Походження: ${root.provenance==='owner_confirmed'?'підтверджено тобою':root.kind==='opening'?'залишок за випискою':root.kind==='unknown'?'ще не встановлено':'банківський запис'}. FIFO — правило розподілу.</p>${root.missing?`<p class="wave-warning">${esc(root.missing)}</p>`:''}`:''}${routeIds.map(routeId=>{const ls=links.filter(l=>l.routeId===routeId),credited=ls.filter(l=>l.creditIds.length),principal=credited.length?credited:ls,es=[...new Set(ls.flatMap(l=>l.entryIds))].map(id=>entries.get(id)).filter(Boolean);return `<button type="button" class="wave-flow-row" data-wave-route="${esc(routeId)}"><span>${esc([...new Set(ls.filter(l=>!l.from.startsWith('junction:')).map(l=>accountName(data,l.from)))].join(' + '))} → ${esc([...new Set(ls.filter(l=>!l.to.startsWith('junction:')).map(l=>accountName(data,l.to)))].join(' + '))}<small>${es.map(e=>day(e.date)).filter((v,i,a)=>a.indexOf(v)===i).join(' → ')}${ls.every(l=>!l.inPeriod)?' · контекст поза періодом':''}${ls.some(l=>l.status==='owner_estimate')?' · ≈ оціночний шлях':''}${ls.some(l=>l.advance)?' · отримано до компенсації':''}</small></span><b data-private>${money(principal.reduce((n,l)=>n+BigInt(root?l.allocations.find(a=>a.rootId===root.id)?.eurMinor??0:l.eurMinor??0),0n).toString())}</b></button>`;}).join('')}${!root?`<h3>Джерела цього потоку</h3>${aggregate.allocations.map(a=>{const r=f.roots.find(r=>r.id===a.rootId);return r?`<button class="wave-flow-row" data-wave-expand="${esc(r.id)}"><span>${esc(rootName(r))}</span><b data-private>${money(a.eurMinor)}</b></button>`:'';}).join('')}`:''}</div>`;
+ return `<div class="wave-detail"><p>${root?esc(rootName(root)):esc(accountName(data,aggregate.from)+' → '+accountName(data,aggregate.to))}</p>${root?`<p>Походження: ${root.provenance==='owner_confirmed'?'підтверджено тобою':root.kind==='opening'?'залишок за випискою':root.kind==='unknown'?'ще не встановлено':'банківський запис'}. FIFO — правило розподілу.</p>${root.missing?`<p class="wave-warning">${esc(root.missing)}</p>`:''}`:''}${routeIds.map(routeId=>{const ls=links.filter(l=>l.routeId===routeId),credited=ls.filter(l=>l.creditIds.length),principal=credited.length?credited:ls,es=[...new Set(ls.flatMap(l=>l.entryIds))].map(id=>entries.get(id)).filter(Boolean);return `<button type="button" class="wave-flow-row" data-wave-route="${esc(routeId)}"><span>${esc([...new Set(ls.filter(l=>!l.from.startsWith('junction:')).map(l=>accountName(data,l.from)))].join(' + '))} → ${esc([...new Set(ls.filter(l=>!l.to.startsWith('junction:')).map(l=>accountName(data,l.to)))].join(' + '))}<small>${es.map(e=>day(e.date)).filter((v,i,a)=>a.indexOf(v)===i).join(' → ')}${ls.every(l=>!l.inPeriod)?' · контекст поза періодом':''}${ls.some(l=>l.status==='owner_estimate')?' · ≈ оціночний шлях':''}${ls.some(l=>l.advance)?' · отримано до компенсації':''}</small></span><b data-private>${money(principal.reduce((n,l)=>n+BigInt(root?l.allocations.find(a=>a.rootId===root.id)?.eurMinor??0:l.eurMinor??0),0n).toString())}</b></button>`;}).join('')}${!root?`<h5>Джерела цього потоку</h5>${aggregate.allocations.map(a=>{const r=f.roots.find(r=>r.id===a.rootId);return r?`<button class="wave-flow-row" data-wave-expand="${esc(r.id)}"><span>${esc(rootName(r))}</span><b data-private>${money(a.eurMinor)}</b></button>`:'';}).join('')}`:''}</div>`;
 }

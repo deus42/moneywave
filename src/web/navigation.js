@@ -1,18 +1,17 @@
-const pagePaths={overview:'/overview',investments:'/investments',waves:'/waves',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash'};
+// Waves live on the overview (owner, 2026-09-27); a legacy /waves link opens it.
+const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash'};
 /** Chapter paths and safe query selections are shareable; private filters stay in memory. */
 export function navigationUrl(state) {
  const path=Object.hasOwn(pagePaths,state.page)?pagePaths[state.page]:pagePaths.overview;
  const params=new URLSearchParams({period:state.period});
  if(['row','operationSplit'].includes(state.panel?.type)&&state.panel.id)params.set('transaction',state.panel.id);
- if(state.page==='waves'&&['waves','routes'].includes(state.waveView))params.set('view',state.waveView);
- if(state.page==='waves'&&state.panel?.type==='wave')params.set('wave',state.panel.id);
  return path+'?'+params;
 }
 export function readNavigationUrl(address,{defaults,pages,validPeriod}) {
  const [path,search='']=address.split('?'),pathPage=Object.keys(pagePaths).find(page=>pagePaths[page]===path.replace(/\/$/u,''));
  const params=new URLSearchParams(search),requested=params.get('period'),id=params.get('transaction');
  const page=pathPage&&Object.hasOwn(pages,pathPage)?pathPage:Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview';
- return {...defaults,page,period:validPeriod(requested)?requested:page==='overview'?'last12':'all',...(['waves','routes'].includes(params.get('view'))?{waveView:params.get('view')}:{}),panel:id?{type:'row',id}:page==='waves'&&params.get('wave')?{type:'wave',id:params.get('wave')}:null};
+ return {...defaults,page,period:validPeriod(requested)?requested:page==='overview'?'last12':'all',panel:id?{type:'row',id}:null};
 }
 /** Leave browser link gestures alone, including keyboard-modified and auxiliary clicks. */
 export function shouldNavigateInPlace(event) {

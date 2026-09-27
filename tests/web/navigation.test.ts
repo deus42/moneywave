@@ -14,7 +14,7 @@ const {createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace}=r
  readNavigationUrl:(search:string,options:RouteOptions)=>Snapshot;
  shouldNavigateInPlace:(event:object)=>boolean;
 };
-const routeOptions:RouteOptions={defaults:{page:'overview',period:'all',category:'',query:'',panel:null,scroll:0},pages:{overview:'Overview',investments:'Investments',waves:'Waves',transactions:'Operations',budget:'Budget',events:'Events',purchases:'Purchases',cash:'Cash'},validPeriod:value=>['2090','all'].includes(value??'')};
+const routeOptions:RouteOptions={defaults:{page:'overview',period:'all',category:'',query:'',panel:null,scroll:0},pages:{overview:'Overview',investments:'Investments',transactions:'Operations',budget:'Budget',events:'Events',purchases:'Purchases',cash:'Cash'},validPeriod:value=>['2090','all'].includes(value??'')};
 class HistoryDouble {
  entries:{state:Stamp;url:string}[]=[];position=-1;listeners:((e:{state:Stamp})=>void)[]=[];
  get state(){return this.entries[this.position]?.state;}
@@ -97,9 +97,12 @@ it('round-trips all chapter paths, retains safe selections and reads legacy book
  }
  expect(readNavigationUrl('/investments',routeOptions)).toMatchObject({page:'investments',period:'all'});
  expect(readNavigationUrl('/overview',routeOptions)).toMatchObject({page:'overview',period:'last12'});
+ // Waves live on the overview (owner, 2026-09-27): legacy Waves links open it and keep a valid period.
  const waves=readNavigationUrl('/waves?period=all&view=routes&wave=synthetic-wave',routeOptions);
- expect(waves).toMatchObject({page:'waves',waveView:'routes',panel:{type:'wave',id:'synthetic-wave'}});
- expect(navigationUrl(waves)).toBe('/waves?period=all&view=routes&wave=synthetic-wave');
+ expect(waves).toMatchObject({page:'overview',period:'all',panel:null});expect(waves).not.toHaveProperty('waveView');
+ expect(navigationUrl(waves)).toBe('/overview?period=all');
+ expect(readNavigationUrl('/?page=waves&period=2090',routeOptions)).toMatchObject({page:'overview',period:'2090'});
+ expect(readNavigationUrl('/waves',routeOptions)).toMatchObject({page:'overview',period:'last12'});
  const legacy=setup();expect(legacy.history.entries).toHaveLength(1);expect(legacy.history.entries[0].url).toBe('/budget?period=2090');
 });
 it('intercepts only ordinary primary clicks and keeps native links available before app initialization',()=>{
@@ -107,5 +110,6 @@ it('intercepts only ordinary primary clicks and keeps native links available bef
  for(const event of [{button:1},{button:2},{button:0,metaKey:true},{button:0,ctrlKey:true},{button:0,shiftKey:true},{button:0,altKey:true},{button:0,defaultPrevented:true}])expect(shouldNavigateInPlace(event)).toBe(false);
  const html=readFileSync('src/web/index.html','utf8'),nav=html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/u)![1];
  for(const page of Object.keys(routeOptions.pages))expect(nav).toContain(`<a href="/${page}" data-page="${page}">`);
+ expect(nav).not.toContain('/waves');
  expect(nav).not.toContain('<button');expect(nav).not.toContain('disabled');
 });

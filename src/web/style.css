@@ -1433,7 +1433,7 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .wave-row-amount small{font-size:11px}
 .wave-route.is-hypothesis .wave-status{color:#8a662b}
 .wave-detail{max-width:760px}
-.wave-detail>h3{font-size:14px;font-weight:550;margin:22px 0 4px}
+.wave-detail>:is(h3,h5){font-size:14px;font-weight:550;margin:22px 0 4px}
 .wave-evidence{padding:12px 0;border-top:1px solid var(--line)}
 .wave-evidence>div{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
 .wave-evidence h3{font-size:13px;font-weight:550;margin:0}
@@ -1811,13 +1811,13 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .wv-returns path.is-hot,.wv-returns path:hover{fill-opacity:.9}
 .wv-detail{min-width:0;padding:18px 22px 20px;background:#fff;border:1px solid var(--line);border-radius:18px}
 .wv-detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px}
-.wv-detail-head h2{font-size:18px;min-width:0;overflow-wrap:anywhere}
+.wv-detail-head h4{margin:0;font-size:18px;font-weight:600;letter-spacing:-.3px;min-width:0;overflow-wrap:anywhere}
 .wv-close{flex:none;width:34px;height:34px;border-radius:50%;font-size:14px;color:var(--muted)}
 .wv-close:hover{background:var(--soft)}
 .wv-detail .wave-operation-list>summary{padding:6px 0}
 .wv-more{min-width:0}
 .wv-more .wave-mapping-audit{margin:0}
-@media(max-width:700px){.wv{gap:14px}.wv-canvas{border-radius:14px}.wv-bar{padding:10px 10px 0}.wv-detail{padding:14px 14px 16px;border-radius:14px}.wv-detail-head h2{font-size:16px}}
+@media(max-width:700px){.wv{gap:14px}.wv-canvas{border-radius:14px}.wv-bar{padding:10px 10px 0}.wv-detail{padding:14px 14px 16px;border-radius:14px}.wv-detail-head h4{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.wv-returns path{transition:none}}
 
 /* Chapter navigation keeps native anchor behavior at every viewport. */
@@ -1838,7 +1838,7 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .wv-figures .wv-fees dt{color:#8a5a1f}.wv-figures .wv-fees dd{color:#6e4312}
 /* Compact details under a Sankey: one line per operation, evidence on demand. */
 .wv-detail{padding:14px 18px 12px}
-.wv-detail-head{margin-bottom:6px}.wv-detail-head h2{font-size:16px}.wv-close{width:30px;height:30px;font-size:13px}
+.wv-detail-head{margin-bottom:6px}.wv-detail-head h4{font-size:16px}.wv-close{width:30px;height:30px;font-size:13px}
 .wave-balances{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:0 0 8px;padding:8px 12px;border-radius:10px;background:#f4f8f5;font-size:12.5px}
 .wv-bal-label{font-weight:600;color:var(--muted)}
 .wave-balance{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px}
@@ -1860,6 +1860,20 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .wv-detail .wave-account-costs p{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:12px;margin:0;padding:6px 4px;border-top:1px solid var(--line);font-size:13px}
 .wv-detail .wave-account-costs p time{color:var(--muted);font-size:12px}
 @media(max-width:700px){.wv-detail{padding:12px 12px 10px}.wv-detail .wave-operation-path>summary,.wv-detail .wave-account-costs p{grid-template-columns:62px minmax(0,1fr);gap:4px 8px}.wv-detail .wave-operation-path>summary b,.wv-detail .wave-account-costs p b{grid-column:2}.wv-op-evidence{padding-left:70px}.wv-figures{gap:4px 14px}.wv-figures dd{font-size:14px}}
+
+/* Waves on the overview (owner, 2026-09-27): one card under the history charts holds the three route Sankeys; no separate page. */
+.ov-waves{margin-top:20px}
+.ov-waves>.ov-card-head{margin:0 0 14px}
+.ov-waves .wv-flow-title{font-size:16px}
+.ov-waves .wv-canvas{box-shadow:none}
+.ov-waves.is-loading{display:flex;flex-direction:column}
+.ov-waves-plot{position:relative;display:flex;flex:1}
+.ov-waves-skeleton{position:relative;flex:1;min-height:220px;overflow:hidden;border-radius:14px;background:#f6f9f7}
+.ov-waves-plot .capital-loading{top:min(50%,120px)}
+.ov-waves-skeleton::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.75) 50%,transparent 80%);transform:translateX(-100%);animation:capital-shimmer 1.6s ease-in-out infinite}
+@media(max-width:1120px){.ov-waves{margin-top:16px}}
+@media(max-width:900px){.ov-waves{margin-top:14px}}
+@media(prefers-reduced-motion:reduce){.ov-waves-skeleton::after{animation:none}}
 
 /* Header (2026-09-27, owner): chapter titles leave the pages (they stay for screen readers and focus), the period picker
    sits compactly in the header on every chapter, and the current chapter is a filled pill. */
