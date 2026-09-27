@@ -1,4 +1,11 @@
 import {describe,it,expect} from 'vitest';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openEncryptedDatabase} from '@/server/db/database';
+import {applyMigrations} from '@/server/db/migrations';
+import {WorkspaceStore,ledgerFingerprint} from '@/server/workspace/store';
+import {reportSchema} from '@/server/workspace/model';
 import {cryptoTransfersSchema,projectCryptoTransfers,type CryptoTransfers} from '@/server/workspace/crypto-transfers';
 import {buildWaveLineage} from '@/server/workspace/wave-lineage';
 import {projectWaveFxCost} from '@/server/workspace/wave-costs';
@@ -14,6 +21,32 @@ const near=():NearLedger=>({version:1,account:receiver,capturedAt:at,from:'2090-
 const range={from:'2090-02-01',to:'2090-02-28'};
 const existing=():WaveEntry=>({id:`near-receipt:${receipt}`,accountId:`near:${receiver}`,amountMinor:'800000000000000000000000000',currency:'NEAR',date:'2090-02-01',occurredAt:'2090-02-01T01:02:00.000Z',reportMinor:'80000',direction:'credit',kind:'unlinked_transfer',groupId:null,groupStatus:null,evidence:null,legKind:null,description:'SYNTHETIC rounded export',sources:[{parser:'NearBlocks receipt',row:1,id:receipt,reference:'syntheticNearTransaction'}],sourceMoney:null,sourceConflict:false,cashSignal:null,transferLike:true,inPeriod:true,origin:'SYNTHETIC stale source',counterpartyProvider:'synthetic-old-bank',sourceRoute:['synthetic-old-bank','near'],missing:'SYNTHETIC stale gap'});
 const route=(entries:WaveEntry[]):WaveRoute=>({id:'group:crypto-transfer:syntheticSwap',status:'confirmed',entryIds:entries.map(e=>e.id),evidence:'owner_confirmed_chain',via:'third_party',intermediaries:['NEAR Intents'],reasons:[],days:null,differenceMinor:null,comparisonCurrency:null,estimated:false,costs:[],fx:null});
+
+it.each(['refresh','reconcile'] as const)('preserves captured transfers and edits when %s omits them',async method=>{
+ const directory=await mkdtemp(join(tmpdir(),'moneywave-crypto-transfer-synthetic-'));
+ const db=await openEncryptedDatabase(join(directory,'test.db'),Buffer.alloc(32,71));
+ try{
+  await applyMigrations(db);
+  const store=new WorkspaceStore(db),evidence=fixture();
+  const report=reportSchema.parse({version:2,coverage:{start:'2090-02-01',end:'2090-02-28',generatedAt:'2090-03-01'},ledgerDigest:'synthetic',sources:[],rows:[],months:[],plan:{Food:1000},collections:[],cryptoTransfers:evidence});
+  await store.seed(report);
+  const seeded=await store.read();
+  await store.mutate({action:'budget',revision:seeded.revision,from:'2090-02',category:'Food',amount:2000});
+  const before=await store.read(),originals=await ledgerFingerprint(db);
+  const replacement=reportSchema.parse({...report,coverage:{...report.coverage,generatedAt:'2090-03-02'},cryptoTransfers:undefined});
+  const replace=async()=>method==='refresh'?store.seed(replacement,true):store.reconcile(replacement,(await store.read()).state,(await store.read()).revision);
+  expect((await replace()).inserted).toBe(true);
+  const after=await store.read();
+  expect(after.report.cryptoTransfers).toEqual(evidence);
+  expect(after.report.coverage.generatedAt).toBe('2090-03-02');
+  expect(after.state).toEqual(before.state);
+  expect(after.report.ledgerDigest).toBe(before.report.ledgerDigest);
+  expect(await ledgerFingerprint(db)).toBe(originals);
+  expect((await replace()).inserted).toBe(false);
+  expect((await store.read()).revision).toBe(after.revision);
+ }finally{await db.close();await rm(directory,{recursive:true,force:true});}
+});
+
 describe('captured cross-chain transfer projection',()=>{
  it('reuses a rounded receipt, keeps exact native units, removes stale source claims and does not change raw ledger or NAV',()=>{
   const input=fixture(),ledger=near(),before=JSON.stringify(ledger),entries=[existing()],accounts:WaveAccount[]=[];
