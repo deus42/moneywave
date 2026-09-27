@@ -23,11 +23,11 @@ type Chart={
  capitalAnnouncement:(point:object,series:Series[],options:object)=>string;
  capitalChartOption:(options:object)=>Option;
  placeRecordLabels:(marks:object[],bounds:object,paths?:Array<Array<[number,number]|null>>)=>Array<{id:string;show:boolean;offset:[number,number]}>;
- capitalHistoryHtml:(options:{fullHistory:boolean})=>string;
- capitalChartCard:(kind:string,title:string)=>string;
+ capitalOverviewCard:(mode:string)=>string;
+ capitalModeSwitch:(mode:string)=>string;
 };
 const formatters=['euro','date'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name}=`)||line.startsWith(`const ${name} =`))).join('\n');
-const chart=runInNewContext(formatters+'\n'+chartModule+'\n({capitalComponents,capitalNetWorth,hiddenFields,capitalValue,capitalPeaks,compactEuro,capitalTooltip,capitalAnnouncement,capitalChartOption,placeRecordLabels,capitalHistoryHtml,capitalChartCard,euro,date})',{}) as Chart&{euro:(minor:unknown,digits?:number)=>string;date:(value:string)=>string};
+const chart=runInNewContext(formatters+'\n'+chartModule+'\n({capitalComponents,capitalNetWorth,hiddenFields,capitalValue,capitalPeaks,compactEuro,capitalTooltip,capitalAnnouncement,capitalChartOption,placeRecordLabels,capitalOverviewCard,capitalModeSwitch,euro,date})',{}) as Chart&{euro:(minor:unknown,digits?:number)=>string;date:(value:string)=>string};
 const format={money:chart.euro,date:chart.date};
 const option=(extra:object={})=>chart.capitalChartOption({points,kind:'components',...format,hidden:new Set(),...extra});
 function accounts(asOf='2090-03-05',history=points){
@@ -132,21 +132,24 @@ describe('record label placement',()=>{
 });
 
 describe('capital history markup',()=>{
- it('renders each overview chart card with its host, and the legend only on the composition chart',()=>{
-  const worth=chart.capitalChartCard('net-worth','Net Worth'),mix=chart.capitalChartCard('components','Склад капіталу');
-  expect(worth).toContain('data-capital-chart="net-worth"');expect(worth).not.toContain('data-capital-toggle');
-  expect(mix.match(/data-capital-toggle="(\w+)"/gu)).toEqual(['data-capital-toggle="brokerMinor"','data-capital-toggle="cryptoMinor"','data-capital-toggle="bankMinor"']);
-  expect(mix).toContain('<p class="capital-live" aria-live="polite"></p>');
+ it('renders one overview chart host with a Net Worth / composition switch, the legend belonging to the composition',()=>{
+  const card=chart.capitalOverviewCard('net-worth'),modes=chart.capitalModeSwitch('net-worth');
+  expect(card.match(/data-capital-chart="[^"]+"/gu)).toEqual(['data-capital-chart="net-worth"']);expect(card).toContain('data-capital-overview');
+  expect(card).toContain('<div class="capital-legend" role="group" aria-label="Лінії на графіку" hidden>');
+  expect(card.match(/data-capital-toggle="(\w+)"/gu)).toEqual(['data-capital-toggle="brokerMinor"','data-capital-toggle="cryptoMinor"','data-capital-toggle="bankMinor"']);
+  expect(card).toContain('<p class="capital-live" aria-live="polite"></p>');expect(card).not.toContain('capitalHistoryScope');
+  expect(modes).toContain('data-capital-mode="net-worth" aria-pressed="true"');expect(modes).toContain('data-capital-mode="components" aria-pressed="false"');
+  expect(chart.capitalModeSwitch('components')).toContain('data-capital-mode="components" aria-pressed="true"');
  });
- it('renders two framework chart hosts with an accessible pressed-state legend and the history scope control',()=>{
-  const html=chart.capitalHistoryHtml({fullHistory:true});
-  expect(html.match(/data-capital-chart="(?:components|net-worth)"/gu)).toEqual(['data-capital-chart="components"','data-capital-chart="net-worth"']);
-  for(const field of ['brokerMinor','cryptoMinor','bankMinor'])expect(html).toContain(`data-capital-toggle="${field}" aria-pressed="true"`);
-  expect(html).toContain('За вибраний період');expect(html).toContain('<p class="capital-empty" hidden>');
-  expect(chart.capitalHistoryHtml({fullHistory:false})).toContain('Уся історія');
+ it('shows the pressed-state legend and the all-hidden prompt for the composition',()=>{
+  const mix=chart.capitalOverviewCard('components');
+  expect(mix).toContain('data-capital-chart="components"');expect(mix).toContain('<div class="capital-legend" role="group" aria-label="Лінії на графіку">');
+  for(const field of ['brokerMinor','cryptoMinor','bankMinor'])expect(mix).toContain(`data-capital-toggle="${field}" aria-pressed="true"`);
+  expect(mix).toContain('<p class="capital-empty" hidden>');
   for(const field of ['brokerMinor','cryptoMinor','bankMinor'])chart.hiddenFields.add(field);
-  const empty=chart.capitalHistoryHtml({fullHistory:true});
-  expect(empty).toContain('capital-card-components is-empty');expect(empty).toContain('<p class="capital-empty">Оберіть актив</p>');
+  const empty=chart.capitalOverviewCard('components');
+  expect(empty).toContain('capital-card-overview is-empty');expect(empty).toContain('<p class="capital-empty">Оберіть актив</p>');
+  expect(chart.capitalOverviewCard('net-worth')).not.toContain('is-empty');
   chart.hiddenFields.clear();
  });
 });

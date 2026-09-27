@@ -19,7 +19,7 @@ describe('capital history cache (synthetic only)',()=>{
  let root:string,db:EncryptedDatabase,store:WorkspaceStore,day:string,runs:number,fail:boolean;
  const servers:Server[]=[];
  const now=()=>new Date(`${day}T12:00:00Z`);
- async function start(extra:{warmCapitalHistory?:boolean}={}){
+ async function start(extra:{warmCapitalHistoryAfterMs?:number}={}){
   const centers=new FinanceCenters(db,now);
   const counted={capital:centers.capital.bind(centers),capitalHistory:(...args:Parameters<FinanceCenters['capitalHistory']>)=>{runs++;if(fail)return Promise.reject(new Error('SYNTHETIC_FAILURE'));return centers.capitalHistory(...args);}};
   const server=createWorkspaceServer({store,centers:counted,now,staticDirectory:resolve('src/web'),sourceCurrent:true,...extra});servers.push(server);
@@ -65,7 +65,7 @@ describe('capital history cache (synthetic only)',()=>{
   expect((await history()).status).toBe(200);expect(runs).toBe(2);
  });
  it('warms the cache when the server starts listening, so the first read reuses it',async()=>{
-  const {history}=await start({warmCapitalHistory:true});
+  const {history}=await start({warmCapitalHistoryAfterMs:0});
   await vi.waitFor(()=>expect(runs).toBe(1));
   expect((await history()).points.at(-1)?.knownMinor).toBe('10000');expect(runs).toBe(1);
  });

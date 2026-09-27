@@ -8,10 +8,10 @@ export const capitalComponents=[
  {field:'bankMinor',label:'Кеш',tone:'banks',count:'bankValuedCount'},
 ];
 export const capitalNetWorth={field:'knownMinor',label:'Net Worth',tone:'net-worth',count:'valuedCount'};
-export const capitalChartLayout={components:{left:8,right:66,top:30,bottom:30},'net-worth':{left:8,right:66,top:34,bottom:30}};
+export const capitalChartLayout={components:{left:54,right:12,top:30,bottom:30},'net-worth':{left:54,right:12,top:34,bottom:30}};
 
 const font='-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
-const ink='#193d40',muted='#56696a',gridColor='#e6ede8',axisColor='#cfdad3';
+const ink='#193d40',muted='#56696a',axisMuted='#7d8e8f',gridColor='#e3ebe6',axisColor='#dce5df';
 const fallbackColors={ibkr:'#e87822',crypto:'#6d5bd0',banks:'#087d68',cash:'#4e86b5','net-worth':'#087d68'};
 const locale={time:{
  month:['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'],
@@ -20,6 +20,8 @@ const locale={time:{
 }};
 // Legend visibility lasts for the page session, across period changes and re-renders.
 const hiddenFields=new Set();
+// The overview has one history chart: the Net Worth total or its components, chosen for the page session.
+let capitalMode='net-worth';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dayTime=asOf=>Date.parse(`${asOf.slice(0,10)}T00:00:00Z`);
@@ -75,6 +77,11 @@ function recordText(peak,{record,money,date,masked,detailed}){
  const amount=masked?'****':money(peak.minor,0);
  return detailed?{tag:`${record} · ${date(peak.asOf)}`,amount}:{tag:record,amount};
 }
+function tint(color,amount){
+ const hex=/^#([0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(color.trim())?.[1];if(!hex)return '#fff';
+ const full=hex.length===3?[...hex].map(c=>c+c).join(''):hex,n=Number.parseInt(full,16),mix=v=>Math.round(255-(255-v)*amount);
+ return `rgb(${mix(n>>16)},${mix((n>>8)&255)},${mix(n&255)})`;
+}
 function alpha(color,opacity){
  const hex=/^#([0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(color.trim())?.[1];if(!hex)return null;
  const full=hex.length===3?[...hex].map(c=>c+c).join(''):hex,n=Number.parseInt(full,16);
@@ -98,7 +105,7 @@ export function capitalChartOption({points,kind,colors=fallbackColors,allTime=tr
    backgroundColor:'#fff',borderColor:'#dbe5df',borderWidth:1,padding:[11,14],textStyle:{...text,fontSize:12,color:ink},
    // ECharts writes these through CSSOM, which the page CSP allows; the border colour would otherwise follow the nearest series.
    extraCssText:'border-color:#dbe5df;border-radius:12px;box-shadow:0 14px 34px -12px rgba(22,57,52,.28),0 2px 6px rgba(22,57,52,.06);',
-   axisPointer:{type:'line',snap:true,animation:false,lineStyle:{color:'#8da09d',width:1,type:[4,4]}},
+   axisPointer:{type:'line',snap:true,animation:false,lineStyle:{color:'rgba(25,61,64,.3)',width:1,type:'solid'}},
    formatter:params=>{
     const list=Array.isArray(params)?params:[params],index=list[0]?.dataIndex;
     if(index===undefined||!points[index])return '';
@@ -107,28 +114,34 @@ export function capitalChartOption({points,kind,colors=fallbackColors,allTime=tr
    }},
   xAxis:{type:'time',min:times[0],max:times.at(-1),
    axisLine:{lineStyle:{color:axisColor}},axisTick:{show:false},splitLine:{show:false},
-   axisLabel:{...text,color:muted,fontSize:12,margin:12,hideOverlap:true}},
-  yAxis:{type:'value',position:'right',splitNumber:components?5:4,boundaryGap:[0,components?'6%':'14%'],
-   axisLine:{show:false},axisTick:{show:false},splitLine:{lineStyle:{color:gridColor}},
-   axisLabel:{...text,color:muted,fontSize:12,margin:12,formatter:value=>masked?'****':compactEuro(value)}},
+   axisLabel:{...text,color:axisMuted,fontSize:11.5,margin:14,hideOverlap:true}},
+  // Axis amounts sit left of the plot, clear of the lines.
+  yAxis:{type:'value',position:'left',splitNumber:4,boundaryGap:[0,components?'8%':'16%'],
+   axisLine:{show:false},axisTick:{show:false},splitLine:{lineStyle:{color:gridColor,type:[3,5]}},
+   axisLabel:{...text,margin:10,color:axisMuted,fontSize:11,formatter:value=>masked?'****':compactEuro(value)}},
   series:series.map((s,n)=>{
-   const color=colors[s.tone]||fallbackColors[s.tone],peak=peaks.get(s.field),fill=alpha(color,.2);
+   const color=colors[s.tone]||fallbackColors[s.tone],peak=peaks.get(s.field);
    const label=peak&&recordText(peak,{record,money,date,masked,detailed:!components});
+   const values=points.map((p,i)=>[times[i],eur(capitalValue(p,s))]),last=values.findLast(v=>v[1]!==null);
+   // Latest observation: a solid point on a soft halo, without a label (the summary above states the amount).
+   const end=last?[{coord:last,symbolSize:components?15:18,itemStyle:{color:alpha(color,.16),borderWidth:0},label:{show:false}},{coord:last,symbolSize:components?7:8,itemStyle:{color,borderColor:'#fff',borderWidth:2},label:{show:false}}]:[];
    return {
     id:s.field,name:s.label,type:'line',z:10-n,
-    data:points.map((p,i)=>[times[i],eur(capitalValue(p,s))]),
-    showSymbol:false,symbol:'circle',symbolSize:8,connectNulls:false,smooth:false,
-    lineStyle:{color,width:components?2:2.5,cap:'round',join:'round'},
-    itemStyle:{color,borderColor:'#fff',borderWidth:2},
-    emphasis:{focus:'none'},
-    ...(components?{}:{areaStyle:fill?{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:fill},{offset:1,color:alpha(color,.02)}]}}:{color,opacity:.12}}),
-    markPoint:peak?{
-     silent:true,symbol:'circle',symbolSize:9,
+    data:values,
+    showSymbol:false,symbol:'circle',symbolSize:components?9:10,connectNulls:false,smooth:false,
+    lineStyle:{color,width:components?1.75:2,cap:'round',join:'round',...(components?{}:{shadowBlur:6,shadowColor:alpha(color,.18)??'transparent',shadowOffsetY:3})},
+    itemStyle:{color,borderColor:'#fff',borderWidth:2.5,shadowBlur:8,shadowColor:alpha(color,.35)??'transparent'},
+    emphasis:{focus:'none',scale:false},
+    // Only a single-series chart gets an area: overlapping component fills would blur the lines.
+    ...(components?{}:{areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:alpha(color,.3)??color},{offset:1,color:alpha(color,0)??color}]},opacity:alpha(color,1)?1:.08}}),
+    markPoint:peak||end.length?{
+     silent:true,symbol:'circle',symbolSize:10,
      itemStyle:{color:'#fff',borderColor:color,borderWidth:2.5},
-     label:{show:true,position:'top',distance:7,padding:[4,7],borderRadius:6,backgroundColor:'rgba(255,255,255,.96)',borderColor:alpha(color,.45)??color,borderWidth:1,
-      formatter:components?`{tag|${label.tag}} {value|${label.amount}}`:`{tag|${label.tag}}\n{value|${label.amount}}`,
-      rich:{tag:{...text,fontSize:10.5,fontWeight:700,color,lineHeight:components?16:15},value:{...text,fontSize:components?12:14,fontWeight:650,color:ink,lineHeight:components?16:19}}},
-     data:[{coord:[times[peak.index],eur(peak.minor)]}],
+     label:{show:true,position:'top',distance:8,padding:components?[5,9]:[6,10],borderRadius:8,backgroundColor:tint(color,.1),borderWidth:0,
+      shadowBlur:10,shadowColor:'rgba(22,57,52,.10)',shadowOffsetY:3,
+      formatter:label?components?`{tag|${label.tag}} {value|${label.amount}}`:`{tag|${label.tag}}\n{value|${label.amount}}`:'',
+      rich:{tag:{...text,fontSize:10.5,fontWeight:700,color,lineHeight:components?16:15},value:{...text,fontSize:components?12.5:15,fontWeight:650,color:ink,lineHeight:components?16:20}}},
+     data:[...(peak?[{coord:[times[peak.index],eur(peak.minor)]}]:[]),...end],
     }:undefined,
    };
   }),
@@ -184,17 +197,17 @@ export function placeRecordLabels(marks,bounds,paths=[]){
  });
 }
 
-/** One chart card (figure with host, empty prompt and live region); the component card carries the legend. */
-export function capitalChartCard(kind,title){
- const allHidden=capitalComponents.every(s=>hiddenFields.has(s.field));
- const legend=kind==='components'?`<div class="capital-legend" role="group" aria-label="Лінії на графіку">${capitalComponents.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hiddenFields.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('')}</div>`:'';
- return `<figure class="capital-card capital-card-${kind}${kind==='components'&&allHidden?' is-empty':''}"><figcaption class="capital-card-head"><h3>${title}</h3>${legend}</figcaption><div class="capital-plot"><div class="capital-chart" data-capital-chart="${kind}" tabindex="0" role="img" aria-label="${title}: лінійний графік. Стрілки вліво й вправо перемикають дати"></div>${kind==='components'?`<p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p>`:''}</div><p class="capital-live" aria-live="polite"></p></figure>`;
+const capitalModes=[['net-worth','Net Worth'],['components','Склад']];
+const capitalChartLabel=mode=>`${mode==='components'?'Склад капіталу':'Net Worth'}: лінійний графік. Стрілки вліво й вправо перемикають дати`;
+/** Switch between the Net Worth total and its components on the overview chart. */
+export function capitalModeSwitch(current=capitalMode){
+ return `<div class="capital-modes" role="group" aria-label="Вигляд графіка">${capitalModes.map(([mode,label])=>`<button type="button" data-capital-mode="${mode}" aria-pressed="${current===mode}">${label}</button>`).join('')}</div>`;
 }
-export function capitalHistoryHtml({fullHistory}){
- const allHidden=capitalComponents.every(s=>hiddenFields.has(s.field));
- const legend=capitalComponents.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hiddenFields.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('');
- const card=(kind,title,extra='')=>`<figure class="capital-card capital-card-${kind}${kind==='components'&&allHidden?' is-empty':''}"><figcaption class="capital-card-head"><h3>${title}</h3>${extra}</figcaption><div class="capital-plot"><div class="capital-chart" data-capital-chart="${kind}" tabindex="0" role="img" aria-label="${title}: лінійний графік. Стрілки вліво й вправо перемикають дати"></div>${kind==='components'?`<p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p>`:''}</div><p class="capital-live" aria-live="polite"></p></figure>`;
- return `<section class="net-worth-history"><div class="section-head"><h2>Net Worth · історія</h2><button class="link" data-action="capitalHistoryScope">${fullHistory?'За вибраний період':'Уся історія'}</button></div>${card('components','Склад капіталу',`<div class="capital-legend" role="group" aria-label="Лінії на графіку">${legend}</div>`)}${card('net-worth','Net Worth')}</section>`;
+/** The overview history chart: one host, the component legend (shown for the composition) and the all-hidden prompt. */
+export function capitalOverviewCard(current=capitalMode){
+ const components=current==='components',allHidden=components&&capitalComponents.every(s=>hiddenFields.has(s.field));
+ const legend=`<div class="capital-legend" role="group" aria-label="Лінії на графіку"${components?'':' hidden'}>${capitalComponents.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hiddenFields.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('')}</div>`;
+ return `<figure class="capital-card capital-card-overview${allHidden?' is-empty':''}">${legend}<div class="capital-plot"><div class="capital-chart" data-capital-chart="${current}" data-capital-overview tabindex="0" role="img" aria-label="${capitalChartLabel(current)}"></div><p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p></div><p class="capital-live" aria-live="polite"></p></figure>`;
 }
 
 /* Browser runtime: one ECharts instance per chart element, disposed with its element. */
@@ -216,8 +229,8 @@ function textWidth(text,size,weight){
 }
 function recordSize(peak,entry){
  const detailed=entry.kind!=='components',{tag,amount}=recordText(peak,{record:entry.allTime?'ATH':'Макс',money:entry.money,date:entry.date,masked:entry.masked,detailed});
- if(detailed)return {width:Math.max(textWidth(tag,10.5,700),textWidth(amount,14,650))+16,height:44};
- return {width:textWidth(tag,10.5,700)+textWidth(' ',12,400)+textWidth(amount,12,650)+16,height:26};
+ if(detailed)return {width:Math.max(textWidth(tag,10.5,700),textWidth(amount,15,650))+20,height:47};
+ return {width:textWidth(tag,10.5,700)+textWidth(' ',12.5,400)+textWidth(amount,12.5,650)+18,height:26};
 }
 function placeRecords(entry){
  const {chart}=entry,width=chart?.getWidth(),height=chart?.getHeight(),margin=capitalChartLayout[entry.kind];
@@ -237,8 +250,8 @@ function placeRecords(entry){
  chart.setOption({series:places.map(p=>({id:p.id,markPoint:{label:{show:p.show,position:'top',offset:p.offset}}}))});
 }
 function syncEmpty(entry){
- if(entry.kind!=='components')return;
- const empty=visibleSeries(entry).length===0,card=entry.el.closest('.capital-card');
+ // One overview chart switches views, so the net-worth view also clears a composition's empty state.
+ const empty=entry.kind==='components'&&visibleSeries(entry).length===0,card=entry.el.closest('.capital-card');
  card?.classList.toggle('is-empty',empty);
  const note=card?.querySelector('.capital-empty');if(note)note.hidden=!empty;
 }
@@ -286,6 +299,17 @@ function toggleSeries(button,event){
  // Touch hover sticks after a tap, so only a mouse pointer or keyboard focus keeps the other lines dimmed.
  emphasize(button,(event.pointerType==='mouse'&&button.matches(':hover'))||button.matches(':focus-visible'));
 }
+function switchCapitalMode(button){
+ const mode=button.dataset.capitalMode;
+ if(!capitalModes.some(([value])=>value===mode)||mode===capitalMode)return;
+ capitalMode=mode;
+ document.querySelectorAll('[data-capital-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.capitalMode===mode)));
+ for(const entry of instances.values())if(entry.el.hasAttribute('data-capital-overview')){
+  entry.kind=mode;entry.el.dataset.capitalChart=mode;entry.el.setAttribute('aria-label',capitalChartLabel(mode));
+  const legend=entry.el.closest('.capital-card')?.querySelector('.capital-legend');if(legend)legend.hidden=mode!=='components';
+  if(entry.chart){entry.chart.dispatchAction({type:'hideTip'});draw(entry,false);}else syncEmpty(entry);
+ }
+}
 function relayout(){for(const entry of instances.values())if(entry.chart){entry.chart.resize();placeRecords(entry);}}
 function start(entry){
  entry.chart=window.echarts.init(entry.el,null,{renderer:'canvas',locale});
@@ -302,7 +326,10 @@ function listen(){
  // The privacy control toggles a class on <body>; redraw axis labels, records and tooltips without animation.
  new window.MutationObserver(()=>{if(masked()===maskedState)return;maskedState=masked();for(const entry of instances.values())if(entry.chart)draw(entry,false);}).observe(document.body,{attributes:true,attributeFilter:['class']});
  maskedState=masked();
- document.addEventListener('click',event=>{const button=event.target.closest?.('[data-capital-toggle]');if(button)toggleSeries(button,event);});
+ document.addEventListener('click',event=>{
+  const view=event.target.closest?.('[data-capital-mode]');if(view){switchCapitalMode(view);return;}
+  const button=event.target.closest?.('[data-capital-toggle]');if(button)toggleSeries(button,event);
+ });
  document.addEventListener('pointerover',event=>{if(event.pointerType==='mouse')emphasize(event.target.closest?.('[data-capital-toggle]'),true);});
  document.addEventListener('pointerout',event=>{const button=event.target.closest?.('[data-capital-toggle]');if(button&&!button.contains(event.relatedTarget))emphasize(button,false);});
  document.addEventListener('focusin',event=>{const button=event.target.closest?.('[data-capital-toggle]');if(button?.matches(':focus-visible'))emphasize(button,true);});

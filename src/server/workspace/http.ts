@@ -39,7 +39,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   if(count > 128_000) throw new Error('BODY_TOO_LARGE');
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistory?:boolean; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
+export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
   const remote = options.tailscale ? new URL(options.tailscale.origin) : undefined;
   if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.net')
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
@@ -74,29 +74,40 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
         missingCount:current.unvaluedCount,manualCount:current.positions.filter(p=>p.source==='manual_document'||p.source==='manual_cash').length});
     }
     const investmentDates=new Set([...(report.nearLedger?.checkpoints??[]).map(p=>p.quoteAt.slice(0,10)),...(report.brokerage?.observations??[]).map(o=>o.date),...(report.nearLedger?.prices??[]).filter(p=>p.date>=report.nearLedger!.from).map(p=>monthEnd(p.date.slice(0,7)))]);
+    // Each host query has a 15 s deadline counted from sending, so long synchronous stretches yield about every 50 ms.
+    let slice=performance.now();
+    const breathe=async()=>{if(performance.now()-slice>50){await new Promise(resolve=>setImmediate(resolve));slice=performance.now();}};
+    const dates=new Set(points.map(p=>p.asOf));
     for(const date of investmentDates){
-      if(date>currentDate||points.some(p=>p.asOf===date))continue;
+      if(date>currentDate||dates.has(date))continue;
       const c=await options.centers.capital(date,'EUR',includeNetWorthPosition,state.cashExpenses);
       points.push({...capitalCashBreakdown(c),asOf:c.asOf,knownMinor:c.knownNetMinor,valuedCount:c.positions.length-c.unvaluedCount,missingCount:c.unvaluedCount,manualCount:c.positions.filter(p=>p.precision==='month').length});
+      dates.add(c.asOf);
     }
     points.sort((a,b)=>a.asOf.localeCompare(b.asOf));
     const bankDates=new Map<string,string>(),basePoints=[...points];
+    // Latest base point on or before a date (basePoints is sorted by date).
+    const baseAt=(date:string)=>{let low=0,high=basePoints.length;while(low<high){const mid=(low+high)>>1;if(basePoints[mid]!.asOf<=date)low=mid+1;else high=mid;}return low?basePoints[low-1]:undefined;};
     for(const price of report.nearLedger?.prices??[]){
-      if(price.date<report.nearLedger!.from||price.date>currentDate||points.some(p=>p.asOf===price.date))continue;
-      const base=basePoints.filter(p=>p.asOf<=price.date).at(-1);
+      await breathe();
+      if(price.date<report.nearLedger!.from||price.date>currentDate||dates.has(price.date))continue;
+      const base=baseAt(price.date);
       points.push({...base,asOf:price.date,knownMinor:base?.knownMinor??'0',valuedCount:base?.valuedCount??0,missingCount:base?.missingCount??0,manualCount:base?.manualCount??0});
+      dates.add(price.date);
       if(base)bankDates.set(price.date,base.asOf);
     }
     points.sort((a,b)=>a.asOf.localeCompare(b.asOf));
     const observedByDate=await options.crypto?.positionsForDates?.(points.map(p=>p.asOf));
     const quotes=await options.cryptoQuotes?.read()??null,now=options.now?.()??new Date();
-    const history=[];
+    const history=[],checkpoints=new Map<string,string>();
+    for(const checkpoint of report.nearLedger?.checkpoints??[])if(!checkpoints.has(checkpoint.quoteAt.slice(0,10)))checkpoints.set(checkpoint.quoteAt.slice(0,10),checkpoint.quoteAt);
     for(const point of points){
+      await breathe();
       const crypto=withNearLedger(withCryptoHistory(withCryptoMarket(observedByDate?.get(point.asOf)??await options.crypto?.positions(point.asOf)??[],report.cryptoHistory,quotes,point.asOf,now),report.cryptoHistory,point.asOf),report.nearLedger,point.asOf);
       const broker=brokeragePosition(report.brokerage,point.asOf),brokerMinor=BigInt(broker?.reportMinor??0);
       if(point.asOf===currentDate&&point.valuedCount+point.missingCount+crypto.length+(broker?1:0)===0)continue;
       const valued=crypto.filter(p=>p.eurMinor!==null),total=valued.reduce((n,p)=>n+BigInt(p.eurMinor!),0n);
-      history.push({...point,bankObservedAt:bankDates.get(point.asOf)??point.asOf,...(report.nearLedger?.checkpoints?.find(p=>p.quoteAt.slice(0,10)===point.asOf)?{cryptoQuoteAt:report.nearLedger.checkpoints.find(p=>p.quoteAt.slice(0,10)===point.asOf)!.quoteAt}:{}),...(point.asOf===currentDate&&currentDate<monthEnd(currentDate.slice(0,7))?{partialMonth:true}:{}),cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),bankMinor:point.knownMinor,bankValuedCount:point.valuedCount,cashMinor:point.cashMinor??'0',cashValuedCount:point.cashValuedCount??0,bankAccountMinor:(BigInt(point.knownMinor)-BigInt(point.cashMinor??0)).toString(),bankAccountValuedCount:point.valuedCount-(point.cashValuedCount??0),cryptoMinor:total.toString(),cryptoValuedCount:valued.length,brokerMinor:broker?broker.reportMinor:null,brokerObservedAt:broker?.observedAt??null,brokerCarriedForward:broker?.carriedForward??false,investmentMinor:(total+brokerMinor).toString(),knownMinor:(BigInt(point.knownMinor)+total+brokerMinor).toString(),valuedCount:point.valuedCount+valued.length+(broker?.reportMinor!=null?1:0),missingCount:point.missingCount+crypto.length-valued.length+(broker&&broker.reportMinor===null?1:0)});
+      history.push({...point,bankObservedAt:bankDates.get(point.asOf)??point.asOf,...(checkpoints.has(point.asOf)?{cryptoQuoteAt:checkpoints.get(point.asOf)}:{}),...(point.asOf===currentDate&&currentDate<monthEnd(currentDate.slice(0,7))?{partialMonth:true}:{}),cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),bankMinor:point.knownMinor,bankValuedCount:point.valuedCount,cashMinor:point.cashMinor??'0',cashValuedCount:point.cashValuedCount??0,bankAccountMinor:(BigInt(point.knownMinor)-BigInt(point.cashMinor??0)).toString(),bankAccountValuedCount:point.valuedCount-(point.cashValuedCount??0),cryptoMinor:total.toString(),cryptoValuedCount:valued.length,brokerMinor:broker?broker.reportMinor:null,brokerObservedAt:broker?.observedAt??null,brokerCarriedForward:broker?.carriedForward??false,investmentMinor:(total+brokerMinor).toString(),knownMinor:(BigInt(point.knownMinor)+total+brokerMinor).toString(),valuedCount:point.valuedCount+valued.length+(broker?.reportMinor!=null?1:0),missingCount:point.missingCount+crypto.length-valued.length+(broker&&broker.reportMinor===null?1:0)});
     }
     return history;
   }
@@ -198,7 +209,8 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     }
   });
   server.requestTimeout = 10_000; server.headersTimeout = 10_000;
-  // Compute capital history once at start, so the first overview after a restart or deploy shows its charts at once.
-  if(options.warmCapitalHistory)server.once('listening',()=>{void capitalHistory().catch(()=>undefined);});
+  // Compute capital history once shortly after start (off the deploy and restart checks), so the first overview after a
+  // restart or deploy usually shows its charts at once. The timer does not keep the process alive.
+  if(options.warmCapitalHistoryAfterMs!==undefined)server.once('listening',()=>{setTimeout(()=>{void capitalHistory().catch(()=>undefined);},options.warmCapitalHistoryAfterMs).unref();});
   return server;
 }

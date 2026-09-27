@@ -23,7 +23,9 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{cryptoQuo
     if(closed)return Promise.reject(new Error('DB_CLOSED'));
     const id=++nextId;
     return new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>{pending.delete(id);reject(new Error('HOST_DATABASE_TIMEOUT'));console.error('STAGE_DATABASE_DISCONNECTED');process.exit(1);},15000);
+      // The host answers strictly in order, so under heavy machine load a live host can take well over 15 s to reach a
+      // query. The deadline only has to catch a dead host, which the 5 s heartbeat still does within it.
+      const timer=setTimeout(()=>{pending.delete(id);reject(new Error('HOST_DATABASE_TIMEOUT'));console.error('STAGE_DATABASE_DISCONNECTED');process.exit(1);},120_000);
       pending.set(id,{resolve,reject,timer});process.stdout.write(serialize({id,method,sql,parameters}).toString('base64')+'\n');
     });
   }

@@ -19,21 +19,20 @@ function render(){
  return Object.fromEntries(Object.entries(summary).map(([key,value])=>[key,value.replace(/[\u00a0\u202f]/gu,' ')])) as Summary;
 }
 const row=(html:string,name:string)=>html.split('<button class="ov-holding"').find(part=>part.includes(`<span class="ov-holding-title">${name}</span>`))!;
-const placeholder=(state:string)=>runInNewContext(source.slice(source.indexOf('function historyPlaceholder('),source.indexOf('function cryptoRefreshButton('))+`\nhistoryPlaceholder(${JSON.stringify(state)},'<div class="ov-scope"></div>')`,{}) as string;
+const placeholder=(state:string)=>runInNewContext(source.slice(source.indexOf('function historyPlaceholder('),source.indexOf('function cryptoRefreshButton('))+`\nhistoryPlaceholder(${JSON.stringify(state)})`,{capitalModeSwitch:()=>'<div class="capital-modes"></div>'}) as string;
 
 describe('overview history placeholder',()=>{
- it('holds both chart places with a skeleton and one status line while capital history loads',()=>{
+ it('holds the chart place with a skeleton, the view switch and one status line while capital history loads',()=>{
   const html=placeholder('loading');
   expect(html).toContain('<section class="ov-card ov-history is-loading" aria-busy="true">');
-  expect(html).toContain('<div class="ov-scope"></div>');
-  expect(html.match(/class="capital-chart capital-skeleton" aria-hidden="true"/gu)).toHaveLength(2);
-  expect(html).toContain('capital-card-net-worth');expect(html).toContain('capital-card-components');
+  expect(html.match(/class="capital-chart capital-skeleton" aria-hidden="true"/gu)).toHaveLength(1);
+  expect(html).toContain('capital-card-overview');expect(html).toContain('<div class="capital-modes"></div>');
   expect(html.match(/role="status"/gu)).toHaveLength(1);expect(html).toContain('Завантаження історії');
  });
  it('offers a retry after a failed load and renders nothing once the history is ready',()=>{
   const html=placeholder('failed');
   expect(html).toContain('role="alert"');expect(html).toContain('data-action="retryCapitalHistory"');
-  expect(html).not.toContain('ov-scope');expect(html).not.toContain('capital-skeleton');
+  expect(html).not.toContain('capital-skeleton');expect(html).not.toContain('capital-modes');
   expect(placeholder('ready')).toBe('');
  });
 });
