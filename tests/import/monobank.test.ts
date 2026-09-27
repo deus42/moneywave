@@ -38,6 +38,12 @@ function statement(): Buffer {
 }
 
 describe("Monobank personal statement adapter", () => {
+  it("retains credit and statement-header facts separately from available transaction balances", () => {
+    const input=rows();input.splice(4,1,["Період: 01.09.2099 – 02.09.2099"],["Кредитний ліміт (станом на 03.09.2099): 300.00 UAH"],["Заборгованість (станом на 03.09.2099): 190.50 UAH"],["Баланс на початок періоду: 100.00 UAH"],["Баланс на кінець періоду: 109.50 UAH"]);
+    const parsed=new MonobankStatementAdapter({identifierKey:KEY}).parse(legacyWorkbookFromRows(input));
+    expect(parsed.balanceContext).toEqual({statementFrom:'2099-09-01',statementTo:'2099-09-02',statementCreditAsOf:'2099-09-03',statementCreditLimitMinor:'30000',statementDebtMinor:'19050',statementOpeningMinor:'10000',statementClosingMinor:'10950'});
+    expect(parsed.rows[0]!.resultingBalance).toBe(109.5);
+  });
   it("probes the legacy XLS format and discovers one account with its card instrument", () => {
     const adapter = new MonobankStatementAdapter({ identifierKey: KEY });
     expect(adapter.probe(statement())).toEqual({ matched: true, kind: "monobank_personal" });

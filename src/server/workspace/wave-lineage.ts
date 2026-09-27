@@ -2,7 +2,7 @@ import type {WaveBalanceGap} from './wave-coverage';
 import type {WaveAccount,WaveEntry,WaveRoute} from './waves';
 
 export interface WaveRoot {id:string;kind:'salary'|'income'|'refund'|'loan_return'|'opening'|'unknown'|'external'|'advance'|'adjustment'|'investment'|'credit';label:string;accountId:string;entryIds:string[];date:string|null;currency:string;amountMinor:string;eurMinor:string|null;provenance:string;missing:string|null;inPeriod:boolean}
-export interface WaveAllocation {rootId:string;minor:string}
+export interface WaveAllocation {rootId:string;minor:string;estimatedMinor?:string}
 export interface WaveFlowLink {id:string;routeId:string;from:string;to:string;entryIds:string[];debitIds:string[];creditIds:string[];date:string|null;toDate:string|null;status:string;inPeriod:boolean;eurMinor:string|null;allocations:Array<{rootId:string;eurMinor:string|null}>;advance:boolean;costs:WaveRoute['costs']}
 export interface WaveOpening {accountId:string;date:string;minor:string;source:string}
 export interface WaveLineage {
@@ -10,6 +10,7 @@ export interface WaveLineage {
  routes:Array<{id:string;from:string;to:string;status:string;linkIds:string[];entryIds:string[];eurMinor:string;unvalued:number;allocations:Array<{rootId:string;eurMinor:string}>}>;
  totals:{sentEurMinor:string;receivedEurMinor:string;sourceEurMinor:string;explicitFees:Array<{currency:string;minor:string}>;unvalued:number};
  coverage:{balanceGaps?:WaveBalanceGap[];undated:number;fundingGaps:number;unlinked:number;missingValuations:number;fifo:'accounting_convention'};
+ repayments?:Array<{entryId:string;accountId:string;date:string;currency:string;minor:string;allocations:WaveAllocation[]}>;
 }
 const abs=(n:string|bigint)=>BigInt(n)<0n?-BigInt(n):BigInt(n);
 /** Largest-remainder allocation. No floating point, including integers beyond JS precision. */
@@ -27,9 +28,10 @@ interface Lot {id:string;minor:bigint;offset?:bigint}
 const merge=(lots:Lot[])=>{const m=new Map<string,bigint>();for(const l of lots)m.set(l.id,(m.get(l.id)??0n)+l.minor);return [...m].filter(([,n])=>n>0n).map(([id,minor])=>({id,minor}));};
 function sliceLots(lots:Lot[],offset:bigint,length:bigint):Lot[]{const out:Lot[]=[];let skip=offset,left=length;for(const l of lots){if(skip>=l.minor){skip-=l.minor;continue;}const available=l.minor-skip,n=available<left?available:left;if(n)out.push({id:l.id,minor:n});left-=n;skip=0n;if(!left)break;}if(left)throw new Error('WAVE_SLICE_UNCOVERED');return out;}
 /** Only accepted groups carry lineage. Every terminal debit still consumes its account queue. */
-export function buildWaveLineage(entries:WaveEntry[],accounts:WaveAccount[],routes:WaveRoute[],range:{from:string;to:string},openings:WaveOpening[]=[]):WaveLineage{
+export function buildWaveLineage(entries:WaveEntry[],accounts:WaveAccount[],routes:WaveRoute[],range:{from:string;to:string},openings:WaveOpening[]=[],markCashEstimates=false):WaveLineage{
  const roots=new Map<string,WaveRoot>(),queues=new Map<string,Lot[]>(),entryLots=new Map<string,Lot[]>(),byId=new Map(entries.map(e=>[e.id,e]));
  const borrowed=new Map<string,bigint>();
+ const repaidByEntry=new Map<string,bigint>();
  const neutral=new Set<string>();
  for(const r of routes.filter(r=>r.status==='confirmed')){
   const es=r.entryIds.map(id=>byId.get(id)).filter((e):e is WaveEntry=>!!e);
@@ -56,19 +58,19 @@ export function buildWaveLineage(entries:WaveEntry[],accounts:WaveAccount[],rout
    else {const kind=['account_adjustment','personal_settlement','one_off_unresolved'].includes(e.purpose??'')?'adjustment':e.purpose==='opening_balance'||(e.purpose==='own_transfer'&&!!e.origin)?'opening':['investment_return','investment_withdrawal','investment_contribution'].includes(e.purpose??'')?'investment':e.purpose==='loan_return'?'loan_return':e.kind==='business_income'?'salary':e.creditKind==='refund'?'refund':e.origin?'external':e.creditKind==='income'?'income':'unknown';id=root(e,kind,undefined,undefined,kind==='adjustment'?(e.purpose==='account_adjustment'?'Коригування рахунку':'Разові надходження'):undefined);}
    const lots=amount?[{id,minor:amount}]:[];
    const owed=borrowed.get(k)??0n,repaid=owed<amount?owed:amount;
-   if(repaid)borrowed.set(k,owed-repaid);
+   if(repaid){borrowed.set(k,owed-repaid);repaidByEntry.set(e.id,repaid);}
    if(amount>repaid)queue.push({id,minor:amount-repaid,offset:repaid});
    entryLots.set(e.id,lots.map(l=>({...l})));
   }else{
    let remaining=amount;const consumed:Lot[]=[];
    while(remaining&&queue.length){const lot=queue[0]!,n=lot.minor<remaining?lot.minor:remaining;consumed.push({id:lot.id,minor:n,offset:lot.offset??0n});remaining-=n;lot.minor-=n;lot.offset=(lot.offset??0n)+n;if(!lot.minor)queue.shift();}
    if(remaining){
-    const credit=e.financing==='statement_credit',id=credit?`credit:${e.accountId}:${e.currency}`:`gap:${e.accountId}:${e.id}`,previous=roots.get(id);
-    const value=credit&&e.reportMinor!==null?(abs(e.reportMinor)*remaining/amount).toString():null;
-    root(e,credit?'credit':'unknown',id,remaining,credit?'Кредитні кошти':'Непокрите джерело');const r=roots.get(id)!;
+    const credit=e.financing==='statement_credit',crypto=e.fundingBasis==='observed_crypto_debit',id=credit?`credit:${e.accountId}:${e.currency}`:crypto?`crypto-principal:${e.id}`:`gap:${e.accountId}:${e.id}`,previous=roots.get(id);
+    const value=(credit||crypto)&&e.reportMinor!==null?(abs(e.reportMinor)*remaining/amount).toString():null;
+    root(e,credit?'credit':crypto?'investment':'unknown',id,remaining,credit?'Кредитні кошти':crypto?e.origin??'Наявна криптопозиція':'Непокрите джерело');const r=roots.get(id)!;
     if(credit&&previous){r.amountMinor=(BigInt(r.amountMinor)+remaining).toString();r.entryIds.push(e.id);r.eurMinor=r.eurMinor!==null&&value!==null?(BigInt(r.eurMinor)+BigInt(value)).toString():null;}
     else r.eurMinor=value;
-    r.provenance=credit?'statement_negative_balance':r.provenance;r.missing=credit?null:'Залишку або попередніх операцій недостатньо для розподілу';
+    r.provenance=credit?e.financingEvidence??'statement_negative_balance':crypto?'observed_crypto_debit':r.provenance;r.missing=credit?null:crypto?e.missing??null:'Залишку або попередніх операцій недостатньо для розподілу';
     if(credit)borrowed.set(k,(borrowed.get(k)??0n)+remaining);
     consumed.push({id,minor:remaining});
    }
@@ -89,6 +91,7 @@ export function buildWaveLineage(entries:WaveEntry[],accounts:WaveAccount[],rout
    if(mixed&&debits.some(e=>e.reportMinor===null)){const id=root(t.entry,'unknown',`unpriced:${t.entry.id}`);basis=[{id,minor:abs(t.entry.amountMinor)}];}
    else basis=merge(debits.flatMap(d=>{const shares=resolveLots(entryLots.get(d.id)??[],next);return mixed?allocateMinor(abs(d.reportMinor!),shares):shares;}));
    if(!basis.length){const id=root(t.entry,'unknown',`unfunded:${t.entry.id}`);basis=[{id,minor:1n}];}
+   if(markCashEstimates&&byGroup.get(t.groupId)?.evidence==='estimated_cash_proceeds')basis=basis.map(l=>{if(l.id.startsWith('estimated-root:'))return l;const r=roots.get(l.id);if(!r)throw Error('WAVE_ESTIMATE_ROOT_MISSING');const id=`estimated-root:${l.id}`;if(!roots.has(id))roots.set(id,{...r,id});return {...l,id};});
    const credits=groups.get(t.groupId)!.filter(e=>e.direction==='credit'&&e.currency===t.entry.currency).sort((a,b)=>(a.occurredAt??a.date!).localeCompare(b.occurredAt??b.date!)||(a.sourceOrder??0)-(b.sourceOrder??0)||a.id.localeCompare(b.id));
    const total=credits.reduce((n,e)=>n+abs(e.amountMinor),0n),offset=credits.slice(0,credits.findIndex(e=>e.id===t.entry.id)).reduce((n,e)=>n+abs(e.amountMinor),0n);
    const ordered=allocateMinor(total,basis).sort((a,b)=>(roots.get(a.id)?.date??'').localeCompare(roots.get(b.id)?.date??'')||a.id.localeCompare(b.id));
@@ -98,9 +101,12 @@ export function buildWaveLineage(entries:WaveEntry[],accounts:WaveAccount[],rout
  }));
  const allocations:Record<string,WaveAllocation[]>={};
  for(const e of dated)allocations[e.id]=resolveLots(entryLots.get(e.id)??[],new Set()).map(l=>({rootId:l.id,minor:l.minor.toString()}));
+ const repayments=[...repaidByEntry].map(([entryId,minor])=>{const e=byId.get(entryId)!;return {entryId,accountId:e.accountId,date:e.date!,currency:e.currency,minor:minor.toString(),allocations:resolveLots(sliceLots(entryLots.get(entryId)??[],0n,minor),new Set()).map(l=>({rootId:l.id,minor:l.minor.toString()}))};});
  const links:WaveFlowLink[]=[];
  const shares=(e:WaveEntry)=>e.reportMinor===null?(allocations[e.id]??[]).map(a=>({rootId:a.rootId,eurMinor:null})):allocateMinor(abs(e.reportMinor),(allocations[e.id]??[]).map(a=>({id:a.rootId,minor:BigInt(a.minor)}))).map(a=>({rootId:a.id,eurMinor:a.minor.toString()}));
  for(const r of accepted){
+  // Captured forwarding inside a crypto position carries FIFO but is not a second crypto contribution.
+  if(r.evidence==='owner_crypto_internal')continue;
   const es=groups.get(r.id)!,ds=es.filter(e=>e.direction==='debit'&&e.legKind!=='explicit_fee'),cs=es.filter(e=>e.direction==='credit');
   const advance=ds.length>0&&cs.some(c=>ds.some(d=>d.date!>c.date!));
   const push=(e:WaveEntry,from:string,to:string,ids:string[],debitIds:string[],creditIds:string[])=>links.push({id:`flow:${r.id}:${e.id}`,routeId:r.id,from,to,entryIds:ids,debitIds,creditIds,date:ds.map(d=>d.date!).sort()[0]??e.date,toDate:cs.map(c=>c.date!).sort().at(-1)??e.date,status:r.estimated?'owner_estimate':r.evidence?.startsWith('owner_')?'owner_confirmed':'confirmed',inPeriod:ids.some(id=>inRange(byId.get(id)?.date??null)),eurMinor:e.reportMinor===null?null:abs(e.reportMinor).toString(),allocations:shares(e),advance,costs:r.costs});
@@ -109,7 +115,7 @@ export function buildWaveLineage(entries:WaveEntry[],accounts:WaveAccount[],rout
   else for(const e of es){if(e.legKind==='explicit_fee')continue;push(e,e.direction==='credit'?`source:${r.id}`:e.accountId,e.direction==='credit'?e.accountId:`unknown:${r.id}`,es.map(e=>e.id),ds.map(d=>d.id),cs.map(c=>c.id));}
  }
  const knownProviderAccount=(provider:string)=>{const matches=accounts.filter(a=>a.provider===provider);return matches.length===1?matches[0]!.id:`boundary:${provider}`;};
- for(const e of dated){if(membership.has(e.id)||e.presentation==='account_detail')continue;if(e.direction==='debit'&&!e.transferLike)continue;const id=`entry:${e.id}`,a=allocations[e.id]??[],from=e.direction==='credit'?(e.counterpartyProvider?knownProviderAccount(e.counterpartyProvider):`source:${a[0]?.rootId??id}`):e.accountId,to=e.direction==='credit'?e.accountId:e.counterpartyProvider?knownProviderAccount(e.counterpartyProvider):`unknown:${id}`;
+ for(const e of dated){if(membership.has(e.id)||e.presentation==='account_detail')continue;if(e.direction==='debit'&&!e.transferLike)continue;const id=`entry:${e.id}`,a=allocations[e.id]??[],from=e.direction==='credit'?(e.counterpartyAccountId??(e.counterpartyProvider?knownProviderAccount(e.counterpartyProvider):`source:${a[0]?.rootId??id}`)):e.accountId,to=e.direction==='credit'?e.accountId:e.counterpartyAccountId??(e.counterpartyProvider?knownProviderAccount(e.counterpartyProvider):`unknown:${id}`);
   const includedFee=['statement_payee','confirmed_payee_history'].includes(e.provenance??'')&&e.direction==='debit'&&e.currency==='EUR'&&e.explicitFee?.currency==='EUR'?BigInt(e.explicitFee.minor):0n;
   const principal=e.reportMinor===null?null:abs(e.reportMinor)-includedFee;
   if(principal!==null&&principal<0n)throw new Error('WAVE_FEE_EXCEEDS_TRANSFER');
@@ -127,5 +133,5 @@ export function buildWaveLineage(entries:WaveEntry[],accounts:WaveAccount[],rout
  const movementEntries=new Set(links.filter(l=>l.inPeriod).flatMap(l=>l.entryIds)),periodEntries=dated.filter(e=>inRange(e.date)&&movementEntries.has(e.id)),sum=(direction:string)=>periodEntries.filter(e=>e.direction===direction).reduce((n,e)=>n+(e.reportMinor===null?0n:abs(e.reportMinor)),0n).toString();
  const feeTotals=new Map<string,bigint>();for(const [id,es] of groups){for(const c of byGroup.get(id)!.costs){if(c.method!=='explicit_statement_fee')continue;const feeLegs=es.filter(e=>e.direction==='debit'&&(e.legKind==='explicit_fee'||e.kind==='explicit_fee')&&e.currency===c.currency&&abs(e.amountMinor)===abs(c.minor));const feeDate=c.date??(feeLegs.length===1?feeLegs[0]!.date:es.filter(e=>e.direction==='debit'&&e.currency===c.currency).map(e=>e.date).sort()[0]);if(inRange(feeDate??null))feeTotals.set(c.currency,(feeTotals.get(c.currency)??0n)+abs(c.minor));}}
  for(const e of dated)if(inRange(e.date)&&!membership.has(e.id)&&e.explicitFee)feeTotals.set(e.explicitFee.currency,(feeTotals.get(e.explicitFee.currency)??0n)+abs(e.explicitFee.minor));
- return {version:1,method:'full_history_fifo',roots:[...roots.values()].filter(r=>usedRoots.has(r.id)).map(r=>({...r,inPeriod:r.inPeriod||visibleRoots.has(r.id)})).sort((a,b)=>(b.date??'').localeCompare(a.date??'')||a.id.localeCompare(b.id)),allocations,links,routes:[...aggregate.values()],totals:{sentEurMinor:sum('debit'),receivedEurMinor:sum('credit'),sourceEurMinor:[...roots.values()].filter(r=>!['opening','unknown','advance','loan_return','refund','adjustment','investment','credit'].includes(r.kind)&&inRange(r.date)).reduce((n,r)=>n+BigInt(r.eurMinor??0),0n).toString(),explicitFees:[...feeTotals].map(([currency,minor])=>({currency,minor:minor.toString()})),unvalued:periodEntries.filter(e=>e.reportMinor===null).length},coverage:{undated:entries.filter(e=>!e.date).length,fundingGaps:[...roots.values()].filter(r=>r.id.startsWith('gap:')).length,unlinked:links.filter(l=>l.status==='unlinked'&&l.inPeriod).length,missingValuations:periodEntries.filter(e=>e.reportMinor===null).length,fifo:'accounting_convention'}};
+ return {version:1,method:'full_history_fifo',repayments,roots:[...roots.values()].filter(r=>usedRoots.has(r.id)).map(r=>({...r,inPeriod:r.inPeriod||visibleRoots.has(r.id)})).sort((a,b)=>(b.date??'').localeCompare(a.date??'')||a.id.localeCompare(b.id)),allocations,links,routes:[...aggregate.values()],totals:{sentEurMinor:sum('debit'),receivedEurMinor:sum('credit'),sourceEurMinor:[...roots.values()].filter(r=>!['opening','unknown','advance','loan_return','refund','adjustment','investment','credit'].includes(r.kind)&&inRange(r.date)).reduce((n,r)=>n+BigInt(r.eurMinor??0),0n).toString(),explicitFees:[...feeTotals].map(([currency,minor])=>({currency,minor:minor.toString()})),unvalued:periodEntries.filter(e=>e.reportMinor===null).length},coverage:{undated:entries.filter(e=>!e.date).length,fundingGaps:[...roots.values()].filter(r=>r.id.startsWith('gap:')).length,unlinked:links.filter(l=>l.status==='unlinked'&&l.inPeriod).length,missingValuations:periodEntries.filter(e=>e.reportMinor===null).length,fifo:'accounting_convention'}};
 }

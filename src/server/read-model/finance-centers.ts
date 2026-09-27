@@ -4,6 +4,7 @@ import { parseReportMonth, type ReportCurrency } from "@/domain/reporting";
 import type { EncryptedDatabase } from "@/server/db/database";
 import { latestManualPositions, type ManualPositionEvidence } from "@/server/manual/position-reader";
 import { monthEnd } from "@/server/manual/position-workbook";
+import { readCreditBalanceProjection, type BalanceBreakdown, type CreditProjection } from './credit-balances';
 
 const ExactDecimal = Decimal.clone({ precision: 50, rounding: Decimal.ROUND_HALF_UP });
 
@@ -28,6 +29,7 @@ export interface CapitalPosition {
   accountId: string | null;
   precision: "day" | "month";
   manualEvidence: ManualPositionEvidence | null;
+  balanceBreakdown?: BalanceBreakdown;
 }
 
 export interface CapitalView {
@@ -106,7 +108,8 @@ export interface CashOutflow {accountId:string;currency:string;date:string;amoun
 export class FinanceCenters {
   constructor(private readonly database: EncryptedDatabase, private readonly now = () => new Date()) {}
 
-  async capital(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cashOutflows:readonly CashOutflow[]=[]): Promise<CapitalView> {
+  async capital(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cashOutflows:readonly CashOutflow[]=[], balanceContext?:CreditProjection): Promise<CapitalView> {
+    const credit = balanceContext ?? await readCreditBalanceProjection(this.database);
     const asOf = isoDay(requestedDate, this.now().toISOString().slice(0, 10));
     const accounts = await this.database.all<Pick<CapitalPosition, "id" | "name" | "provider" | "providerCode" | "scope" | "type" | "currency">>(`
       SELECT account.id, account.display_name AS name, provider.display_name AS provider,
@@ -158,11 +161,11 @@ export class FinanceCenters {
           position.status = BigInt(position.nativeMinor) < 0n ? "conflict" : "known";
         }
       } else {
-        const snapshots = await this.database.all<{ amount: string; observedAt: string; source: string; currency: string }>(`
-          SELECT CAST(balance_minor AS TEXT) AS amount, observed_at AS observedAt, evidence_kind AS source, currency
+        const snapshots = (await this.database.all<{ id:string; amount: string; observedAt: string; source: string; currency: string }>(`
+          SELECT id,CAST(balance_minor AS TEXT) AS amount, observed_at AS observedAt, evidence_kind AS source, currency
           FROM balance_snapshots WHERE account_id = ? AND substr(observed_at, 1, 10) <= ?
           ORDER BY substr(observed_at, 1, 19) DESC, rowid DESC
-        `, [account.id, asOf]);
+        `, [account.id, asOf])).filter(s=>!credit.ignoredSnapshots.has(s.id));
         const latest = snapshots[0];
         if (latest) {
           position.observedAt = latest.observedAt;
@@ -170,7 +173,14 @@ export class FinanceCenters {
           const conflicting = snapshots.some((row) => row.observedAt.slice(0, 19) === latest.observedAt.slice(0, 19)
             && (row.amount !== latest.amount || row.currency !== latest.currency));
           position.status = conflicting || latest.currency !== account.currency ? "conflict" : "known";
-          if (position.status === "known") position.nativeMinor = latest.amount;
+          if (position.status === "known") {
+            if (credit.unavailableSnapshots.has(latest.id)) position.status="missing_balance";
+            else {
+              const detail=credit.bySnapshot.get(latest.id);
+              position.nativeMinor=detail?.netMinor??latest.amount;
+              if(detail)position.balanceBreakdown=detail;
+            }
+          }
         }
       }
       const manualEvidence = manual.find((m) => m.accountId === account.id || `manual:${m.seriesId}` === account.id);
@@ -197,6 +207,7 @@ export class FinanceCenters {
               manualEvidence.comparison = "cash_record_gap";
             }
           }
+          delete position.balanceBreakdown;
           position.source = account.type === "cash" ? "manual_cash" : "manual_document";
           position.observedAt = manualEvidence.period;
           position.precision = "month";
@@ -238,6 +249,7 @@ export class FinanceCenters {
   }
 
   async capitalHistory(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cashOutflows:readonly CashOutflow[]=[]): Promise<CapitalHistoryPoint[]> {
+    const balanceContext=await readCreditBalanceProjection(this.database);
     const asOf = isoDay(requestedDate, this.now().toISOString().slice(0, 10));
     const rows = await this.database.all<{ period: string }>(`
       SELECT period FROM manual_position_facts
@@ -246,7 +258,7 @@ export class FinanceCenters {
     const periods = [...new Set([...rows.map(r=>r.period),...cashOutflows.map(e=>e.date.slice(0,7))])].sort().map(period=>({period})).filter(({ period }) => /^\d{4}-(0[1-9]|1[0-2])$/u.test(period) && period <= asOf.slice(0, 7) && monthEnd(period) <= asOf);
     const history: CapitalHistoryPoint[] = [];
     for (const { period } of periods) {
-      const view = await this.capital(monthEnd(period), currency, includePosition,cashOutflows);
+      const view = await this.capital(monthEnd(period), currency, includePosition,cashOutflows,balanceContext);
       history.push({ ...capitalCashBreakdown(view), asOf: view.asOf, knownMinor: view.knownNetMinor, valuedCount: view.positions.length - view.unvaluedCount,
         missingCount: view.unvaluedCount, manualCount: view.positions.filter((p) => p.source === "manual_document" || p.source === "manual_cash").length });
     }

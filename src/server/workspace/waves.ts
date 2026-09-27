@@ -1,4 +1,6 @@
 import Decimal from 'decimal.js';
+import {z} from 'zod';
+import {estimateCashLineage,type EstimatedCashLineage} from './wave-cash-estimates';
 import {hasCashDepositSignal,hasCashWithdrawalSignal,hasFxSignal,hasTransferSignal,hasExternalAccountTransferSignal,hasMerchantFxPaymentSignal,hasMobileTopUpSignal} from '@/domain/transaction-signals';
 import type {EncryptedDatabase} from '@/server/db/database';
 import {groupWaveRoutes,type WaveGroup} from './wave-groups';
@@ -8,14 +10,16 @@ import {cashHistory,type CashMonthObservation} from './cash-history';
 import type {WorkspaceReport,WorkspaceState} from './model';
 import {buildWaveLineage,type WaveLineage} from './wave-lineage';
 import {investmentWaveEvidence} from './wave-investments';
+import {projectCryptoTransfers,type CryptoTransfers} from './crypto-transfers';
 import {expandOwnerWaveEvidence} from './wave-owner-evidence';
 import {monoBalanceGaps} from './wave-coverage';
 import {projectWaveFxCost,type WaveFxQuote} from './wave-costs';
 import {applyWaveBalanceAliases,usableWaveStatementBalances,waveBalanceAccountAt} from './wave-policies';
+import {readCreditBalanceProjection,type BalanceExplanation} from '@/server/read-model/credit-balances';
 import {FinanceCenters,type CapitalPosition} from '@/server/read-model/finance-centers';
 import {projectOwnerFlowRoutes,waveGraphScope,type WaveGraphScope} from './wave-presentation';
 
-export interface WaveAccount {id:string;name:string;provider:string;currency:string;type:string;scope:string}
+export interface WaveAccount {id:string;name:string;provider:string;currency:string;type:string;scope:string;visualInstitution?:{id:string;label:string}}
 export interface WaveEntry {
  id:string;accountId:string;amountMinor:string;currency:string;assetDecimals?:number;reportMinor:string|null;direction:'debit'|'credit';date:string|null;kind:string;description:string;
  groupId:string|null;groupStatus:string|null;evidence:string|null;legKind:string|null;
@@ -26,9 +30,10 @@ export interface WaveEntry {
  compensationEntryId?:string;refundDebitId?:string;refundReportRowId?:string;presentation?:string;
  originalAccountId?:string;
  counterpartyProvider?:string;counterpartyName?:string;valuationBasis?:string;
+ counterpartyAccountId?:string;fundingBasis?:'observed_crypto_debit';
  intermediary?:string;sourceRoute?:string[];
  declaredDestination?:'cash';
- financing?:'statement_credit';
+ financing?:'statement_credit';financingEvidence?:string;
  occurredAt?:string;sourceOrder?:number;origin?:string;provenance?:string;missing?:string;purpose?:string;ownerDate?:string;ownerMoney?:{currency:string;sentMinor:string;receivedMinor:string};
 }
 export interface WaveFundingCandidate {accountId:string;entryIds:string[];days:number}
@@ -49,10 +54,14 @@ export interface CashExplanation {
  suggestions:Array<{entryIds:string[];amountMinor:string;differenceMinor:string;estimated:boolean}>;candidatesTruncated:boolean;
 }
 export interface WavesView {
+ cryptoTransfers?:CryptoTransfers;
  graphScope?:WaveGraphScope;
- balances?:{asOf:string;positions:Array<Pick<CapitalPosition,'id'|'currency'|'nativeMinor'|'observedAt'|'precision'|'source'|'status'|'carriedForward'|'manualEvidence'>>};
+ balances?:{asOf:string;positions:Array<Pick<CapitalPosition,'id'|'currency'|'nativeMinor'|'observedAt'|'precision'|'source'|'status'|'carriedForward'|'manualEvidence'|'balanceBreakdown'>>};
  mapping?:{status:'needs_evidence'|'ready';unresolvedTransfers:Array<{entryId:string;reason:string}>;materialBankTransfers:Array<{entryId:string;reason:string}>;minorBankTransfers:number;investmentCounterpartGaps:number;otherUnresolvedTransfers:number;uncoveredDebitRoots:string[];knownRouteMissingEvidence:number;excludedDetails:number};
  flow?:WaveLineage;
+ creditExplanations?:BalanceExplanation[];
+ estimatedFlow?:EstimatedCashLineage & {graphScope?:WaveGraphScope};
+ intermediaryGroups?:Array<{id:string;label:string;providers:string[];names:string[]}>;
  sourceCoverage?:Array<{kind:string;from:string;to:string;records:number;flows:number;status:string}>;
  investmentEvents?:ReturnType<typeof investmentWaveEvidence>['details'];
  range:{from:string;to:string};waves?:WaveGroup[];contextWaves?:WaveGroup[];accounts:WaveAccount[];entries:WaveEntry[];routes:WaveRoute[];cash:CashExplanation[];contextCash?:CashExplanation[];
@@ -170,6 +179,7 @@ export class WorkspaceWavesReader {
   const policyRows=await this.db.all<{id:string;payload:string}>(`SELECT entity_id AS id,safe_details_json AS payload FROM audit_events WHERE event_code='WAVE_OWNER_SOURCE_POLICY' AND rowid IN (SELECT MAX(rowid) FROM audit_events WHERE event_code='WAVE_OWNER_SOURCE_POLICY' GROUP BY entity_id)`);
   const policies=new Map(policyRows.map(p=>[p.id,JSON.parse(p.payload) as Record<string,unknown>]));
   const balanceAliases=applyWaveBalanceAliases(entries,accounts,policies.get('accounts')?.balanceAliases);
+  const intermediaryGroups=z.array(z.object({id:z.string(),label:z.string(),providers:z.array(z.string()),names:z.array(z.string())})).parse(policies.get('accounts')?.intermediaryGroups??[]);
   const ownerZenRoutes=policies.get('zen')?.routes;
   const salaryLabel=policies.get('accounts')?.salaryLabel;
   if(typeof salaryLabel==='string'&&salaryLabel.trim())for(const e of entries)if(e.kind==='business_income')e.origin=salaryLabel;
@@ -193,6 +203,7 @@ export class WorkspaceWavesReader {
   }
   const investment=investmentWaveEvidence(report,range,today,policies.get('near'));accounts.push(...investment.accounts);entries.push(...investment.entries);
   projectOwnerFlowRoutes(entries,accounts,policies.get('dispositions'));
+  projectCryptoTransfers(entries,accounts,report.cryptoTransfers,report.nearLedger,range,today);
   for(const provider of new Set(entries.flatMap(e=>e.counterpartyProvider?[e.counterpartyProvider]:[]))){
    if(accounts.some(a=>a.provider===provider))continue;
    const label=provider==='olya'?entries.find(e=>e.counterpartyProvider===provider&&e.intermediary?.trim())?.intermediary?.trim():undefined;
@@ -201,14 +212,15 @@ export class WorkspaceWavesReader {
   const ownerRates=await this.db.all<WaveFxQuote>(`SELECT DISTINCT requested_date AS date,source_currency AS currency,rate_text AS rate,source,publication_date AS publicationDate FROM ledger_entry_valuations WHERE target_currency='EUR' AND source_currency<>'EUR' ORDER BY requested_date`);
   for(const r of report.brokerage?.fx.rates??[])ownerRates.push({date:r.date,currency:'USD',rate:new Decimal(1).div(r.usdPerEur).toSignificantDigits(24).toString(),source:'ECB',publicationDate:r.date});
   costs.push(...expandOwnerWaveEvidence(entries,accounts,state,ownerRates,range));
-  for(const a of accounts)accountMap.set(a.id,a);
+  for(const a of accounts){const g=intermediaryGroups.find(g=>g.providers.includes(a.provider));if(g)a.visualInstitution={id:g.id,label:g.label};accountMap.set(a.id,a);}
   for(const a of investment.accounts)accountMap.set(a.id,a);
-  const openingEvidence=usableWaveStatementBalances(await this.db.all<{accountId:string;minor:string;date:string;entryId:string|null}>(`SELECT b.account_id AS accountId,CAST(b.balance_minor AS TEXT) AS minor,b.observed_at AS date,(SELECT t.ledger_entry_id FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id WHERE t.source_record_id=b.source_record_id AND e.account_id=b.account_id LIMIT 1) AS entryId FROM balance_snapshots b WHERE b.evidence_kind='statement' ORDER BY b.observed_at,b.rowid`)).map(b=>({...b,accountId:waveBalanceAccountAt(b.accountId,b.date,balanceAliases)}));
+  const balanceProjection=await readCreditBalanceProjection(this.db);
+  const openingEvidence=usableWaveStatementBalances(balanceProjection.snapshots).map(b=>({...b,accountId:waveBalanceAccountAt(b.accountId,b.date,balanceAliases)}));
   const creditProviders=policies.get('accounts')?.creditProviders;
   const mayUseCredit=(accountId:string)=>Array.isArray(creditProviders)&&creditProviders.includes(accountMap.get(accountId)?.provider)&&accountMap.get(accountId)?.scope==='PERSONAL';
-  for(const e of entries){const proofs=openingEvidence.filter(p=>p.entryId===e.id&&p.accountId===e.accountId);if(mayUseCredit(e.accountId)&&proofs.length&&proofs.every(p=>BigInt(p.minor)<0n))e.financing='statement_credit';}
+  for(const e of entries){const proof=balanceProjection.byEntry.get(e.id);if(mayUseCredit(e.accountId)&&proof&&BigInt(proof.netMinor)<0n){e.financing='statement_credit';e.financingEvidence=proof.provenance;}}
   const openings=[];
-  for(const account of accounts){const history=entries.filter(e=>e.accountId===account.id&&e.date).sort((a,b)=>(a.occurredAt??a.date!).localeCompare(b.occurredAt??b.date!)||(a.sourceOrder??0)-(b.sourceOrder??0)||a.id.localeCompare(b.id));const proof=openingEvidence.find(b=>b.accountId===account.id&&history.some(e=>e.id===b.entryId));if(!proof||!history.length)continue;const index=history.findIndex(e=>e.id===proof.entryId),net=history.slice(0,index+1).reduce((n,e)=>n+BigInt(e.amountMinor),0n),minor=BigInt(proof.minor)-net;if(minor>0n||(minor<0n&&mayUseCredit(account.id)))openings.push({accountId:account.id,date:history[0]!.date!,minor:minor.toString(),source:minor<0n?'statement_credit_balance':'statement_balance_bridge'});}
+  for(const account of accounts){if(balanceProjection.blockedOpeningAccounts.has(account.id))continue;const history=entries.filter(e=>e.accountId===account.id&&e.date).sort((a,b)=>(a.occurredAt??a.date!).localeCompare(b.occurredAt??b.date!)||(a.sourceOrder??0)-(b.sourceOrder??0)||a.id.localeCompare(b.id));const proof=openingEvidence.find(b=>b.accountId===account.id&&history.some(e=>e.id===b.entryId));if(!proof||!history.length)continue;const index=history.findIndex(e=>e.id===proof.entryId),net=history.slice(0,index+1).reduce((n,e)=>n+BigInt(e.amountMinor),0n),minor=BigInt(proof.minor)-net;if(minor>0n||(minor<0n&&mayUseCredit(account.id)))openings.push({accountId:account.id,date:history[0]!.date!,minor:minor.toString(),source:minor<0n?'statement_credit_balance':'statement_balance_bridge'});}
   if(includeUndated)for(const row of undated)entries.push({id:`pending:${row.id}`,accountId:row.accountId,amountMinor:row.amountMinor,currency:row.currency,direction:row.direction,description:row.description,reportMinor:null,date:null,kind:'unclassified',groupId:null,groupStatus:null,evidence:null,legKind:null,sources:[{parser:row.parser,row:row.row}],sourceMoney:null,sourceConflict:false,cashSignal:null,transferLike:false,inPeriod:true,pending:true});
   const entryMap=new Map(entries.map(e=>[e.id,e])),groups=new Map<string,WaveEntry[]>();
   for(const entry of entries)if(entry.groupId){const list=groups.get(entry.groupId)??[];list.push(entry);groups.set(entry.groupId,list);}
@@ -236,7 +248,14 @@ export class WorkspaceWavesReader {
   const waveRouteIds=new Set(waves.flatMap(w=>w.routeIds));
   const visibleRoutes=routes.filter(r=>waveRouteIds.has(r.id)||r.entryIds.some(id=>entryMap.get(id)?.inPeriod));
   const retained=new Set([...routes.flatMap(r=>r.entryIds),...allCash.flatMap(c=>[...c.entryIds,...c.suggestions.flatMap(s=>s.entryIds)])]);
-  const kept=entries.filter(e=>retained.has(e.id)||e.presentation==='account_detail');
+  for(const r of flow.roots.filter(r=>r.id.startsWith('gap:'))){
+   r.entryIds.forEach(id=>retained.add(id));
+   const a=accountMap.get(r.accountId);if(a?.scope==='SOLE_PROPRIETOR'){const journal=entries.filter(e=>e.accountId===a.id&&e.date&&e.sources.some(s=>s.parser==='privat_fop_journal')).map(e=>e.date!).sort();if(journal.length&&r.date&&(r.date<journal[0]!||r.date>journal.at(-1)!)){r.label='Приват ФОП · поза покриттям виписки';r.provenance='statement_coverage_gap';r.missing=`Операція відома; журнал ФОП покриває ${journal[0]} — ${journal.at(-1)}, а це списання поза його межами`;}}
+  }
+  for(const r of flow.repayments??[])retained.add(r.entryId);
+  const estimatedFlow=estimateCashLineage([...entries,...cashConsumption],accounts,routes,flow,range,openings,ownerRates,policies.get('cash'));
+  if(estimatedFlow)for(const r of estimatedFlow.flow.roots){const known=flow.roots.find(x=>x.id===r.id);if(known?.provenance==='statement_coverage_gap')Object.assign(r,{label:known.label,provenance:known.provenance,missing:known.missing});}
+  const kept=[...entries,...cashConsumption].filter(e=>retained.has(e.id)||e.presentation==='account_detail');
   const visibleRange=includeUndated?{from:[...entries.flatMap(e=>e.date?[e.date]:[]),...observations.map(o=>o.period+'-01')].sort()[0]??today,to:range.to}:range;
   routes.sort((a,b)=>{const latest=(r:WaveRoute)=>r.entryIds.map(id=>entryMap.get(id)?.date??'').sort().at(-1)??'';return latest(b).localeCompare(latest(a))||a.id.localeCompare(b.id);});
   const bankCoverage=[...new Set(raw.map(e=>accountMap.get(e.accountId)?.provider).filter((p):p is string=>!!p&&p!=='cash'))].map(provider=>{const es=raw.filter(e=>accountMap.get(e.accountId)?.provider===provider),dates=es.flatMap(e=>e.date?[e.date]:[]).sort();return {kind:provider,from:dates[0]??'',to:dates.at(-1)??'',records:es.length,flows:entries.filter(e=>accountMap.get(e.accountId)?.provider===provider&&(e.direction==='credit'||e.transferLike)).length,status:'available_statements'};});
@@ -248,8 +267,8 @@ export class WorkspaceWavesReader {
   const investmentCounterpartGaps=unresolvedTransfers.filter(u=>investmentProviders.has(accountMap.get(entryMap.get(u.entryId)?.accountId??'')?.provider??'')).length;
   const otherUnresolvedTransfers=unresolvedTransfers.length-bankUnresolved.length-investmentCounterpartGaps;
   const uncoveredDebitRoots=flow.roots.filter(r=>r.kind==='unknown'&&r.id.startsWith('gap:')).map(r=>r.id);
-  const capital=await new FinanceCenters(this.db,()=>new Date(today+'T12:00:00Z')).capital([range.to,today].sort()[0],'EUR',undefined,state.cashExpenses);
-  const balances={asOf:capital.asOf,positions:capital.positions.map(({id,currency,nativeMinor,observedAt,precision,source,status,carriedForward,manualEvidence})=>({id,currency,nativeMinor,observedAt,precision,source,status,carriedForward,manualEvidence}))};
-  return {flow,graphScope:waveGraphScope(flow,entries,policies.get('dispositions')),balances,investmentEvents:investment.details,mapping:{status:materialBankTransfers.length||otherUnresolvedTransfers||uncoveredDebitRoots.length?'needs_evidence':'ready',unresolvedTransfers,materialBankTransfers,minorBankTransfers:bankUnresolved.length-materialBankTransfers.length,investmentCounterpartGaps,otherUnresolvedTransfers,uncoveredDebitRoots,knownRouteMissingEvidence:entries.filter(e=>(e.origin||e.counterpartyProvider||e.purpose==='loan_principal')&&e.missing).length,excludedDetails:entries.filter(e=>e.presentation==='account_detail').length},sourceCoverage:[...bankCoverage,...investment.coverage],range:visibleRange,waves,contextWaves,accounts,entries:kept,routes,cash,contextCash,counts:{credits:entries.filter(e=>e.inPeriod&&e.direction==='credit'&&!e.pending).length,confirmed:visibleRoutes.filter(r=>r.status==='confirmed').length,unlinked:visibleRoutes.filter(r=>r.status==='unlinked'&&r.entryIds.some(id=>unresolvedIds.has(id))).length,hypotheses:visibleRoutes.filter(r=>r.status==='hypothesis').length,undated:undated.length+entries.filter(e=>!e.date&&!e.pending).length,omittedCandidates}};
+  const capital=await new FinanceCenters(this.db,()=>new Date(today+'T12:00:00Z')).capital([range.to,today].sort()[0],'EUR',undefined,state.cashExpenses,balanceProjection);
+  const balances={asOf:capital.asOf,positions:capital.positions.map(({id,currency,nativeMinor,observedAt,precision,source,status,carriedForward,manualEvidence,balanceBreakdown})=>({id,currency,nativeMinor,observedAt,precision,source,status,carriedForward,manualEvidence,...(balanceBreakdown?{balanceBreakdown}:{})}))};
+  return {flow,...(report.cryptoTransfers?{cryptoTransfers:report.cryptoTransfers}:{}),...(estimatedFlow?{estimatedFlow:{...estimatedFlow,graphScope:waveGraphScope(estimatedFlow.flow,[...entries,...estimatedFlow.entries],policies.get('dispositions'))}}:{}),intermediaryGroups,creditExplanations:balanceProjection.explanations,graphScope:waveGraphScope(flow,entries,policies.get('dispositions')),balances,investmentEvents:investment.details,mapping:{status:materialBankTransfers.length||otherUnresolvedTransfers||uncoveredDebitRoots.length?'needs_evidence':'ready',unresolvedTransfers,materialBankTransfers,minorBankTransfers:bankUnresolved.length-materialBankTransfers.length,investmentCounterpartGaps,otherUnresolvedTransfers,uncoveredDebitRoots,knownRouteMissingEvidence:entries.filter(e=>(e.origin||e.counterpartyProvider||e.purpose==='loan_principal')&&e.missing).length,excludedDetails:entries.filter(e=>e.presentation==='account_detail').length},sourceCoverage:[...bankCoverage,...investment.coverage],range:visibleRange,waves,contextWaves,accounts,entries:kept,routes,cash,contextCash,counts:{credits:entries.filter(e=>e.inPeriod&&e.direction==='credit'&&!e.pending).length,confirmed:visibleRoutes.filter(r=>r.status==='confirmed').length,unlinked:visibleRoutes.filter(r=>r.status==='unlinked'&&r.entryIds.some(id=>unresolvedIds.has(id))).length,hypotheses:visibleRoutes.filter(r=>r.status==='hypothesis').length,undated:undated.length+entries.filter(e=>!e.date&&!e.pending).length,omittedCandidates}};
  }
 }

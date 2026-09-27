@@ -1,4 +1,5 @@
 import {withNearLedger,presentNearLedger} from './near-ledger';
+import {investmentSummary} from './investments';
 import {addBrokerageToCapital,brokeragePosition} from './brokerage';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -45,11 +46,14 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
     || (options.tailscale!.proxyAddress!==undefined&&!isIPv4(options.tailscale!.proxyAddress)))) throw new Error('TAILSCALE_CONFIG_INVALID');
   const session = randomBytes(32).toString('hex'), csrf = randomBytes(32).toString('hex');
+  const pages=new Set(['/','/overview','/investments','/waves','/budget','/events','/purchases','/transactions','/cash']);
   const assets: Record<string,{file:string;type:string;path?:string}> = {
     '/':{file:'index.html',type:'text/html'},'/app.js':{file:'app.js',type:'text/javascript'},'/navigation.js':{file:'navigation.js',type:'text/javascript'},'/waves.js':{file:'waves.js',type:'text/javascript'},'/privacy.js':{file:'privacy.js',type:'text/javascript'},'/capital-chart.js':{file:'capital-chart.js',type:'text/javascript'},'/style.css':{file:'style.css',type:'text/css'},
     '/moneywave-mark.png':{file:'moneywave-mark.png',type:'image/png'},
     '/vendor/echarts.min.js':{file:'echarts.min.js',path:chartLibrary,type:'text/javascript'},
     '/wave-sankey.js':{file:'wave-sankey.js',type:'text/javascript'},
+    '/investments.js':{file:'investments.js',type:'text/javascript'},
+    '/investments.css':{file:'investments.css',type:'text/css'},
   };
   // Capital history values the capital at every observation date (thousands of ledger reads), so the last result stays in
   // memory under a key covering its inputs: the day, the store change stamp and the crypto quotes. A failed run is dropped.
@@ -132,9 +136,10 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     const authenticated = cookies.some(cookie => same(cookie,`${cookieName}=${session}`));
     try {
       if(req.method==='GET'&&url.pathname==='/healthz')return reply(res,200,{status:'ok',release:options.release??null});
-      if (req.method === 'GET' && Object.hasOwn(assets,url.pathname)) {
-        if (url.pathname === '/') res.setHeader('Set-Cookie',`${cookieName}=${session}; HttpOnly; SameSite=Strict; Path=/${viaTailscale ? '; Secure' : ''}`);
-        const asset = assets[url.pathname];
+      const page=pages.has(url.pathname==='/'?'/':url.pathname.replace(/\/$/u,''));
+      if (req.method === 'GET' && (page||Object.hasOwn(assets,url.pathname))) {
+        if (page) res.setHeader('Set-Cookie',`${cookieName}=${session}; HttpOnly; SameSite=Strict; Path=/${viaTailscale ? '; Secure' : ''}`);
+        const asset = assets[page?'/':url.pathname];
         const content = await readFile(asset.path ?? join(options.staticDirectory,asset.file));
         res.writeHead(200,{'Content-Type':asset.type.startsWith('text/')?`${asset.type}; charset=utf-8`:asset.type}); res.end(content); return;
       }
@@ -153,6 +158,12 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
         const rows=effectiveRows(report,state);
         return reply(res,200,{revision,purchaseLinkAudit:purchaseLinkAudit(state.collections,rows,report.rows),report:{...reportingCoverage(report,state),nearLedger:presentNearLedger(report.nearLedger)},calendar:workspaceCalendar(report,state),statementCoverage:report.coverage,state,rows:rows.map(r=>({...r,purchaseValue:purchaseValue(r)})),
           collectionTotals:Object.fromEntries(state.collections.map(c=>[c.id,collectionTotals(c,rows)])),cashAccounts:await options.store.cashAccounts(),cashHistory:await options.store.cashHistory(),csrf,sourceCurrent:options.sourceCurrent});
+      }
+      if(req.method==='GET'&&url.pathname==='/api/investments'){
+        const {revision,report,state}=await options.store.read(),today=(options.now?.()??new Date()).toISOString().slice(0,10);
+        const selected=summary(report,state,url.searchParams.get('period')??'all',today);
+        const asOf=selected.period==='all'?today:[selected.range.to,today].sort()[0];
+        return reply(res,200,{revision,...investmentSummary(report,asOf)});
       }
       if (req.method === 'GET' && url.pathname === '/api/period') {
         const {report,state,revision} = await options.store.read();

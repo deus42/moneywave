@@ -38,6 +38,7 @@ export interface ParsedMonobankStatement {
   instrumentIdentifier: string;
   cardCurrency: string;
   rows: ParsedMonobankRow[];
+  balanceContext?: Record<string, string | null>;
 }
 
 export interface DiscoveredMonobankAccount {
@@ -76,6 +77,28 @@ function metadataValue(preamble: readonly unknown[][], label: string): string {
     if (labelIndex >= 0 && values[labelIndex + 1]) return values[labelIndex + 1]!;
   }
   return "";
+}
+
+/** Statement header facts are separate from per-operation available balances. */
+function balanceContext(preamble: readonly unknown[][], currency: string): Record<string, string | null> {
+  const lines = preamble.map(row => row.map(textValue).filter(Boolean).join(" "));
+  const context: Record<string, string | null> = {};
+  for (const [prefix, field] of [["Кредитний ліміт", "statementCreditLimitMinor"], ["Заборгованість", "statementDebtMinor"], ["Баланс на початок", "statementOpeningMinor"], ["Баланс на кінець", "statementClosingMinor"]]) {
+    const line = lines.find(value => value.startsWith(prefix!));
+    const money = line?.match(/:\s*(-?[\d\s.,]+)\s*([A-Z]{3})\s*$/u);
+    if (!money || money[2] !== currency) continue;
+    context[field!] = parseMinorUnits(money[1]!, currency).toString();
+    if (field === "statementCreditLimitMinor") {
+      const date = line!.match(/станом на\s+(\d{2}\.\d{2}\.\d{4})/u)?.[1];
+      context.statementCreditAsOf = date ? parseBankDate(date)?.slice(0, 10) ?? null : null;
+    }
+  }
+  const dates = lines.find(line => line.startsWith("Період:"))?.match(/\d{2}\.\d{2}\.\d{4}/gu);
+  if (dates?.length === 2) {
+    context.statementFrom = parseBankDate(dates[0])?.slice(0, 10) ?? null;
+    context.statementTo = parseBankDate(dates[1])?.slice(0, 10) ?? null;
+  }
+  return context;
 }
 
 function normalizeMcc(value: unknown): string {
@@ -146,6 +169,7 @@ export class MonobankStatementAdapter implements StatementAdapter<ParsedMonobank
       accountIdentifier,
       instrumentIdentifier,
       cardCurrency,
+      balanceContext: balanceContext(table.preamble, cardCurrency),
       rows: table.rows.map(({ sourceRowNumber, values, hasFormula }) => ({
         sourceRowNumber,
         hasFormula,
@@ -211,6 +235,7 @@ export class MonobankStatementAdapter implements StatementAdapter<ParsedMonobank
           dedupeFingerprint,
           observations: [],
           sourceMetadata: {
+            ...parsed.balanceContext,
             mcc: row.mcc || null,
             providerRate: row.providerRate,
             explicitFeeMinor: null,

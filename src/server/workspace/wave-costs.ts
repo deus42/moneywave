@@ -4,6 +4,8 @@ export interface WaveFxQuote {date:string;currency:string;rate:string;source:str
 const Exact=Decimal.clone({precision:60});
 /** Dated reference-rate estimate only; confirmed native legs and explicit fees never change. */
 export function projectWaveFxCost(route:WaveRoute,legs:WaveEntry[],quotes:WaveFxQuote[]){
+ // Token integer units are not fiat cents. Their daily market values do not prove an execution spread.
+ if(legs.some(e=>(e.assetDecimals??2)!==2))return;
  if(route.fx||route.status!=='confirmed'||['owner_refund','owner_loan_return'].includes(route.evidence??''))return;
  const ds=legs.filter(e=>e.direction==='debit'&&e.legKind!=='explicit_fee'),cs=legs.filter(e=>e.direction==='credit');
  if(ds.length!==1||cs.length!==1)return;

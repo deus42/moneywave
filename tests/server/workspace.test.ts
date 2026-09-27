@@ -171,6 +171,14 @@ describe('encrypted workspace and protected HTTP',()=>{
    expect((await fetch(origin,{headers:{Origin:'https://evil.invalid'}})).status).toBe(403);
    const landing=await fetch(origin);const cookie=landing.headers.get('set-cookie')!.split(';')[0];expect(landing.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
    expect(landing.headers.get('content-type')).toBe('text/html; charset=utf-8');
+   for(const path of ['/overview','/investments','/waves','/budget','/events','/purchases','/transactions','/cash','/investments/']){
+    const chapter=await fetch(origin+path+'?period=all');expect(chapter.status).toBe(200);
+    expect(chapter.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(chapter.headers.get('set-cookie')?.split(';')[0]).toBe(cookie);
+    expect(await chapter.text()).toContain('<nav class="nav"');
+   }
+   expect((await fetch(origin+'/not-a-chapter',{headers:{Cookie:cookie}})).status).toBe(404);
+   expect((await fetch(origin+'/investments/private',{headers:{Cookie:cookie}})).status).toBe(404);
    const logo=await fetch(origin+'/moneywave-mark.png');expect(logo.status).toBe(200);expect(logo.headers.get('content-type')).toBe('image/png');
    expect(Buffer.from(await logo.arrayBuffer()).subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
    const charts=await fetch(origin+'/capital-chart.js');expect(charts.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
@@ -282,6 +290,10 @@ describe('encrypted workspace and protected HTTP',()=>{
    expect((await call('/',{...identity,Origin:local})).status).toBe(403);
    expect((await call('/',{...identity,'Sec-Fetch-Site':'cross-site'})).status).toBe(403);
    expect((await call('/api/workspace',identity)).status).toBe(401);
+   expect((await call('/investments',{Host:identity.Host})).status).toBe(403);
+   expect((await call('/investments',{...identity,Origin:local})).status).toBe(403);
+   const direct=await call('/investments?period=all',identity);expect(direct.status).toBe(200);
+   expect(direct.headers['set-cookie']![0]).toContain('HttpOnly; SameSite=Strict; Path=/; Secure');
    const root=await call('/',identity);expect(root.status).toBe(200);
    const setCookie=root.headers['set-cookie']![0];expect(setCookie).toContain('__Host-moneywave_session_');expect(setCookie).toContain('; Secure');expect(setCookie).toContain('HttpOnly; SameSite=Strict; Path=/');
    const Cookie=setCookie.split(';')[0],authenticated={...identity,Cookie};

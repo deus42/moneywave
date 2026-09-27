@@ -1,4 +1,6 @@
 import {nearLedgerSchema} from './near-ledger';
+import {cryptoTransfersSchema} from './crypto-transfers';
+import {investmentJournalSchema} from './investments';
 import {brokerageSchema} from './brokerage';
 import { z } from 'zod';
 import {operationSplitSchema,expandOperationSplits,validateOperationSplits} from './operation-splits';
@@ -82,6 +84,8 @@ export const reportSchema = z.object({
   cryptoHistory: cryptoHistorySchema.optional(),
   brokerage: brokerageSchema.optional(),
   nearLedger: nearLedgerSchema.optional(),
+  cryptoTransfers: cryptoTransfersSchema.optional(),
+  investments: investmentJournalSchema.optional(),
 });
 export type WorkspaceReport = z.infer<typeof reportSchema>;
 const budgetPeriodSchema = z.object({ from: month, to: month.optional(), amount: positiveCents })

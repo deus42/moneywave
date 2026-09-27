@@ -12,6 +12,7 @@ describe('full history FIFO and projections',()=>{
   expect(f.coverage.fundingGaps).toBe(0);expect(f.roots.find(r=>r.id==='credit:a:EUR')).toMatchObject({kind:'credit',amountMinor:'30',eurMinor:'30',provenance:'statement_negative_balance'});
   expect(f.allocations.in).toEqual([{rootId:'root:salary',minor:'70'}]);expect(f.totals.sourceEurMinor).toBe('100');
   const more=buildWaveLineage([...es,entry('over','a','-10','2090-01-04')],accounts,[route('transfer','out','in')],range);
+  expect(f.repayments).toEqual([{entryId:'salary',accountId:'a',date:'2090-01-02',currency:'EUR',minor:'30',allocations:[{rootId:'root:salary',minor:'30'}]}]);
   expect(more.coverage.fundingGaps).toBe(1); // no proof means no invented borrowing
   const reused=buildWaveLineage([...es,entry('reuse','a','-10','2090-01-04',{financing:'statement_credit'})],accounts,[route('transfer','out','in')],range);
   expect(reused.roots.filter(r=>r.kind==='credit')).toHaveLength(1);expect(reused.roots.find(r=>r.kind==='credit')).toMatchObject({amountMinor:'40',entryIds:['credit-use','reuse']});

@@ -1,8 +1,9 @@
 import {renderWaves,renderWaveDetail,renderCashWaveDetail,waveDetailTitle} from './waves.js';
 import {mountWaveSankey,disposeWaveSankey,waveMode} from './wave-sankey.js';
-import {createNavigation,navigationUrl,readNavigationUrl} from './navigation.js';
+import {createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace} from './navigation.js';
 import {createAmountPrivacy} from './privacy.js';
 import {capitalModeSwitch,capitalOverviewCard,mountCapitalCharts} from './capital-chart.js';
+import {renderInvestments,investmentPoints} from './investments.js';
 const amountPrivacy=createAmountPrivacy({root:document.body,button:document.querySelector('#amount-privacy'),storage:{getItem:key=>window.localStorage.getItem(key),setItem:(key,value)=>window.localStorage.setItem(key,value)},window});
 /* Local presentation only. Financial aggregates come from the protected server. */
 const $ = (s) => document.querySelector(s);
@@ -20,7 +21,8 @@ const date = v => v?.slice(0,10).split('-').reverse().join('.') ?? '—';
 const monthNames = ['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'];
 const fullMonths = ['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
 let waveData=null,waveAccount='',waveStatus='all',waveQuery='',waveLimit=60,waveUnknownLimit=30,waveView='',waveRoot='';
-const pages = {waves:'Хвилі',overview:'Огляд',budget:'Бюджет',cash:'Готівка',events:'Поїздки',purchases:'Покупки',transactions:'Операції'};
+const pages = {waves:'Хвилі',overview:'Огляд',investments:'Інвестиції',budget:'Бюджет',cash:'Готівка',events:'Поїздки',purchases:'Покупки',transactions:'Операції'};
+let investmentData=null;
 let workspace, view, previous, capitalHistory=[], page='overview', period='', category='', query='', allCollections=false, seasonOnly=false, generation=0, selectedRowIds=new Set();
 let transactionLimit=80, budgetSort='spent', budgetSortDirection='desc', collectionQuery='', collectionKind='all', transactionStatus='all', transactionProvider='', formBaseline='';
 const selectedCapital=()=>view.capital;
@@ -49,11 +51,11 @@ function focusSelector(){
 }
 function captureNavigation(){return {page,period,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,collectionQuery,collectionKind,allCollections,seasonOnly,waveAccount,waveStatus,waveQuery,waveLimit,waveUnknownLimit,waveView,waveRoot,panel:activePanel,scroll:window.scrollY,focus:focusSelector()};}
 function locationNavigation(){
- return readNavigationUrl(location.search,{defaults:navigationDefaults,pages,validPeriod});
+ return readNavigationUrl(location.pathname+location.search,{defaults:navigationDefaults,pages,validPeriod});
 }
 function renderNavigation(){
  const button=$('#navigation-back');if(!button)return;
- const previous=navigation?.previous(),labels={waves:'До хвиль',overview:'До огляду',budget:'До бюджету',cash:'До готівки',transactions:'До операцій',events:'До подій',purchases:'До покупок'};
+ const previous=navigation?.previous(),labels={waves:'До хвиль',overview:'До огляду',investments:'До інвестицій',budget:'До бюджету',cash:'До готівки',transactions:'До операцій',events:'До подій',purchases:'До покупок'};
  const target=previous?.page??(activePanel?.type==='row'?'transactions':page==='transactions'?'budget':'overview');
  button.hidden=!activePanel&&!(page==='transactions'&&category);button.disabled=!navigation;
  $('#navigation-forward').hidden=!navigation?.canForward();
@@ -99,9 +101,9 @@ function failure(error) {
   if(error.message === 'REVISION_CONFLICT') reload().catch(()=>{});
 }
 async function reload() { workspace=await api('/api/workspace');loadCapitalHistory();await selectPeriod(period); }
-// Capital history only feeds the overview charts: never block a chapter's first render on it.
+// Capital history feeds overview and investments; load it independently of the first render.
 let capitalHistoryRequest=0,capitalHistoryRenderPending=false,capitalHistoryState='loading';
-function renderCapitalHistory(){if(!view||page!=='overview'||!detailPage.hidden)return;const y=window.scrollY;render();window.scrollTo(0,y);}
+function renderCapitalHistory(){if(!view||!['overview','investments'].includes(page)||!detailPage.hidden)return;const y=window.scrollY;render();window.scrollTo(0,y);}
 function loadCapitalHistory(){
  const token=++capitalHistoryRequest,before=capitalHistory;
  if(!capitalHistory.length)capitalHistoryState='loading';
@@ -184,6 +186,7 @@ async function selectPeriod(next) {
   if(result.revision!==current.revision)throw new Error('DATA_CHANGED');
   if(token!==generation)return;
   if(page==='waves'){const data=await api(`/api/waves?period=${encodeURIComponent(next)}`);if(data.revision!==current.revision)throw new Error('DATA_CHANGED');if(token!==generation)return;waveData=data;}
+  if(page==='investments'){const data=await api(`/api/investments?period=${encodeURIComponent(next)}`);if(data.revision!==current.revision)throw new Error('DATA_CHANGED');if(token!==generation)return;investmentData=data;}
   workspace=current;period=next;view=result;previous=result.comparison;
   if(token!==generation)return;
   render();
@@ -584,7 +587,9 @@ function render() {
  renderMarketTicker();
  const waveFiltersOpen=Boolean($('#wave-filters')?.open);
  renderPeriods();
- document.querySelectorAll('nav [data-page],#history').forEach(b=>b.disabled=false);
+ $('#history').disabled=false;
+ document.title=`${pages[page]} · MoneyWave`;
+ document.querySelectorAll('a[data-page]').forEach(link=>link.setAttribute('href',navigationUrl({page:link.dataset.page,period,waveView})));
  document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
  document.querySelectorAll('.app-header .nav [data-page]').forEach(link=>{if(link.dataset.page===page)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
  // The mobile bar scrolls sideways; keep the current chapter in view.
@@ -593,14 +598,15 @@ function render() {
  renderNavigation();
  document.querySelectorAll('nav [data-page]').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'));
  disposeWaveSankey();
- $('#screen').innerHTML={waves:()=>renderWaves(waveData,{account:waveAccount,status:waveStatus,query:waveQuery,limit:waveLimit,unknownLimit:waveUnknownLimit,mode:waveMode(waveView,period),root:waveRoot}),overview,budget,cash,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions}[page]();
+ const investmentHistory=page==='investments'?investmentPoints(capitalHistory,period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,view.capital.asOf):[];
+ $('#screen').innerHTML={waves:()=>renderWaves(waveData,{account:waveAccount,status:waveStatus,query:waveQuery,limit:waveLimit,unknownLimit:waveUnknownLimit,mode:waveMode(waveView,period),root:waveRoot}),overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1}),budget,cash,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions}[page]();
  if(waveFiltersOpen&&page==='waves')$('#wave-filters').open=true;
  const head=$('#screen .head, #screen .journey-head');$('#page-heading').replaceChildren(...(head?[head]:[]));
  if(!activePanel&&head?.children.length>1){const actions=document.createElement('div');actions.className='page-actions';actions.append(...[...head.children].slice(1));head.append(actions);}
  $('.topbar').hidden=!activePanel&&!(page==='transactions'&&category);
  amountPrivacy.refresh();
- const capitalPoints=page==='overview'&&view?capitalTrendPoints(selectedCapital()):[];
- mountCapitalCharts($('#screen'),{points:capitalPoints,allTime:capitalPoints[0]?.asOf===capitalHistory[0]?.asOf,money:euro,date});
+ const capitalPoints=page==='investments'?investmentHistory:page==='overview'&&view?capitalTrendPoints(selectedCapital()):[];
+ mountCapitalCharts($('#screen'),{points:capitalPoints,allTime:page==='investments'?period==='all':capitalPoints[0]?.asOf===capitalHistory[0]?.asOf,money:euro,date});
  if(page==='waves')mountWaveSankey(waveData,{mode:waveMode(waveView,period),root:waveRoot,account:waveAccount,query:waveQuery});
  navigation?.remember();
 }
@@ -963,6 +969,13 @@ function paymentEdit(collectionId,id) {
 }
 function toCents(value){ const s=String(value);if(!/^\d+(?:\.\d{1,2})?$/.test(s))throw new Error('AMOUNT_INVALID');const [a,b='']=s.split('.');return Number(a)*100+Number(b.padEnd(2,'0')); }
 document.addEventListener('click',async event=>{
+ const link=event.target.closest('a[data-page]');
+ if(link){
+  if(!navigation||!shouldNavigateInPlace(event)||link.hasAttribute('download')||(link.target&&link.target!=='_self'))return;
+  event.preventDefault();
+  if(link.dataset.page!==page||activePanel)await navigate({page:link.dataset.page,query:'',category:'',collectionQuery:'',collectionKind:'all',transactionStatus:'all',transactionProvider:'',allCollections:false,seasonOnly:false,transactionLimit:80});
+  return;
+ }
  if(bpState&&!event.target.closest('.bp-popover,.bp-range-trigger'))bpClose();
  if(!event.target.closest('.period-control'))closePeriodPicker();
  const b=event.target.closest('button');if(!b||b.disabled)return;
@@ -978,7 +991,6 @@ document.addEventListener('click',async event=>{
  if(b.dataset.tripSettings){await showPanel({type:'collectionSettings',id:b.dataset.tripSettings});if(b.hasAttribute('data-focus-budget'))detailPage.querySelector('[name=budget]')?.focus();return;}
  if(b.dataset.tripTab){await showPanel({type:'collection',id:b.dataset.tripOwner,tab:b.dataset.tripTab});detailPage.querySelector(`[data-trip-tab="${b.dataset.tripTab}"]`)?.focus({preventScroll:true});return;}
  if(b.dataset.removePayment){const c=workspace.state.collections.find(x=>x.id===b.dataset.paymentOwner);if(c)await mutate({action:'collection',collection:{...c,payments:(c.payments??[]).filter(p=>p.id!==b.dataset.removePayment)}});return;}
- if(b.dataset.page){if(b.dataset.page!==page||activePanel)await navigate({page:b.dataset.page,query:'',category:'',collectionQuery:'',collectionKind:'all',transactionStatus:'all',transactionProvider:'',allCollections:false,seasonOnly:false,transactionLimit:80});return;}
  if(b.dataset.rangeMonth){const month=b.dataset.rangeMonth;if(!rangeAnchor){rangeAnchor=month;$('#period-calendar').innerHTML=periodCalendar($('#period-calendar .period-range-picker')?.dataset.right);$(`[data-range-month="${month}"]`)?.focus({preventScroll:true});return;}const [from,to]=[rangeAnchor,month].sort();rangeAnchor=null;const next=from===to?from:from.slice(0,4)===to.slice(0,4)&&from.slice(5)==='01'&&to.slice(5)==='12'?from.slice(0,4):`${from}..${to}`;closePeriodPicker(true);if(next!==period||allCollections||activePanel)await navigate({period:next,allCollections:false,scroll:window.scrollY,focus:'#period-trigger'});return;}
  if(b.dataset.calendarYear){const label=b.getAttribute('aria-label');$('#period-calendar').innerHTML=periodCalendar(b.dataset.calendarYear);const same=$('#period-calendar').querySelector(`[aria-label="${label}"]`);(same&&!same.disabled?same:$('#period-calendar .period-year-option')).focus({preventScroll:true});return;}
  if(b.dataset.period){closePeriodPicker(true);if(b.dataset.period!==period||allCollections||activePanel)await navigate({period:b.dataset.period,allCollections:false,scroll:window.scrollY,focus:b.id===''?'#period-trigger':'#'+CSS.escape(b.id)});return;}

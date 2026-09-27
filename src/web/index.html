@@ -8,6 +8,7 @@
 <link rel="icon" type="image/png" href="/moneywave-mark.png">
 <link rel="apple-touch-icon" href="/moneywave-mark.png">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/investments.css">
 <script src="/vendor/echarts.min.js" defer></script>
 <script src="/app.js" type="module"></script>
 </head>
@@ -16,15 +17,16 @@
 <div class="app">
   <header class="app-header">
     <div class="header-inner">
-      <div class="brand"><img class="brand-logo" src="/moneywave-mark.png" width="38" height="38" alt="">MoneyWave</div>
+      <a class="brand" href="/overview" data-page="overview" aria-label="MoneyWave — Огляд"><img class="brand-logo" src="/moneywave-mark.png" width="38" height="38" alt="">MoneyWave</a>
       <nav class="nav" aria-label="Розділи">
-        <button disabled data-page="overview">Огляд</button>
-        <button disabled data-page="waves">Хвилі</button>
-        <button disabled data-page="budget">Бюджет</button>
-        <button disabled data-page="events">Поїздки</button>
-        <button disabled data-page="purchases">Покупки</button>
-        <button disabled data-page="transactions">Операції</button>
-        <button disabled data-page="cash">Готівка</button>
+        <a href="/overview" data-page="overview">Огляд</a>
+        <a href="/investments" data-page="investments">Інвестиції</a>
+        <a href="/waves" data-page="waves">Хвилі</a>
+        <a href="/budget" data-page="budget">Бюджет</a>
+        <a href="/events" data-page="events">Поїздки</a>
+        <a href="/purchases" data-page="purchases">Покупки</a>
+        <a href="/transactions" data-page="transactions">Операції</a>
+        <a href="/cash" data-page="cash">Готівка</a>
       </nav>
       <div id="periods"></div>
       <div class="header-tools">

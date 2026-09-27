@@ -33,3 +33,7 @@ The **Не замаплено** control exposes a separate itemized full-history
 Unknown cash proceeds never become FIFO lots through a reference-rate estimate. The NEAR node covers owned native/wrapped/staked NEAR as one investment position; internal principal movements are omitted from external funding, while missing rewards and reconciliation coverage remain explicit.
 
 A confirmed cash-purchase destination continues visually from its intermediary to the shared cash institution. This declared hop preserves the known bank leg and its uncertainty; it does not invent native cash proceeds or an allocation to subsequent deposits. Account details show the canonical evidenced balance separately from flow volume, with its observation date and source.
+
+### Credit and estimation amendment — WAV-24–26
+
+The preserved renderer consumes one shared net-balance projection and a separately labelled estimated cash lineage. Canonical FIFO remains the financial baseline. Estimated shares may supply the visible cash path once, with an approximation mark on every dependent link; they do not alter account balances, observed principal, salary totals, exact matching or fees. Account detail discloses owned funds, credit debt, spending availability and dated evidence, plus principal repaid from incoming roots. Limit changes and neutral migrations are balance context, never additional flow. Audit entries retain complete references even when terminal spending has no ribbon.

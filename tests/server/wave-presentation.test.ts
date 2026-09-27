@@ -29,6 +29,31 @@ describe('owner routing and independent history scope',()=>{
   projectOwnerFlowRoutes(data.entries,data.accounts,{});
   expect(e.declaredDestination).toBe('cash');expect(data.entries).toHaveLength(count);expect(JSON.stringify(data.flow)).toBe(before);
  });
+ it.each(['privatbank','near'])('keeps an owner terminal %s debit in FIFO without an onward route',provider=>{
+  const data=syntheticFlow(),income=data.entries.find(e=>e.id==='pay1')!,debit=data.entries.find(e=>e.id==='d1')!;
+  const accounts=[{...data.accounts[0]!,provider}],entries=[income,debit],range={from:'2090-01-01',to:'2090-12-31'};
+  if(provider==='near')for(const e of entries){e.currency='NEAR';e.amountMinor=(BigInt(e.amountMinor)*10n**22n).toString();accounts[0]!.currency='NEAR';}
+  Object.assign(debit,{purpose:'cash_fx',origin:'SYNTHETIC stale origin',intermediary:'SYNTHETIC intermediary',counterpartyProvider:'synthetic-helper',missing:'SYNTHETIC obsolete gap',declaredDestination:'cash'});
+  const before=buildWaveLineage(entries,accounts,[],range),money=entries.map(e=>[e.id,e.amountMinor,e.date,e.accountId]);
+  const policy={terminalOutflows:[{entryId:debit.id,provider,purpose:'personal_outflow',note:'SYNTHETIC owner answer'}]};
+  projectOwnerFlowRoutes(entries,accounts,policy);
+  const after=buildWaveLineage(entries,accounts,[],range);
+  expect(debit).toMatchObject({kind:'terminal_personal_expense',presentation:'account_detail',transferLike:false,provenance:'owner_confirmed'});
+  expect(debit.missing).toBeUndefined();expect(debit.intermediary).toBeUndefined();expect(debit.counterpartyProvider).toBeUndefined();expect(debit.origin).toBeUndefined();expect(debit.declaredDestination).toBeUndefined();
+  expect(after.allocations[debit.id]).toEqual(before.allocations[debit.id]);
+  expect(after.links.some(l=>l.entryIds.includes(debit.id))).toBe(false);
+  expect(entries.map(e=>[e.id,e.amountMinor,e.date,e.accountId])).toEqual(money);
+  const once=JSON.stringify(entries);projectOwnerFlowRoutes(entries,accounts,policy);expect(JSON.stringify(entries)).toBe(once);
+ });
+ it('rejects terminal testimony for credits, another provider, paired entries and duplicate IDs',()=>{
+  const data=syntheticFlow(),credit=data.entries[0]!,debit=data.entries.find(e=>e.direction==='debit')!,provider=data.accounts[0]!.provider;
+  const apply=(entryId:string,bank=provider)=>projectOwnerFlowRoutes(data.entries,data.accounts,{terminalOutflows:[{entryId,provider:bank,purpose:'donation'}]});
+  expect(()=>apply(credit.id)).toThrow('WAVE_OWNER_TERMINAL_CONFLICT');
+  expect(()=>apply(debit.id,'SYNTHETIC other provider')).toThrow('WAVE_OWNER_TERMINAL_CONFLICT');
+  debit.groupId='SYNTHETIC confirmed group';expect(()=>apply(debit.id)).toThrow('WAVE_OWNER_TERMINAL_CONFLICT');debit.groupId=null;
+  const terminal={entryId:debit.id,provider,purpose:'utilities'};
+  expect(()=>projectOwnerFlowRoutes(data.entries,data.accounts,{terminalOutflows:[terminal,terminal]})).toThrow('WAVE_OWNER_ROUTE_DUPLICATE');
+ });
  it('separates legacy funding after the cutoff without filtering or recalculating FIFO',()=>{
   const data=syntheticFlow(),f=data.flow!,first=f.links[0]!,later=f.links.at(-1)!;
   for(const id of first.entryIds)data.entries.find(e=>e.id===id)!.date='2089-12-20';
@@ -41,4 +66,30 @@ describe('owner routing and independent history scope',()=>{
   expect(waveGraphScope(f,data.entries,{graphHistory:{cutoff:'2090-01-01',legacyEntryIds:['SYNTHETIC absent']}})).toMatchObject({unavailableOwnerEntries:1});
   expect(waveGraphScope(f,data.entries,{graphHistory:{cutoff:'2090-01-01',legacyEntryIds:[]}})!.historicalLinkIds).not.toContain(first.id);
  });
+});
+
+
+it('draws an evidenced business-account origin without a fabricated debit or a generic opening edge',()=>{
+ const data=syntheticFlow(),credit=data.entries.find(e=>e.direction==='credit')!;
+ credit.groupId=null;credit.kind='personal_income';credit.origin='SYNTHETIC prior business funds';credit.purpose='own_transfer';
+ const receiving=data.accounts.find(a=>a.id===credit.accountId)!;
+ const sender={...receiving,id:'synthetic-business-origin',provider:'privatbank',scope:'SOLE_PROPRIETOR'};
+ const accounts=[...data.accounts,sender],before=credit.amountMinor;
+ projectOwnerFlowRoutes([credit],accounts,{flowRoutes:[{entryId:credit.id,provider:receiving.provider,direction:'credit',counterpartyAccountId:sender.id,purpose:'own_transfer',missing:'SYNTHETIC unavailable source journal'}]});
+ const flow=buildWaveLineage([credit],accounts,[],{from:'2089-01-01',to:'2099-12-31'});
+ expect(flow.links).toHaveLength(1);expect(flow.links[0]).toMatchObject({from:sender.id,to:credit.accountId,debitIds:[]});
+ expect(flow.roots[0]).toMatchObject({kind:'opening',missing:'SYNTHETIC unavailable source journal'});expect(credit.amountMinor).toBe(before);expect(flow.totals.sourceEurMinor).toBe('0');
+ expect(()=>projectOwnerFlowRoutes([credit],accounts,{flowRoutes:[{entryId:credit.id,provider:receiving.provider,direction:'credit',counterpartyAccountId:'absent-synthetic-account',purpose:'own_transfer',missing:'SYNTHETIC'}]})).toThrow('WAVE_OWNER_COUNTERPARTY_ACCOUNT_CONFLICT');
+});
+
+
+it('uses an evidenced institution scope without guessing one of its currency accounts',()=>{
+ const data=syntheticFlow(),credit=data.entries.find(e=>e.direction==='credit')!;credit.groupId=null;
+ const account=data.accounts.find(a=>a.id===credit.accountId)!;
+ const accounts=[...data.accounts,{...account,id:'synthetic-business-a',provider:'privatbank',scope:'SOLE_PROPRIETOR'},{...account,id:'synthetic-business-b',provider:'privatbank',scope:'SOLE_PROPRIETOR'}];
+ const values={flowRoutes:[{entryId:credit.id,provider:account.provider,direction:'credit',origin:'SYNTHETIC business source',purpose:'own_transfer',counterpartyProvider:'privatbank',counterpartyScope:'SOLE_PROPRIETOR',missing:'SYNTHETIC journal outside coverage'}]};
+ projectOwnerFlowRoutes([credit],accounts,values);projectOwnerFlowRoutes([credit],accounts,values);
+ expect(accounts.filter(a=>a.id==='boundary:privatbank:SOLE_PROPRIETOR')).toHaveLength(1);
+ const flow=buildWaveLineage([credit],accounts,[],{from:'2089-01-01',to:'2099-12-31'});
+ expect(flow.links[0].from).toBe('boundary:privatbank:SOLE_PROPRIETOR');expect(flow.links[0].debitIds).toEqual([]);expect(flow.roots[0].kind).toBe('opening');
 });

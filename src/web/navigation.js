@@ -1,15 +1,22 @@
-/** URLs carry section, period and the selected operation ID; private filters stay in memory. */
+const pagePaths={overview:'/overview',investments:'/investments',waves:'/waves',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash'};
+/** Chapter paths and safe query selections are shareable; private filters stay in memory. */
 export function navigationUrl(state) {
- const params=new URLSearchParams({page:state.page,period:state.period});
+ const path=Object.hasOwn(pagePaths,state.page)?pagePaths[state.page]:pagePaths.overview;
+ const params=new URLSearchParams({period:state.period});
  if(['row','operationSplit'].includes(state.panel?.type)&&state.panel.id)params.set('transaction',state.panel.id);
  if(state.page==='waves'&&['waves','routes'].includes(state.waveView))params.set('view',state.waveView);
  if(state.page==='waves'&&state.panel?.type==='wave')params.set('wave',state.panel.id);
- return '?'+params;
+ return path+'?'+params;
 }
-export function readNavigationUrl(search,{defaults,pages,validPeriod}) {
+export function readNavigationUrl(address,{defaults,pages,validPeriod}) {
+ const [path,search='']=address.split('?'),pathPage=Object.keys(pagePaths).find(page=>pagePaths[page]===path.replace(/\/$/u,''));
  const params=new URLSearchParams(search),requested=params.get('period'),id=params.get('transaction');
- const page=Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview';
+ const page=pathPage&&Object.hasOwn(pages,pathPage)?pathPage:Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview';
  return {...defaults,page,period:validPeriod(requested)?requested:page==='overview'?'last12':'all',...(['waves','routes'].includes(params.get('view'))?{waveView:params.get('view')}:{}),panel:id?{type:'row',id}:page==='waves'&&params.get('wave')?{type:'wave',id:params.get('wave')}:null};
+}
+/** Leave browser link gestures alone, including keyboard-modified and auxiliary clicks. */
+export function shouldNavigateInPlace(event) {
+ return !event.defaultPrevented&&event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey;
 }
 /** Only opaque stamps enter browser history state. Private snapshots stay in memory. */
 export function createNavigation({history,listen,capture,restore,fallback,url,dirty,confirm,changed}) {

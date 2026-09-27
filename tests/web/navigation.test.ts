@@ -8,12 +8,13 @@ type Options={history:HistoryDouble;listen:(f:(e:{state:Stamp})=>void)=>void;cap
 type Navigation={start:(s:Snapshot)=>void;visit:(s:Snapshot,force?:boolean)=>void;remember:()=>void;back:(force?:boolean)=>void;forward:()=>void;canBack:()=>boolean;canForward:()=>boolean;previous:()=>Snapshot|undefined};
 type RouteOptions={defaults:Snapshot;pages:Record<string,string>;validPeriod:(value:string|null)=>boolean};
 const source=readFileSync('src/web/navigation.js','utf8').replaceAll('export function ','function ');
-const {createNavigation,navigationUrl,readNavigationUrl}=runInNewContext(source+'\n({createNavigation,navigationUrl,readNavigationUrl})',{crypto,structuredClone,URLSearchParams}) as {
+const {createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace}=runInNewContext(source+'\n({createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace})',{crypto,structuredClone,URLSearchParams}) as {
  createNavigation:(o:Options)=>Navigation;
  navigationUrl:(s:Snapshot)=>string;
  readNavigationUrl:(search:string,options:RouteOptions)=>Snapshot;
+ shouldNavigateInPlace:(event:object)=>boolean;
 };
-const routeOptions:RouteOptions={defaults:{page:'overview',period:'all',category:'',query:'',panel:null,scroll:0},pages:{overview:'Overview',transactions:'Operations',budget:'Budget',events:'Events',cash:'Cash'},validPeriod:value=>['2090','all'].includes(value??'')};
+const routeOptions:RouteOptions={defaults:{page:'overview',period:'all',category:'',query:'',panel:null,scroll:0},pages:{overview:'Overview',investments:'Investments',waves:'Waves',transactions:'Operations',budget:'Budget',events:'Events',purchases:'Purchases',cash:'Cash'},validPeriod:value=>['2090','all'].includes(value??'')};
 class HistoryDouble {
  entries:{state:Stamp;url:string}[]=[];position=-1;listeners:((e:{state:Stamp})=>void)[]=[];
  get state(){return this.entries[this.position]?.state;}
@@ -41,7 +42,7 @@ describe('private in-memory navigation with browser history',()=>{
  it('stores only opaque navigation stamps and safe route URLs in browser history',()=>{
   const t=setup();t.navigation.visit({page:'transactions',period:'2090',category:'SYNTHETIC sensitive category',query:'SYNTHETIC private description',panel:{type:'row',id:'synthetic-row-id'}});
   const persisted=JSON.stringify(t.history.entries);expect(persisted).not.toMatch(/sensitive|private|description|category|panel/);expect(t.history.entries).toHaveLength(2);
-  expect(t.history.entries[1].url).toBe('?page=transactions&period=2090&transaction=synthetic-row-id');
+  expect(t.history.entries[1].url).toBe('/transactions?period=2090&transaction=synthetic-row-id');
   expect(JSON.stringify(t.history.entries[1].state)).not.toContain('synthetic-row-id');
   t.edit({query:'changed query'});t.navigation.remember();t.navigation.remember();expect(t.history.entries).toHaveLength(2);
  });
@@ -70,7 +71,7 @@ describe('private in-memory navigation with browser history',()=>{
  it('removes the operation parameter on list navigation and restores it with browser Back',()=>{
   const t=setup(new HistoryDouble(),'?transaction=synthetic-row');
   expect(t.current).toMatchObject({page:'transactions',period:'all',panel:{type:'row',id:'synthetic-row'}});
-  t.navigation.visit({...t.current,panel:null});expect(t.history.entries[t.history.position].url).toBe('?page=transactions&period=all');
+  t.navigation.visit({...t.current,panel:null});expect(t.history.entries[t.history.position].url).toBe('/transactions?period=all');
   t.navigation.back();expect(t.current.panel?.id).toBe('synthetic-row');
  });
  it('round-trips composite record IDs, preserves the source section, and ignores extra URL data',()=>{
@@ -85,4 +86,26 @@ describe('private in-memory navigation with browser history',()=>{
   expect(readNavigationUrl('?page=missing&period=missing&transaction=',routeOptions)).toMatchObject({page:'overview',period:'last12',panel:null});
   expect(navigationUrl({page:'transactions',period:'all',panel:{type:'operationSplit',id:'synthetic-row'}})).toContain('transaction=synthetic-row');
  });
+});
+
+it('round-trips all chapter paths, retains safe selections and reads legacy bookmarks',()=>{
+ for(const page of Object.keys(routeOptions.pages)){
+  const path=navigationUrl({page,period:'2090'});expect(path).toBe(`/${page}?period=2090`);
+  expect(readNavigationUrl(path,routeOptions)).toMatchObject({page,period:'2090'});
+  expect(readNavigationUrl(`/${page}/?period=all&page=budget`,routeOptions)).toMatchObject({page,period:'all'});
+  expect(readNavigationUrl(`/?page=${page}&period=2090`,routeOptions)).toMatchObject({page,period:'2090'});
+ }
+ expect(readNavigationUrl('/investments',routeOptions)).toMatchObject({page:'investments',period:'all'});
+ expect(readNavigationUrl('/overview',routeOptions)).toMatchObject({page:'overview',period:'last12'});
+ const waves=readNavigationUrl('/waves?period=all&view=routes&wave=synthetic-wave',routeOptions);
+ expect(waves).toMatchObject({page:'waves',waveView:'routes',panel:{type:'wave',id:'synthetic-wave'}});
+ expect(navigationUrl(waves)).toBe('/waves?period=all&view=routes&wave=synthetic-wave');
+ const legacy=setup();expect(legacy.history.entries).toHaveLength(1);expect(legacy.history.entries[0].url).toBe('/budget?period=2090');
+});
+it('intercepts only ordinary primary clicks and keeps native links available before app initialization',()=>{
+ expect(shouldNavigateInPlace({button:0})).toBe(true);
+ for(const event of [{button:1},{button:2},{button:0,metaKey:true},{button:0,ctrlKey:true},{button:0,shiftKey:true},{button:0,altKey:true},{button:0,defaultPrevented:true}])expect(shouldNavigateInPlace(event)).toBe(false);
+ const html=readFileSync('src/web/index.html','utf8'),nav=html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/u)![1];
+ for(const page of Object.keys(routeOptions.pages))expect(nav).toContain(`<a href="/${page}" data-page="${page}">`);
+ expect(nav).not.toContain('<button');expect(nav).not.toContain('disabled');
 });

@@ -1,6 +1,7 @@
 import {validateOperationSplits} from './operation-splits';
 import { createHash } from 'node:crypto';
 import {cryptoHistorySchema} from './crypto-history';
+import {validateInvestmentBinding} from './investments';
 import type { EncryptedDatabase } from '@/server/db/database';
 import { changeState, initialState, isCashflowRow, mutationSchema, reportSchema, stateSchema, type WorkspaceReport, type WorkspaceState } from './model';
 import {inheritNewRefundCorrections,normalizeReportCategories,normalizeWorkspaceCategories} from './category-policy';
@@ -55,6 +56,8 @@ export class WorkspaceStore {
     if(existing&&report.cryptoHistory===undefined)report.cryptoHistory=(await this.read()).report.cryptoHistory;
     if(existing&&report.brokerage===undefined)report.brokerage=(await this.read()).report.brokerage;
     if(existing&&report.nearLedger===undefined)report.nearLedger=(await this.read()).report.nearLedger;
+    if(existing&&report.investments===undefined)report.investments=(await this.read()).report.investments;
+    if(report.investments)validateInvestmentBinding(report,report.investments);
     const payload = JSON.stringify(report), digest = createHash('sha256').update(payload).digest('hex');
     if (existing) {
       const current = await this.read();
@@ -122,6 +125,8 @@ export class WorkspaceStore {
     if(report.cryptoHistory===undefined)report.cryptoHistory=(await this.read()).report.cryptoHistory;
     if(report.brokerage===undefined)report.brokerage=(await this.read()).report.brokerage;
     if(report.nearLedger===undefined)report.nearLedger=(await this.read()).report.nearLedger;
+    if(report.investments===undefined)report.investments=(await this.read()).report.investments;
+    if(report.investments)validateInvestmentBinding(report,report.investments);
     if(report.version!==2)throw new Error('RECONCILIATION_VERSION_REQUIRED');
     const state=stateSchema.parse(overlay),ids=new Set(report.rows.map(r=>r.id));
     if(ids.size!==report.rows.length)throw new Error('DUPLICATE_REPORT_ROW');
