@@ -964,8 +964,6 @@ document.addEventListener('click',async event=>{
  if(bpState&&!event.target.closest('.bp-popover,.bp-range-trigger'))bpClose();
  if(!event.target.closest('.period-control'))closePeriodPicker();
  const b=event.target.closest('button');if(!b||b.disabled)return;
- if(b.dataset.waveView){await navigate({waveView:b.dataset.waveView,waveStatus:'all',focus:`[data-wave-view="${b.dataset.waveView}"]`});return;}
- if(b.hasAttribute('data-wave-root')){waveRoot=b.dataset.waveRoot;render();return;}
  if(b.dataset.waveEvidence){await navigate({waveStatus:b.dataset.waveEvidence,...(b.dataset.waveEvidence==='pending'?{period:'all'}:{})});return;}
  if(b.hasAttribute('data-bp-open')){const row=b.closest('.budget-period');if(bpState?.row===row)bpClose(true);else bpOpen(row);return;}
  if(b.dataset.bpYear){bpState.right=b.dataset.bpYear;const label=b.getAttribute('aria-label');bpRender();bpState.row.querySelector(`.bp-popover [aria-label="${label}"]`)?.focus({preventScroll:true});return;}
@@ -1004,7 +1002,7 @@ document.addEventListener('click',async event=>{
 });
 document.addEventListener('click',event=>{if(!event.target.closest('#wave-filters')&&$('#wave-filters'))$('#wave-filters').open=false;});
 document.addEventListener('wave-open',event=>showPanel({type:'wave',id:event.detail}));
-document.addEventListener('wave-root-select',event=>{waveRoot=event.detail;render();$('#wave-root')?.focus();});
+document.addEventListener('wave-root-select',event=>{waveRoot=event.detail;render();$('.wv-detail:not([hidden]) h2')?.focus({preventScroll:true});});
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&$('#wave-filters')?.open){event.preventDefault();$('#wave-filters').open=false;$('#wave-filters summary').focus();return;}
  if(event.key==='Escape'&&bpState){event.preventDefault();bpClose(true);return;}
@@ -1022,7 +1020,6 @@ document.addEventListener('input',event=>{
  if(event.target.id==='collection-search'){const caret=event.target.selectionStart;collectionQuery=event.target.value;render();$('#collection-search').focus();$('#collection-search').setSelectionRange(caret,caret);navigation.remember();}
 });
 document.addEventListener('change',async event=>{
- if(event.target.id==='wave-root'){waveRoot=event.target.value;render();$('#wave-root').focus();return;}
  if(event.target.id==='wave-account'){waveAccount=event.target.value;waveLimit=60;waveUnknownLimit=30;render();$('#wave-account').focus();}
  if(event.target.id==='wave-status'){waveStatus=event.target.value;waveLimit=60;waveUnknownLimit=30;render();$('#wave-status')?.focus();}
  if(event.target.name==='budgetFromMonth'||event.target.name==='budgetToMonth'){const row=event.target.closest('.budget-period'),kind=event.target.name.slice(0,-5),year=row?.querySelector(`[name=${kind}Year]`);if(year&&!event.target.value&&kind==='budgetTo')year.value='';else if(year&&event.target.value&&!year.value)year.value=row.querySelector('[name=budgetFromYear]')?.value||String(new Date().getFullYear());}
