@@ -1636,6 +1636,17 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 @media(max-width:700px){.capital-card+.capital-card{margin-top:24px}.capital-chart{height:260px}.capital-card-net-worth .capital-chart{height:220px}.capital-legend-item{min-height:30px;padding:0 10px}}
 @media(prefers-reduced-motion:reduce){.capital-legend-item{transition:none}}
 @media print{.capital-chart-tip{display:none!important}.capital-legend-item{border-style:solid}}
+/* Capital history loads after the first render (MW-043): a skeleton keeps the charts' place, with one status line. */
+.capital-skeleton{position:relative;overflow:hidden;border-radius:10px;background:repeating-linear-gradient(to bottom,transparent 0 63px,#eef3f0 63px 64px)}
+.capital-skeleton::before{content:"";position:absolute;inset:16% 8px 28px 0;background:linear-gradient(to bottom,#e8efeb,rgba(232,239,235,.2));clip-path:polygon(0 74%,9% 67%,18% 71%,28% 52%,38% 58%,48% 43%,58% 50%,68% 35%,78% 41%,88% 24%,100% 29%,100% 100%,0 100%)}
+.capital-skeleton::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.75) 50%,transparent 80%);transform:translateX(-100%);animation:capital-shimmer 1.6s ease-in-out infinite}
+@keyframes capital-shimmer{to{transform:translateX(100%)}}
+.capital-loading{position:absolute;top:50%;left:50%;display:inline-flex;align-items:center;gap:9px;margin:0;padding:8px 15px;border-radius:999px;background:#fff;box-shadow:0 0 0 1px #e3ebe6,0 10px 26px -12px rgba(22,57,52,.3);font-size:12.5px;font-weight:550;color:var(--muted);white-space:nowrap;transform:translate(-50%,-50%)}
+.capital-loading i{width:14px;height:14px;flex:none;border:2px solid #d3e2da;border-top-color:var(--green);border-radius:50%;animation:capital-spin .8s linear infinite}
+@keyframes capital-spin{to{transform:rotate(360deg)}}
+.capital-failed{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:16px;padding:18px 20px;border-radius:12px;background:#f6f9f7;font-size:13px;color:var(--muted)}
+.capital-failed p{margin:0}
+@media(prefers-reduced-motion:reduce){.capital-skeleton::after,.capital-loading i{animation:none}}
 /* Full-history Waves: one shared quantitative flow, native controls and evidence rows. */
 .wave-flow-toolbar{display:flex;align-items:end;gap:20px;flex-wrap:wrap;margin-bottom:18px}
 .wave-view-toggle{display:flex;border-bottom:1px solid var(--line,#dce3e7);gap:20px;align-self:end}
@@ -1714,16 +1725,19 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .ov-dashboard .ov-hero-amount{display:flex;align-items:baseline;margin:0;font-size:56px;font-weight:650;letter-spacing:-2.1px;line-height:1;font-variant-numeric:tabular-nums}
 .ov-currency{margin-right:3px;font-size:.6em;font-weight:500;letter-spacing:0;color:var(--muted)}
 .ov-hero-link{padding:0;text-align:left}.ov-hero-link:hover .ov-hero-amount{color:var(--green)}
-.ov-parts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 34px;margin:0}
-.ov-parts>button,.ov-parts>.ov-crypto-group>button{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;padding:0;text-align:left}
-.ov-parts>.ov-crypto-group{display:flex;align-items:flex-end;gap:2px}
+.ov-parts{--amount:21px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 34px;margin:0}
+.ov-parts>button,.ov-parts>.ov-crypto-group>button[data-action=crypto]{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;padding:0;text-align:left}
+.ov-parts>.ov-crypto-group{display:flex;align-items:flex-end;gap:10px}
 .ov-parts span{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .ov-parts span::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--ov-b0)}
 .ov-parts .ov-group-ibkr span::before{background:#e87822}
 .ov-parts .ov-crypto-group span::before{background:var(--ov-c0)}
-.ov-parts strong{font-size:21px;font-weight:650;letter-spacing:-.5px;line-height:1.15;font-variant-numeric:tabular-nums}
-.ov-parts>button:hover span,.ov-parts>.ov-crypto-group>button:hover span{color:var(--green)}
-.ov-parts .crypto-refresh{margin-bottom:-5px}
+.ov-parts strong{font-size:var(--amount);font-weight:650;letter-spacing:-.5px;line-height:1.15;font-variant-numeric:tabular-nums}
+.ov-parts>button:hover span,.ov-parts>.ov-crypto-group>button[data-action=crypto]:hover span{color:var(--green)}
+.ov-parts button.crypto-refresh{display:inline-flex;align-items:center;justify-content:center;flex:0 0 30px;width:30px;height:30px;padding:0;margin-bottom:calc(var(--amount) * .575 - 15px);border:1px solid #d9e4dd;background:#fff;color:var(--muted);box-shadow:0 1px 2px rgba(24,57,66,.06)}
+.ov-parts button.crypto-refresh svg{width:16px;height:16px;stroke-width:1.8}
+.ov-parts button.crypto-refresh:hover,.ov-parts button.crypto-refresh.is-loading{border-color:#bcd5c8;background:var(--ov-card-soft);color:var(--green)}
+@media(pointer:coarse){.ov-parts button.crypto-refresh{flex-basis:36px;width:36px;height:36px;margin-bottom:calc(var(--amount) * .575 - 18px)}}
 .ov-flow-legend span::before{content:none}
 .ov-flow-legend .ov-dot{width:8px;height:8px}
 .ov-dashboard .ov-alloc,.ov-dashboard .ov-flowbar{display:block;height:12px;margin:0}
@@ -1761,7 +1775,7 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
  .ov-capital .ov-share{grid-column:3;grid-row:2;align-self:start}
  .ov-capital .ov-holding:has(.ov-share:empty) strong{grid-row:1/3;align-self:center}
 }
-@media(max-width:1120px){.ov-dashboard{column-gap:16px}.ov-card,.ov-dashboard>.period-flow{padding:20px}.ov-dashboard .ov-hero-amount{font-size:48px}.ov-parts{gap:12px 26px}.ov-parts strong{font-size:19px}.ov-history{margin-top:16px}}
+@media(max-width:1120px){.ov-dashboard{column-gap:16px}.ov-card,.ov-dashboard>.period-flow{padding:20px}.ov-dashboard .ov-hero-amount{font-size:48px}.ov-parts{--amount:19px;gap:12px 26px}.ov-history{margin-top:16px}}
 @media(max-width:900px){.ov-capital .ov-holdings{grid-template-columns:minmax(0,1fr)}.ov-capital .ov-holding:nth-child(2){border-top:1px solid #edf2ee}.ov-dashboard{grid-template-columns:minmax(0,1fr);grid-template-rows:none;row-gap:14px}.ov-summary{grid-row:auto;display:block}.ov-history{grid-row:auto;margin-top:0}}
-@media(max-width:700px){.ov-card,.ov-dashboard>.period-flow{padding:18px 16px;border-radius:18px}.ov-dashboard .ov-hero-amount{font-size:42px;letter-spacing:-1.5px}.ov-parts{gap:10px 20px}.ov-parts strong{font-size:18px}.ov-scope button{padding:0 8px}}
+@media(max-width:700px){.ov-card,.ov-dashboard>.period-flow{padding:18px 16px;border-radius:18px}.ov-dashboard .ov-hero-amount{font-size:42px;letter-spacing:-1.5px}.ov-parts{--amount:18px;gap:10px 20px}.ov-scope button{padding:0 8px}}
 @media print{.ov-card{box-shadow:none}}

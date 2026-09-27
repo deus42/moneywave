@@ -1,0 +1,72 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import type {Server} from 'node:http';
+import {openEncryptedDatabase,type EncryptedDatabase} from '@/server/db/database';
+import {applyMigrations} from '@/server/db/migrations';
+import {WorkspaceStore} from '@/server/workspace/store';
+import {reportSchema} from '@/server/workspace/model';
+import {FinanceCenters} from '@/server/read-model/finance-centers';
+import {createWorkspaceServer} from '@/server/workspace/http';
+
+const key=Buffer.alloc(32,91);
+const fixture=()=>reportSchema.parse({version:2,coverage:{start:'2090-01-01',end:'2090-01-31',generatedAt:'2090-02-01'},ledgerDigest:'synthetic',sources:[],collections:[],plan:{},rows:[],months:[{month:'2090-01',income:50000,tax:0,bank:0,netSpending:0,grossSpending:0,partial:false}]});
+const opening=(db:EncryptedDatabase,date:string,minor:number)=>db.run("INSERT INTO cash_opening_balances(account_id,opening_date,balance_minor,currency,evidence_kind) VALUES('synthetic-cash',?,?,'EUR','user_asserted')",[date,minor]);
+type Point={asOf:string;knownMinor:string};
+
+describe('capital history cache (synthetic only)',()=>{
+ let root:string,db:EncryptedDatabase,store:WorkspaceStore,day:string,runs:number,fail:boolean;
+ const servers:Server[]=[];
+ const now=()=>new Date(`${day}T12:00:00Z`);
+ async function start(extra:{warmCapitalHistory?:boolean}={}){
+  const centers=new FinanceCenters(db,now);
+  const counted={capital:centers.capital.bind(centers),capitalHistory:(...args:Parameters<FinanceCenters['capitalHistory']>)=>{runs++;if(fail)return Promise.reject(new Error('SYNTHETIC_FAILURE'));return centers.capitalHistory(...args);}};
+  const server=createWorkspaceServer({store,centers:counted,now,staticDirectory:resolve('src/web'),sourceCurrent:true,...extra});servers.push(server);
+  await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));const address=server.address();if(!address||typeof address==='string')throw new Error('NO_ADDRESS');
+  const origin=`http://127.0.0.1:${address.port}`,Cookie=(await fetch(origin)).headers.get('set-cookie')!.split(';')[0];
+  return {history:async()=>{const response=await fetch(origin+'/api/capital-history',{headers:{Cookie}});return {status:response.status,points:response.ok?await response.json() as Point[]:[]};}};
+ }
+ beforeEach(async()=>{
+  day='2090-03-12';runs=0;fail=false;
+  root=await mkdtemp(join(tmpdir(),'moneywave-capital-cache-'));db=await openEncryptedDatabase(join(root,'test.db'),key);await applyMigrations(db);
+  await db.run("INSERT INTO providers(id,code,display_name) VALUES('synthetic-provider','cash','SYNTHETIC cash')");
+  await db.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name) VALUES('synthetic-cash','synthetic-provider','PERSONAL','cash','EUR','SYNTHETIC EUR')");
+  await opening(db,'2090-01-01',10000);
+  store=new WorkspaceStore(db,now);await store.seed(fixture());
+ });
+ afterEach(async()=>{
+  for(const server of servers.splice(0))await new Promise<void>(done=>server.close(()=>done()));
+  await db.close();await rm(root,{recursive:true,force:true});
+ });
+
+ it('computes once for repeated and concurrent reads of unchanged data',async()=>{
+  const {history}=await start();
+  const [a,b]=await Promise.all([history(),history()]),c=await history();
+  expect(runs).toBe(1);expect(b.points).toEqual(a.points);expect(c.points).toEqual(a.points);
+  expect(a.points.at(-1)).toMatchObject({asOf:'2090-03-12',knownMinor:'10000'});
+ });
+ it('recomputes after a change through the same connection, through another connection and on a new day',async()=>{
+  const {history}=await start();
+  await history();expect(runs).toBe(1);
+  await db.run("UPDATE cash_opening_balances SET balance_minor=12000 WHERE account_id='synthetic-cash'");
+  expect((await history()).points.at(-1)?.knownMinor).toBe('12000');expect(runs).toBe(2);
+  const other=await openEncryptedDatabase(join(root,'test.db'),key);
+  try{await other.run("UPDATE cash_opening_balances SET balance_minor=15000 WHERE account_id='synthetic-cash'");}finally{await other.close();}
+  expect((await history()).points.at(-1)?.knownMinor).toBe('15000');expect(runs).toBe(3);
+  day='2090-03-13';
+  expect((await history()).points.at(-1)?.asOf).toBe('2090-03-13');expect(runs).toBe(4);
+  await history();expect(runs).toBe(4);
+ });
+ it('drops a failed computation instead of caching the failure',async()=>{
+  const {history}=await start();fail=true;
+  expect((await history()).status).toBe(400);
+  fail=false;
+  expect((await history()).status).toBe(200);expect(runs).toBe(2);
+ });
+ it('warms the cache when the server starts listening, so the first read reuses it',async()=>{
+  const {history}=await start({warmCapitalHistory:true});
+  await vi.waitFor(()=>expect(runs).toBe(1));
+  expect((await history()).points.at(-1)?.knownMinor).toBe('10000');expect(runs).toBe(1);
+ });
+});

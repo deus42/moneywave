@@ -23,6 +23,15 @@ export class WorkspaceStore {
   constructor(private readonly db: EncryptedDatabase, private readonly now = () => new Date()) {}
   cashAccounts(){return cashAccounts(this.db);}
   cashHistory(){return cashHistory(this.db,this.now().toISOString().slice(0,10));}
+  /** Cheap change stamp for read caches: the workspace revision and report, commits by other database connections
+      (data_version) and every change made through this connection (total_changes). */
+  async version():Promise<string> {
+    const row = await this.db.get<{revision:number;digest:string;dataVersion:number;changes:number}>(`
+      SELECT s.revision, s.report_digest AS digest, (SELECT data_version FROM pragma_data_version) AS dataVersion,
+        total_changes() AS changes FROM workspace_state s WHERE s.id=1`);
+    if (!row) throw new Error('WORKSPACE_NOT_INITIALIZED');
+    return `${row.revision}:${row.digest}:${row.dataVersion}:${row.changes}`;
+  }
   async read() {
     const row = await this.db.get<{revision:number; state:string; report:string; digest:string}>(`
       SELECT s.revision, s.payload_json AS state, r.payload_json AS report, r.digest

@@ -19,6 +19,24 @@ function render(){
  return Object.fromEntries(Object.entries(summary).map(([key,value])=>[key,value.replace(/[\u00a0\u202f]/gu,' ')])) as Summary;
 }
 const row=(html:string,name:string)=>html.split('<button class="ov-holding"').find(part=>part.includes(`<span class="ov-holding-title">${name}</span>`))!;
+const placeholder=(state:string)=>runInNewContext(source.slice(source.indexOf('function historyPlaceholder('),source.indexOf('function cryptoRefreshButton('))+`\nhistoryPlaceholder(${JSON.stringify(state)},'<div class="ov-scope"></div>')`,{}) as string;
+
+describe('overview history placeholder',()=>{
+ it('holds both chart places with a skeleton and one status line while capital history loads',()=>{
+  const html=placeholder('loading');
+  expect(html).toContain('<section class="ov-card ov-history is-loading" aria-busy="true">');
+  expect(html).toContain('<div class="ov-scope"></div>');
+  expect(html.match(/class="capital-chart capital-skeleton" aria-hidden="true"/gu)).toHaveLength(2);
+  expect(html).toContain('capital-card-net-worth');expect(html).toContain('capital-card-components');
+  expect(html.match(/role="status"/gu)).toHaveLength(1);expect(html).toContain('Завантаження історії');
+ });
+ it('offers a retry after a failed load and renders nothing once the history is ready',()=>{
+  const html=placeholder('failed');
+  expect(html).toContain('role="alert"');expect(html).toContain('data-action="retryCapitalHistory"');
+  expect(html).not.toContain('ov-scope');expect(html).not.toContain('capital-skeleton');
+  expect(placeholder('ready')).toBe('');
+ });
+});
 
 describe('overview holdings',()=>{
  it('colours cash (bank accounts and physical cash) green by size, IBKR orange and crypto purple',()=>{
@@ -36,6 +54,12 @@ describe('overview holdings',()=>{
   expect(groups).toContain('<button data-action="accounts" class="ov-group-cash"><span>Кеш ↗</span><strong data-account-total>€17 700</strong></button>');
   expect(groups).toContain('<button class="ov-group-ibkr" data-provider="Interactive Brokers"><span>IBKR ↗</span><strong>€75</strong></button>');
   expect(groups).toContain('<button data-action="crypto"><span>Крипто ↗</span><strong>€21 000</strong></button><button class="crypto-refresh"></button>');
+ });
+ it('keeps the price refresh a centred round button instead of stacking it like the crypto link',()=>{
+  const css=readFileSync('src/web/style.css','utf8');
+  expect(css).toContain('.ov-parts>.ov-crypto-group>button[data-action=crypto]{display:flex;flex-direction:column;');
+  expect(css).not.toContain('.ov-parts>.ov-crypto-group>button{');
+  expect(css).toContain('.ov-parts button.crypto-refresh{display:inline-flex;align-items:center;justify-content:center;');
  });
  it('keeps the provider key for detail, flags partial valuation and shortens crypto provenance',()=>{
   const {list}=render();

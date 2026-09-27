@@ -101,17 +101,23 @@ function failure(error) {
 }
 async function reload() { workspace=await api('/api/workspace');loadCapitalHistory();await selectPeriod(period); }
 // Capital history only feeds the overview charts: never block a chapter's first render on it.
-let capitalHistoryRequest=0,capitalHistoryRenderPending=false;
+let capitalHistoryRequest=0,capitalHistoryRenderPending=false,capitalHistoryState='loading';
 function renderCapitalHistory(){if(!view||page!=='overview'||!detailPage.hidden)return;const y=window.scrollY;render();window.scrollTo(0,y);}
 function loadCapitalHistory(){
  const token=++capitalHistoryRequest,before=capitalHistory;
+ if(!capitalHistory.length)capitalHistoryState='loading';
  return api('/api/capital-history').then(points=>{
   // A newer request, or a refresh that already replaced the history, wins.
   if(token!==capitalHistoryRequest||capitalHistory!==before)return;
-  capitalHistory=points;
+  capitalHistory=points;capitalHistoryState='ready';
   if($('#period-popover')&&!$('#period-popover').hidden){capitalHistoryRenderPending=true;return;}
   renderCapitalHistory();
- }).catch(error=>{if(token===capitalHistoryRequest)failure(error);});
+ }).catch(error=>{
+  if(token!==capitalHistoryRequest)return;
+  // Without earlier points the overview offers a retry in place of the charts; elsewhere, or over stale charts, the notice explains.
+  if(!capitalHistory.length){capitalHistoryState='failed';renderCapitalHistory();}
+  if(capitalHistory.length||page!=='overview')failure(error);
+ });
 }
 async function mutate(change) {
   const buttons=detailPage.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
@@ -291,10 +297,18 @@ function overview() {
  const capital=`<section class="ov-card ov-summary ov-capital"><div class="ov-row ov-row-a ov-card-head"><div class="ov-card-title"><h2>${c.asOf===view.currentCapital.asOf?'Net Worth':'Net Worth на кінець періоду'}</h2><span>на ${date(c.asOf)}</span></div></div><div class="ov-row ov-row-b"><div class="capital-amount ov-hero-amount" data-private>${hero(total)}</div></div><div class="ov-row ov-row-c">${summary.groups}</div><div class="ov-row ov-row-d">${summary.bar}</div><div class="ov-row ov-row-e">${summary.list}</div></section>`;
  const head=`<div class="ov-row ov-row-a ov-card-head"><div class="ov-card-title"><h2>Дохід</h2><span>${date(range.from)} — ${date(range.to)}${view.months.length&&view.partial?' · часткові дані':''}</span></div><button class="link" data-action="monthly">Деталі ↗</button></div>`;
  const income=view.months.length?`<div class="ov-row ov-row-b"><button class="ov-hero-link" data-action="monthly"><span class="ov-hero-amount" data-private>${hero(euro(view.manualOnly?null:view.income))}</span></button></div><div class="ov-row ov-row-c">${legend}</div><div class="ov-row ov-row-d">${flow}</div><div class="ov-row ov-row-e month-lines">${flowLine('Особисті витрати',view.net,'','spending',dot('k-spend'),spendComparison())}${flowLine(view.fx===null?'Податки й комісії':'Податки, комісії й FX',view.manualOnly?null:costsAll,'','costs',dot('k-cost'),costsNote())}${flowLine('Залишок доходу',view.manualOnly?null:rest,'ov-remainder'+(rest<0?' red':''),'monthly',dot('k-rest'))}${view.manualOnly?'<p class="quiet">Лише ручні оплати</p>':savingsLine()}</div>`:`<div class="ov-row ov-row-b">${periodEmpty()}</div>`;
- return heading('Огляд')+`<div class="ov-dashboard">${capital}<section class="ov-card ov-summary ov-income period-flow">${head}${income}</section>${history?`<section class="ov-card ov-history"><div class="ov-card-head"><div class="ov-card-title"><h2>Історія</h2></div>${scope}</div>${capitalChartCard('net-worth','Net Worth')}${capitalChartCard('components','Склад капіталу')}</section>`:''}</div>`;
+ return heading('Огляд')+`<div class="ov-dashboard">${capital}<section class="ov-card ov-summary ov-income period-flow">${head}${income}</section>${history?`<section class="ov-card ov-history"><div class="ov-card-head"><div class="ov-card-title"><h2>Історія</h2></div>${scope}</div>${capitalChartCard('net-worth','Net Worth')}${capitalChartCard('components','Склад капіталу')}</section>`:historyPlaceholder(capitalHistoryState,scope)}</div>`;
 }
 
 let refreshingCrypto=false;
+/** History card while capital history is still computing (a skeleton that keeps the charts' place) or failed to load. */
+function historyPlaceholder(state,scope){
+ const head=`<div class="ov-card-head"><div class="ov-card-title"><h2>Історія</h2></div>${state==='loading'?scope:''}</div>`;
+ if(state==='failed')return `<section class="ov-card ov-history">${head}<div class="capital-failed" role="alert"><p>Не вдалося завантажити історію</p><button type="button" class="link" data-action="retryCapitalHistory">Повторити</button></div></section>`;
+ if(state!=='loading')return '';
+ const card=(kind,title,status)=>`<figure class="capital-card capital-card-${kind}"><figcaption class="capital-card-head"><h3>${title}</h3></figcaption><div class="capital-plot"><div class="capital-chart capital-skeleton" aria-hidden="true"></div>${status?'<p class="capital-loading" role="status"><i aria-hidden="true"></i>Завантаження історії</p>':''}</div></figure>`;
+ return `<section class="ov-card ov-history is-loading" aria-busy="true">${head}${card('net-worth','Net Worth',true)}${card('components','Склад капіталу',false)}</section>`;
+}
 function cryptoRefreshButton(c=selectedCapital()){
  if(!view.cryptoQuoteRefresh||c.asOf!==view.currentCapital.asOf||!c.crypto.length)return '';
  return `<button type="button" class="crypto-refresh${refreshingCrypto?' is-loading':''}" data-action="refreshCrypto" aria-label="Оновити курси криптовалют" title="Оновити курси криптовалют" aria-busy="${refreshingCrypto}" ${refreshingCrypto?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1.2L20 9M4 15l2.3 3.2A7 7 0 0 0 17.9 17"/></svg></button>`;
@@ -321,7 +335,7 @@ async function refreshCrypto(allRates=false){
   quotesUpdated=!allRates||result.fx==='updated'||result.crypto==='updated'||['updated','partial'].includes(result.indices);
   const selected=period,token=generation;
   const [updated,chart]=await Promise.all([api(`/api/period?period=${encodeURIComponent(selected)}`),api('/api/capital-history')]);
-  capitalHistory=chart;
+  capitalHistory=chart;capitalHistoryState='ready';
   if(selected===period&&token===generation){
    view={...view,capital:updated.capital,currentCapital:updated.currentCapital,cryptoQuoteTime:updated.cryptoQuoteTime,marketRates:updated.marketRates};
    render();if(activePanel?.type==='crypto')open('Крипто',cryptoBox());
@@ -985,7 +999,7 @@ document.addEventListener('click',async event=>{
  if(b.dataset.nearPage){nearLedgerPage=Math.max(0,nearLedgerPage+Number(b.dataset.nearPage));open('Крипто',cryptoBox());return;}
  if(b.dataset.provider){showPanel({type:'accounts',provider:b.dataset.provider});return;}
  if(b.dataset.delete){await mutate({action:'deleteCollection',id:b.dataset.delete});return;}
- const actions={capitalHistoryScope:()=>{capitalFullHistory=!capitalFullHistory;render();},pauseMarket,clearWaveFilters:()=>{waveAccount='';waveQuery='';waveLimit=60;waveUnknownLimit=30;render();$('#wave-search').focus();},moreWaves:()=>{waveLimit+=60;render();},moreUnknownWaves:()=>{waveUnknownLimit+=30;render();},newExpense:()=>showPanel({type:'cashExpense',id:null}),deleteExpense:()=>deleteCashExpense(),back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'}),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),reviewTransfers:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'review',transactionProvider:'',transactionLimit:80}),budgetOver:()=>navigate({page:'budget',budgetSort:'difference',budgetSortDirection:'desc'}),crypto:()=>showPanel({type:'crypto'}),refreshCrypto,refreshMarketRates:()=>refreshCrypto(true),periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'})};
+ const actions={capitalHistoryScope:()=>{capitalFullHistory=!capitalFullHistory;render();},retryCapitalHistory:()=>{loadCapitalHistory();render();},pauseMarket,clearWaveFilters:()=>{waveAccount='';waveQuery='';waveLimit=60;waveUnknownLimit=30;render();$('#wave-search').focus();},moreWaves:()=>{waveLimit+=60;render();},moreUnknownWaves:()=>{waveUnknownLimit+=30;render();},newExpense:()=>showPanel({type:'cashExpense',id:null}),deleteExpense:()=>deleteCashExpense(),back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'}),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),reviewTransfers:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'review',transactionProvider:'',transactionLimit:80}),budgetOver:()=>navigate({page:'budget',budgetSort:'difference',budgetSortDirection:'desc'}),crypto:()=>showPanel({type:'crypto'}),refreshCrypto,refreshMarketRates:()=>refreshCrypto(true),periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'})};
  if(actions[b.dataset.action])await actions[b.dataset.action]();
 });
 document.addEventListener('click',event=>{if(!event.target.closest('#wave-filters')&&$('#wave-filters'))$('#wave-filters').open=false;});

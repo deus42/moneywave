@@ -19,7 +19,7 @@ const database = await getDatabase();
 const store = new WorkspaceStore(database);
 const {report} = await store.read();
 const sourceCurrent = report.ledgerDigest === await ledgerFingerprint(database);
-const server = createWorkspaceServer({store,centers:new FinanceCenters(database),waves:new WorkspaceWavesReader(database),crypto:new CryptoStore(database),indexQuotes:new PublicIndexQuotes(join(dirname(database.path),'public-index-quotes.json')),fxQuotes:new PublicFxQuotes(join(dirname(database.path),'public-fx-quotes.json')),cryptoQuotes:new PublicCryptoQuotes(join(dirname(database.path),'public-crypto-quotes.json')),staticDirectory:resolve('src/web'),sourceCurrent,tailscale:remoteOrigin && remoteLogin ? {origin:remoteOrigin,login:remoteLogin} : undefined});
+const server = createWorkspaceServer({store,centers:new FinanceCenters(database),warmCapitalHistory:true,waves:new WorkspaceWavesReader(database),crypto:new CryptoStore(database),indexQuotes:new PublicIndexQuotes(join(dirname(database.path),'public-index-quotes.json')),fxQuotes:new PublicFxQuotes(join(dirname(database.path),'public-fx-quotes.json')),cryptoQuotes:new PublicCryptoQuotes(join(dirname(database.path),'public-crypto-quotes.json')),staticDirectory:resolve('src/web'),sourceCurrent,tailscale:remoteOrigin && remoteLogin ? {origin:remoteOrigin,login:remoteLogin} : undefined});
 server.listen(port,'127.0.0.1',()=> console.log(`MoneyWave http://127.0.0.1:${port}/`));
 server.on('error',async () => { console.error('WORKSPACE_LISTEN_FAILED'); await database.close(); process.exitCode=1; });
 for (const signal of ['SIGINT','SIGTERM'] as const) process.on(signal,()=>server.close(async () => {await database.close();process.exit(0);}));
