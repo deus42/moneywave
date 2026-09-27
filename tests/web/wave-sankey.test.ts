@@ -461,8 +461,8 @@ it('adds the original currency or token quantity beside EUR on node labels, and 
 
 it('merges configured intermediary identities while retaining the original counterparties in details',()=>{
  const data=syntheticFlow();for(const l of data.flow!.links)l.inPeriod=true;
- data.intermediaryGroups=[{id:'intermediary',label:'Посередник',providers:['synthetic-helper'],names:['SYNTHETIC A','SYNTHETIC B']}];
- data.accounts.push({id:'helper',name:'SYNTHETIC A',provider:'synthetic-helper',currency:'MULTI',scope:'OWNER_CONFIRMED_ROUTE',type:'declared_custody',visualInstitution:{id:'intermediary',label:'Посередник'}});
+ Object.assign(data,{intermediaryGroups:[{id:'intermediary',label:'Посередник',providers:['synthetic-helper'],names:['SYNTHETIC A','SYNTHETIC B']}]});
+ data.accounts.push(Object.assign({id:'helper',name:'SYNTHETIC A',provider:'synthetic-helper',currency:'MULTI',scope:'OWNER_CONFIRMED_ROUTE',type:'declared_custody'},{visualInstitution:{id:'intermediary',label:'Посередник'}}));
  data.routes[0]!.intermediaries=['SYNTHETIC A'];data.routes[1]!.intermediaries=['SYNTHETIC B'];
  const o=option(data);expect(o.series[0]!.data.filter(n=>n.identity==='bank:intermediary')).toHaveLength(1);
  expect(o.series[0]!.data.some(n=>n.identity==='intermediary:SYNTHETIC B')).toBe(false);
@@ -483,9 +483,9 @@ it('labels the business bank with the same salary principal as the payer, indepe
 it('uses estimated attribution once, with an approximation marker and unchanged canonical statistics',()=>{
  const data=syntheticFlow(),canonical=structuredClone(data.flow!),stats=invoke('JSON.stringify(waveFlowStats(data),(_,v)=>typeof v==="bigint"?v.toString():v instanceof Map?[...v]:v)',{data});
  const flow=structuredClone(canonical);flow.links[0]!.status='owner_estimate';
- data.estimatedFlow={flow,entries:[],routes:[],estimates:[],missing:[],coverage:[]};
+ Object.assign(data,{estimatedFlow:{flow,entries:[],routes:[],estimates:[],missing:[],coverage:[]}});
  const edges=allEdges(option(data));expect(edges.filter(e=>e.memberIds.includes(flow.links[0]!.id))).not.toHaveLength(0);
- expect(edges.reduce((n,e)=>n+Math.round(e.value*100),0)).toBe(allEdges(option({...data,estimatedFlow:undefined})).reduce((n,e)=>n+Math.round(e.value*100),0));
+ expect(edges.reduce((n,e)=>n+Math.round(e.value*100),0)).toBe(allEdges(option(Object.assign({...data},{estimatedFlow:undefined}))).reduce((n,e)=>n+Math.round(e.value*100),0));
  const o=option(data),marked=allEdges(o).find(e=>(e as Edge&{status:string}).status==='owner_estimate');
  expect(marked).toBeDefined();expect(o.tooltip.formatter({dataType:'edge',data:marked})).toContain('≈');
  const detail=invoke('renderFlowDetail(data,"root:pay1")',{data}) as string;expect(detail).toContain('≈ оціночний шлях');expect(detail).toContain('data-wave-route=');expect(detail).not.toContain('data-wave=');
