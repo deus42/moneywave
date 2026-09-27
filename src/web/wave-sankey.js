@@ -143,6 +143,9 @@ export function waveSankeyOption(data,{root='',account='',query='',hidden=false,
   let path=[l.from,l.to];
   const hops=source?.sourceRoute.slice(0,-1).map(visualProvider).filter((p,i,all)=>!i||p!==all[i-1])??[],destination=accountMap.get(l.to);
   if(source&&source.direction==='credit'&&l.creditIds.includes(source.id)&&hops.some(p=>p!==(destination?institution(destination):null)))path=[...hops.map((p,i)=>declaredId(i===0&&p==='privatbank'?source.origin??provider(p):provider(p),p)),l.to];
+  // Through a named intermediary, a multi-leg transfer's junction is the intermediary: each sender pays it and it pays the receiver.
+  else if(via&&l.to.startsWith('junction:'))return [{...l,to:declaredId(via),declaredHop:true}];
+  else if(via&&l.from.startsWith('junction:'))return [{...l,from:declaredId(via),declaredHop:false}];
   else if(via&&l.creditIds.length)path=[l.from,declaredId(via),l.to];
   // The last hop reaches the observed credit; only the hops before it are declared.
   return path.slice(1).map((to,i)=>({...l,from:path[i],to,declaredHop:path.length>2&&i<path.length-2}));
@@ -156,7 +159,7 @@ export function waveSankeyOption(data,{root='',account='',query='',hidden=false,
  }
  const name=id=>declaredNames.get(id)??(id.startsWith('payer:')?id.slice(6):id.startsWith('unspecified:')?`${bankLabel(id.slice(12),data)} · рахунок не вказано`:id.startsWith('bank:')?bankLabel(id.slice(5),data):id.startsWith('salary:')?`${rs.get(id.slice(7))?.label??'Зарплата'} · ${day(rs.get(id.slice(7))?.date)}`:id.startsWith('unknown:entry:')?hidden?'Отримувач без пари':`? ${data.entries.find(e=>e.id===id.slice(14))?.description??'Отримувач без даних'}`:accountName(data,id));
  const stamp=stamper(f.roots.filter(r=>r.inPeriod));
- const chartName=(id,compact=false)=>{if(id.startsWith('salary:')){const r=rs.get(id.slice(7));return compact?stamp(r?.date):`${r?.label??'Зарплата'} · ${stamp(r?.date)}`;}const a=data.accounts.find(a=>a.id===id);if(!a)return name(id);const siblings=data.accounts.filter(x=>x.provider===a.provider&&x.currency===a.currency&&x.scope===a.scope),suffix=siblings.length>1?` · ${siblings.findIndex(x=>x.id===id)+1}`:'';return a.scope==='OWNER_CONFIRMED_ROUTE'?a.name:a.provider==='privatbank'?`${a.scope==='SOLE_PROPRIETOR'?'ФОП':'Приват'} ${a.currency}${suffix}`:`${provider(a.provider)} ${a.currency}${suffix}`;};
+ const chartName=(id,compact=false)=>{if(id.startsWith('origin:'))return name(id).split(' · ')[0];if(id.startsWith('salary:')){const r=rs.get(id.slice(7));return compact?stamp(r?.date):`${r?.label??'Зарплата'} · ${stamp(r?.date)}`;}const a=data.accounts.find(a=>a.id===id);if(!a)return name(id);const siblings=data.accounts.filter(x=>x.provider===a.provider&&x.currency===a.currency&&x.scope===a.scope),suffix=siblings.length>1?` · ${siblings.findIndex(x=>x.id===id)+1}`:'';return a.scope==='OWNER_CONFIRMED_ROUTE'?a.name:a.provider==='privatbank'?`${a.scope==='SOLE_PROPRIETOR'?'ФОП':'Приват'} ${a.currency}${suffix}`:`${provider(a.provider)} ${a.currency}${suffix}`;};
  const rank=id=>{if(id.startsWith('salary:')||id.startsWith('payer:')||id.startsWith('origin:')||id==='unknown:source')return 0;const p=id.startsWith('declared-bank:')?id.slice(14).split(':')[0]:id.startsWith('bank:')?id.slice(5).split(':')[0]:id.startsWith('unspecified:')?id.slice(12).split(':')[0]:data.accounts.find(a=>a.id===id)?.provider;return ({privatbank:1,monobank:2,wise:3,revolut:3,cash:3,ibkr:1,near:4,zen:4,erste:5,binance:4,olya:3})[p]??4;};
  const edges=[];
  for(const l of grouped.values()){
@@ -196,6 +199,7 @@ export function waveSankeyOption(data,{root='',account='',query='',hidden=false,
  const salaryEdges=id=>id==='bank:privatbank:fop'?edges.filter(e=>e.target===id&&(e.source.startsWith('payer:')||e.source.startsWith('salary:'))):[];
  const headline=id=>salaryEdges(id).length?salaryEdges(id).reduce((n,e)=>n+e.value,0):value(id);
  const nativeText=id=>{
+  if(accountsOf(id).some(a=>accountMap.get(a)?.currency==='EUR'))return '';
   const outV=edges.filter(e=>e.source===id).reduce((n,e)=>n+e.value,0),inV=edges.filter(e=>e.target===id).reduce((n,e)=>n+e.value,0),sending=!salaryEdges(id).length&&outV>=inV,own=new Set(accountsOf(id)),source=/^(salary|payer|origin):/u.test(id);
   const members=new Set((salaryEdges(id).length?salaryEdges(id):edges.filter(e=>sending?e.source===id:e.target===id)).flatMap(e=>e.memberIds)),sums=new Map(),seen=new Set();
   for(const m of members){const l=linkMap.get(m);if(!l)continue;for(const entryId of source||!sending?l.creditIds:l.debitIds){const e=entryMap.get(entryId);if(seen.has(entryId))continue;seen.add(entryId);if(!e||e.currency==='EUR'||!source&&!own.has(e.accountId))continue;const n=BigInt(e.amountMinor),s=sums.get(e.currency)??{minor:0n,decimals:e.assetDecimals??(e.currency==='NEAR'?24:2)};s.minor+=n<0n?-n:n;sums.set(e.currency,s);}}

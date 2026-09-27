@@ -491,3 +491,32 @@ it('uses estimated attribution once, with an approximation marker and unchanged 
  const detail=invoke('renderFlowDetail(data,"root:pay1")',{data}) as string;expect(detail).toContain('≈ оціночний шлях');expect(detail).toContain('data-wave-route=');expect(detail).not.toContain('data-wave=');
  expect(data.flow).toEqual(canonical);expect(invoke('JSON.stringify(waveFlowStats(data),(_,v)=>typeof v==="bigint"?v.toString():v instanceof Map?[...v]:v)',{data})).toBe(stats);
 });
+
+it('routes a multi-sender transfer through its named intermediary in order: senders → intermediary → receiver',()=>{
+ const data=syntheticFlow(),f=data.flow!,base=f.links.find(l=>l.routeId==='first')!;for(const l of f.links)l.inPeriod=true;
+ data.routes.push({...data.routes[0]!,id:'multi',entryIds:[],intermediaries:['SYNTHETIC helper']});
+ const leg=(id:string,from:string,to:string,n:string,credit=false)=>({...base,id,routeId:'multi',from,to,eurMinor:n,creditIds:credit?['c1']:[],debitIds:credit?[]:['d1'],allocations:[{rootId:'root:pay1',eurMinor:n}]});
+ f.links.push(leg('m1','a','junction:multi','400'),leg('m2','c','junction:multi','600'),leg('m3','junction:multi','b','1000',true));
+ const o=option(data),edges=allEdges(o).filter(l=>l.memberIds.some(id=>['m1','m2','m3'].includes(id))),via='intermediary:SYNTHETIC helper';
+ const pairs=new Set(edges.map(l=>`${l.source} → ${l.target}`));
+ expect(pairs).toEqual(new Set(['bank:privatbank:fop → '+via,'bank:erste → '+via,via+' → bank:wise']));
+ const depth=(id:string)=>o.series[0]!.data.find(n=>n.identity===id)!.depth;
+ expect(depth('bank:privatbank:fop')).toBeLessThan(depth(via));expect(depth(via)).toBeLessThan(depth('bank:wise'));
+});
+
+it('names an income source briefly on the graph and keeps its full description in the tooltip',()=>{
+ const data=syntheticFlow();for(const l of data.flow!.links)l.inPeriod=true;
+ const r=data.flow!.roots.find(r=>r.id==='root:pay2')!;r.kind='external';r.label='SYNTHETIC Provider · compensation for a delay';
+ const o=option(data),node=o.series[0]!.data.find(n=>n.identity.startsWith('origin:external:'))!;
+ expect((node as unknown as {label:{formatter:string}}).label.formatter).toMatch(/^\{n\|SYNTHETIC Provider\}/u);
+ expect(o.tooltip.formatter({dataType:'node',data:{identity:node.identity}})).toContain('SYNTHETIC Provider · compensation for a delay');
+});
+
+it('keeps a bank that holds EUR on its EUR flow only, with other currencies left to details',()=>{
+ const data=syntheticFlow();for(const l of data.flow!.links)l.inPeriod=true;
+ data.accounts.push({...data.accounts[1]!,id:'b-usd',currency:'USD'});
+ const c1=data.entries.find(e=>e.id==='c1')!;Object.assign(c1,{accountId:'b-usd',currency:'USD'});data.flow!.links.find(l=>l.routeId==='first')!.to='b-usd';
+ const labelOf=(o:Option,id:string)=>(o.series[0]!.data.find(n=>n.identity===id) as unknown as {label:{formatter:string}}).label.formatter;
+ expect(labelOf(option(data),'bank:wise')).not.toContain('{u|');
+ expect(invoke('renderWaveExpansion(data,{kind:"bank",id:"wise"})',{data})).toContain('USD');
+});
