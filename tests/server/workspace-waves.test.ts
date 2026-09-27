@@ -21,6 +21,14 @@ beforeEach(async()=>{root=await mkdtemp(join(tmpdir(),'moneywave-waves-'));db=aw
 afterEach(async()=>{await db.close();await rm(root,{recursive:true,force:true});});
 
 describe('complete Waves read model',()=>{
+ it('exposes the canonical dated balance separately from transfer volume without a write',async()=>{
+  await entry('in','a','70000','transfer_in');await entry('out','a','-10000');
+  await db.run("INSERT INTO balance_snapshots(id,account_id,balance_minor,currency,observed_at,evidence_kind) VALUES('synthetic-close','a',54321,'EUR','2090-02-10','statement')");
+  const before=await db.all('SELECT * FROM ledger_entries'),result=await read();
+  expect(result.balances).toMatchObject({asOf:'2090-03-31'});
+  expect(result.balances?.positions.find(p=>p.id==='a')).toMatchObject({nativeMinor:'54321',observedAt:'2090-02-10',source:'statement',carriedForward:true});
+  expect(result.flow?.totals.receivedEurMinor).toBe('70000');expect(await db.all('SELECT * FROM ledger_entries')).toEqual(before);
+ });
  it('shows every credit once regardless of classification, preserving grouped counterparts outside the selected month',async()=>{
   await entry('out','a','-1000','transfer_out','2090-01-31');await entry('in','b','1000','transfer_in','2090-02-01');await group('direct',['out','in']);
   await entry('income','a','5000','business_income');await entry('refund','b','100','terminal_personal_expense');await entry('unknown','b','200','unclassified');await entry('future','b','900','transfer_in','2091-01-01');

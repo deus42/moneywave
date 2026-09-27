@@ -34,6 +34,7 @@ export function investmentWaveEvidence(report:WorkspaceReport,range:{from:string
   const accountId=`near:${n.account}`,pools=new Set([...n.events.filter(e=>e.kind==='staking').map(e=>e.to),...(n.stakingHistory?.observations??[]).map(p=>p.pool)]);accounts.push({id:accountId,name:'NEAR · власна криптопозиція',provider:'near',currency:'NEAR',type:'crypto',scope:'PERSONAL'});
   const transactions=new Map(n.events.filter(e=>e.kind==='transaction').map(e=>[e.id,e]));
   const internalMethods=new Set(['collect_rewards','storage_deposit','storage_withdraw','deposit','register_token','sale_deposit_in_token','sale_claim_out_tokens','bet','nft_mint','nft_buy','nft_approve','create_account','stake','deposit_and_stake','withdraw_all','add_liquidity','add_simple_pool','unwrap','close','set','grant_write_permission','request_execution']);
+  const receiptActivityMethods=new Set([...internalMethods,'claim','add_proposal']);
   const external=n.events.filter(e=>{
    if(e.kind!=='receipt'||e.status!=='success'||e.from===e.to||e.from==='system'||e.to==='system'||pools.has(e.from)||pools.has(e.to)||e.from==='wrap.near'||e.to==='wrap.near'||!new Exact(e.quantity).gt(0)||(e.from!==n.account&&e.to!==n.account))return false;
    // Receipts of the owner's contract calls are internal investment activity,
@@ -48,6 +49,12 @@ export function investmentWaveEvidence(report:WorkspaceReport,range:{from:string
   for(const e of entries.filter(e=>e.accountId===accountId)){
    const receipt=n.events.find(r=>r.kind==='receipt'&&r.id===e.sources[0]?.id)!;
    e.valuationBasis=e.reportMinor===null?'missing_daily_price':'daily_market';
+   // A multisig wrapper can hide the specific action at the transaction layer.
+   // Keep the native debit in FIFO; only its contract classification changes.
+   if(e.direction==='debit'&&receiptActivityMethods.has(receipt.method.toLowerCase())&&!exchangePeers.has(receipt.to)){
+    Object.assign(e,{kind:'investment_activity',purpose:'investment_activity',provenance:'chain_contract_activity',presentation:'account_detail',transferLike:false,missing:undefined});
+    continue;
+   }
    if(exchangePeers.has(e.direction==='credit'?receipt.from:receipt.to)){e.counterpartyProvider='binance';e.missing='Операція мережі відома; біржове виконання та комісія поза покриттям';}
    const cohorts=policy.fundingCohorts.filter(c=>e.direction==='credit'&&receipt.from===c.peer&&e.date!>=c.from&&e.date!<=c.to);
    if(cohorts.length>1)throw new Error('WAVE_NEAR_COHORT_CONFLICT');
@@ -78,7 +85,7 @@ export function investmentWaveEvidence(report:WorkspaceReport,range:{from:string
    const role:InvestmentWaveDetail['role']=event.status!=='success'?'failed':event.kind==='transaction'?'transaction_evidence':event.kind==='staking'?'staking':projected?.transferLike?'external_transfer':event.kind==='token'&&!policy.assets.some(a=>a.id===event.asset)&&event.asset!=='wrap.near'?'unclassified_token':'internal_position';
    details.push({event,role,entryId:projected?.id??null,marketEurMinor:projected?.reportMinor??null,valuationBasis:projected?.valuationBasis??null});
   }
-  coverage.push({kind:'NEAR',from:n.from,to:n.through,records:n.events.length,flows:external.length,status:n.reconciliation.status});
+  coverage.push({kind:'NEAR',from:n.from,to:n.through,records:n.events.length,flows:entries.filter(e=>e.sources[0]?.parser==='NearBlocks receipt'&&e.transferLike).length,status:n.reconciliation.status});
   coverage.push({kind:'NEAR tokens',from:n.from,to:n.through,records:n.events.filter(e=>e.kind==='token').length,flows:entries.filter(e=>e.sources[0]?.parser==='NearBlocks token'&&e.transferLike).length,status:details.some(d=>d.role==='unclassified_token')?'unpriced_tokens_retained':'available_evidence'});
  }
  return {accounts,entries,coverage,details};

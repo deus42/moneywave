@@ -8,6 +8,18 @@ import {buildWaveLineage} from '@/server/workspace/wave-lineage';
 const report=()=>reportSchema.parse({version:1,coverage:{start:'2090-01-01',end:'2090-03-31',generatedAt:'2090-04-01'},ledgerDigest:'synthetic',sources:[],rows:[],months:[],plan:{},collections:[]});
 const range={from:'2090-02-01',to:'2090-02-28'};
 describe('owner and investment evidence projections',()=>{
+ it('uses a receipt action inside multisig without losing its debit or hiding a plain transfer',()=>{
+  const r=report(),account='synthetic.near',at='2090-02-02T00:00:00.000Z';
+  const event=(id:string,kind:NearEvent['kind'],method:string,quantity:string,extra:Partial<NearEvent>={}):NearEvent=>({id,transaction:'synthetic-wrapper',kind,from:account,to:'synthetic-contract.near',at,block:'100',quantity,status:'success',method,asset:'NEAR',...extra});
+  const events=[event('synthetic-funding','receipt','TRANSFER','20',{from:'synthetic-source.near',to:account,at:'2090-02-01T00:00:00.000Z'}),event('synthetic-wrapper','transaction','confirm','0',{to:account}),event('synthetic-storage','receipt','storage_deposit','1'),event('synthetic-claim','receipt','claim','2'),event('synthetic-proposal','receipt','add_proposal','3'),event('synthetic-transfer','receipt','TRANSFER','4',{to:'synthetic-recipient.near'})];
+  r.nearLedger={version:1,account,capturedAt:at,from:'2090-02-01',through:'2090-02-28',precision:'nearblocks_export',events,sources:[],prices:[],reconciliation:{observedAt:at,nativeQuantity:'10',reconstructedQuantity:'10',residual:'0',status:'matched',evidenceSha256:'a'.repeat(64)}};
+  const out=investmentWaveEvidence(r,range,'2090-03-01'),activity=out.entries.filter(e=>e.provenance==='chain_contract_activity'),flow=buildWaveLineage(out.entries,out.accounts,[],range);
+  expect(activity).toHaveLength(3);
+  for(const e of activity){expect(e).toMatchObject({transferLike:false,presentation:'account_detail'});expect(e.missing).toBeUndefined();expect(flow.allocations[e.id]?.reduce((n,a)=>n+BigInt(a.minor),0n)).toBe(-BigInt(e.amountMinor));expect(flow.links.some(l=>l.entryIds.includes(e.id))).toBe(false);}
+  expect(out.details.filter(d=>activity.some(e=>e.id===d.entryId)).every(d=>d.role==='internal_position')).toBe(true);
+  expect(out.entries.find(e=>e.sources[0]?.id==='synthetic-transfer')).toMatchObject({transferLike:true,amountMinor:'-4000000000000000000000000'});
+  expect(out.coverage[0]?.flows).toBe(2);expect(flow.coverage.fundingGaps).toBe(0);expect(flow.links).toHaveLength(2);
+ });
  it('retains token sale and custody evidence without double-counting wrapping or assuming a stablecoin price',()=>{
   const r=report(),account='synthetic.near',at='2090-02-03T12:00:00.000Z';
   const event=(id:string,kind:NearEvent['kind'],from:string,to:string,quantity:string,extra:Partial<NearEvent>={}):NearEvent=>({id,transaction:'synthetic-'+id,kind,from,to,at,block:'100',quantity,status:'success',method:'TRANSFER',asset:'NEAR',...extra});
