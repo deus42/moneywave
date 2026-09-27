@@ -93,17 +93,22 @@ function alpha(color,opacity){
 }
 
 /** ECharts option for one chart. Pure: no DOM access, so it is unit-tested directly. */
-export function capitalChartOption({points,kind,mode=investmentMode,colors=fallbackColors,allTime=true,hidden=kind==='investments'?hiddenInvestments:hiddenFields,money,date,masked=false,animation=true,onPoint=()=>{}}){
+export function capitalChartOption({points,kind,mode=investmentMode,colors=fallbackColors,allTime=true,hidden=kind==='investments'?hiddenInvestments:hiddenFields,money,date,masked=false,narrow=false,animation=true,onPoint=()=>{}}){
  const components=isComposition(kind,mode),series=kindSeries(kind,mode),totalSeries=kind==='investments'?capitalInvestmentTotal:capitalNetWorth;
  const shown=s=>!components||!hidden.has(s.field);
  const times=points.map(p=>dayTime(p.asOf)),record=allTime?'ATH':'Макс';
  const peaks=new Map(capitalPeaks(points,series).map(p=>[p.field,p])),totalPeak=kind==='components'?capitalPeaks(points,[capitalNetWorth]):[];
  const text={fontFamily:font};
+ // A single-series overview chart marks its latest value with a dashed level line and, where the chart is wide enough,
+ // a value tag right of the plot; the investments chart keeps its right-hand scale there instead.
+ const latest=!components&&kind!=='investments'&&series.length===1?(()=>{for(let i=points.length-1;i>=0;i--){const minor=capitalValue(points[i],series[0]);if(minor!==null)return minor;}return null;})():null;
+ const tag=latest===null||narrow?'':masked?'****':money(latest,0);
+ const grid={...capitalChartLayout[kind],...(tag?{right:Math.max(capitalChartLayout[kind].right,Math.round(tag.length*7.3+36))}:{})};
  return {
   animation,animationDuration:650,animationDurationUpdate:320,animationEasing:'cubicOut',animationEasingUpdate:'cubicOut',
   useUTC:true,
   textStyle:{...text,fontSize:12,color:muted},
-  grid:{...capitalChartLayout[kind]},
+  grid,
   legend:{show:false,data:series.map(s=>s.label),selected:Object.fromEntries(series.map(s=>[s.label,shown(s)]))},
   tooltip:{trigger:'axis',confine:true,showDelay:0,hideDelay:60,transitionDuration:0,className:'capital-chart-tip',
    backgroundColor:'#fff',borderColor:'#dbe5df',borderWidth:1,padding:[11,14],textStyle:{...text,fontSize:12,color:ink},
@@ -127,8 +132,10 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
    const color=colors[s.tone]||fallbackColors[s.tone],peak=peaks.get(s.field);
    const label=peak&&recordText(peak,{record,money,date,masked,detailed:!components});
    const values=points.map((p,i)=>[times[i],eur(capitalValue(p,s))]),last=values.findLast(v=>v[1]!==null);
-   // Latest observation: a solid point on a soft halo, without a label (the summary above states the amount).
-   const end=last?[{coord:last,symbolSize:components?15:18,itemStyle:{color:alpha(color,.16),borderWidth:0},label:{show:false}},{coord:last,symbolSize:components?7:8,itemStyle:{color,borderColor:'#fff',borderWidth:2},label:{show:false}}]:[];
+   // Latest observation: a solid point with a white ring on a soft halo; on a single-series chart it carries the value tag.
+   const end=last?[{coord:last,symbolSize:components?20:26,itemStyle:{color:alpha(color,.16)??color,borderWidth:0},label:{show:false}},
+    {coord:last,symbolSize:components?9:11,itemStyle:{color,borderColor:'#fff',borderWidth:2.5,shadowBlur:8,shadowColor:alpha(color,.45)??'transparent'},
+     label:tag&&n===0?{show:true,position:'right',distance:12,offset:[0,0],formatter:tag,backgroundColor:color,borderRadius:8,padding:[5,9],shadowBlur:0,...text,fontSize:12,fontWeight:650,color:'#fff'}:{show:false}}]:[];
    return {
     id:s.field,name:s.label,type:'line',z:10-n,
     data:values,
@@ -147,6 +154,7 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
       rich:{tag:{...text,fontSize:10.5,fontWeight:700,color,lineHeight:components?16:15},value:{...text,fontSize:components?12.5:15,fontWeight:650,color:ink,lineHeight:components?16:20}}},
      data:[...(peak?[{coord:[times[peak.index],eur(peak.minor)]}]:[]),...end],
     }:undefined,
+    ...(latest!==null&&n===0&&last?{markLine:{silent:true,symbol:'none',animation:false,lineStyle:{color:alpha(color,.45)??color,type:[4,4],width:1},label:{show:false},data:[{yAxis:last[1]}]}}:{}),
    };
   }),
  };
@@ -247,7 +255,7 @@ function recordSize(peak,entry){
  return {width:textWidth(tag,10.5,700)+textWidth(' ',12.5,400)+textWidth(amount,12.5,650)+18,height:26};
 }
 function placeRecords(entry){
- const {chart}=entry,width=chart?.getWidth(),height=chart?.getHeight(),margin=capitalChartLayout[entry.kind];
+ const {chart}=entry,width=chart?.getWidth(),height=chart?.getHeight(),margin=entry.grid??capitalChartLayout[entry.kind];
  if(!width||!height)return;
  const marks=capitalPeaks(entry.points,visibleSeries(entry)).sort(byMinorDesc).map(peak=>{
   const [x,y]=chart.convertToPixel({seriesId:peak.field},[dayTime(peak.asOf),eur(peak.minor)])??[];
@@ -271,14 +279,16 @@ function syncEmpty(entry){
 function draw(entry,animation){
  entry.masked=masked();
  entry.places=null;entry.focus=null;
- entry.chart.setOption(capitalChartOption({points:entry.points,kind:entry.kind,mode:entry.mode,colors:entry.colors,allTime:entry.allTime,money:entry.money,date:entry.date,masked:entry.masked,animation,onPoint:index=>{entry.index=index;}}),{notMerge:true});
+ const option=capitalChartOption({points:entry.points,kind:entry.kind,mode:entry.mode,colors:entry.colors,allTime:entry.allTime,money:entry.money,date:entry.date,masked:entry.masked,narrow:entry.el.clientWidth<520,animation,onPoint:index=>{entry.index=index;}});
+ entry.grid=option.grid;
+ entry.chart.setOption(option,{notMerge:true});
  const live=entry.el.closest('.capital-card')?.querySelector('.capital-live');if(live)live.textContent='';
  placeRecords(entry);syncEmpty(entry);
 }
 function showPoint(entry,index){
  const point=entry.points[index];if(!entry.chart||!point||!visibleSeries(entry).length)return;
  entry.index=index;
- const margin=capitalChartLayout[entry.kind],x=entry.chart.convertToPixel({xAxisIndex:0},dayTime(point.asOf));
+ const margin=entry.grid??capitalChartLayout[entry.kind],x=entry.chart.convertToPixel({xAxisIndex:0},dayTime(point.asOf));
  entry.chart.dispatchAction({type:'showTip',x,y:margin.top+(entry.chart.getHeight()-margin.top-margin.bottom)/2});
  const live=entry.el.closest('.capital-card')?.querySelector('.capital-live');
  if(live)live.textContent=capitalAnnouncement(point,visibleSeries(entry),{money:entry.money,date:entry.date,masked:entry.masked,total:isComposition(entry.kind,entry.mode),totalSeries:entry.kind==='investments'?capitalInvestmentTotal:capitalNetWorth,context:entry.kind!=='investments'});
