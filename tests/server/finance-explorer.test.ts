@@ -85,13 +85,16 @@ describe("read-only finance explorer", () => {
   });
 
   it("paginates old movements, filters routes before pagination, and reads any movement by ID", async () => {
-    for (let index = 0; index < 205; index++) {
-      const id = `group-${String(index).padStart(3, "0")}`;
-      await entry(`${id}-out`, "-100", "transfer_out");
-      await entry(`${id}-in`, "100", "transfer_in", index === 204 ? "source" : "destination");
-      await database.run("INSERT INTO movement_groups (id,status,evidence_kind) VALUES (?,'confirmed','same_reference')", [id]);
-      for (const [suffix, kind, position] of [["out", "transfer_out", 0], ["in", "transfer_in", 1]] as const) await database.run("INSERT INTO movement_legs (id,movement_group_id,ledger_entry_id,leg_kind,position) VALUES (?,?,?,?,?)", [`${id}-${suffix}`, id, `${id}-${suffix}`, kind, position]);
-    }
+    // One transaction for the ~1,000 fixture rows: separate commits made this setup time out under machine load.
+    await database.transaction(async () => {
+      for (let index = 0; index < 205; index++) {
+        const id = `group-${String(index).padStart(3, "0")}`;
+        await entry(`${id}-out`, "-100", "transfer_out");
+        await entry(`${id}-in`, "100", "transfer_in", index === 204 ? "source" : "destination");
+        await database.run("INSERT INTO movement_groups (id,status,evidence_kind) VALUES (?,'confirmed','same_reference')", [id]);
+        for (const [suffix, kind, position] of [["out", "transfer_out", 0], ["in", "transfer_in", 1]] as const) await database.run("INSERT INTO movement_legs (id,movement_group_id,ledger_entry_id,leg_kind,position) VALUES (?,?,?,?,?)", [`${id}-${suffix}`, id, `${id}-${suffix}`, kind, position]);
+      }
+    });
     await database.exec("PRAGMA query_only = ON");
     expect(await repository.movementPage({ period: "all", page: 5, pageSize: 50 })).toMatchObject({ total: 205, page: 5, pageCount: 5, items: expect.any(Array) });
     expect((await repository.movementPage({ period: "all", page: 5, pageSize: 50 })).items).toHaveLength(5);
