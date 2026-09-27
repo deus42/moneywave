@@ -520,3 +520,25 @@ it('keeps a bank that holds EUR on its EUR flow only, with other currencies left
  expect(labelOf(option(data),'bank:wise')).not.toContain('{u|');
  expect(invoke('renderWaveExpansion(data,{kind:"bank",id:"wise"})',{data})).toContain('USD');
 });
+
+it('keeps every label visible: overlaps shift instead of hiding, and inner labels stop before the next column',()=>{
+ const data=syntheticFlow();for(const l of data.flow!.links)l.inPeriod=true;
+ for(const width of [888,1280]){
+  const o=option(data,{viewportWidth:width}) as unknown as {waveLayout:{width:number;columns:number};series:Array<{left:number;right:number;labelLayout:{hideOverlap?:boolean;moveOverlap?:string};data:Array<{depth:number;label:{width?:number;position:string}}>}>};
+  const s=o.series[0]!,spacing=(o.waveLayout.width-s.left-s.right-14)/Math.max(1,o.waveLayout.columns-1);
+  expect(s.labelLayout.hideOverlap).toBeFalsy();expect(s.labelLayout.moveOverlap).toBe('shiftY');
+  for(const n of s.data.filter(n=>n.depth>0&&n.depth<o.waveLayout.columns-1))expect(n.label.width!).toBeLessThanOrEqual(Math.max(48,Math.round(spacing-(spacing<150?26:36))));
+ }
+});
+
+it('wraps similar long names onto two lines in tight columns instead of truncating them to the same prefix',()=>{
+ const data=syntheticFlow();for(const l of data.flow!.links)l.inPeriod=true;
+ data.accounts.push({...data.accounts[0]!,id:'a-personal',scope:'PERSONAL'});
+ const base=data.flow!.links.find(l=>l.routeId==='first')!;
+ // A longer chain makes the columns tight, as the real Privat graph is at 888 px.
+ const chain=['a','a-personal','c','rev','zen','ibkr1','near1'];
+ data.accounts.push(...[['rev','revolut'],['zen','zen'],['ibkr1','ibkr'],['near1','wise']].map(([id,provider])=>({...data.accounts[1]!,id:id!,provider:provider!})));
+ for(let i=0;i<chain.length-1;i++)data.flow!.links.push({...base,id:`chain-${i}`,routeId:`chain-${i}`,from:chain[i]!,to:chain[i+1]!,eurMinor:'5000',allocations:[{rootId:'root:pay1',eurMinor:'5000'}]});
+ const o=option(data,{viewportWidth:700}),labelOf=(id:string)=>(o.series[0]!.data.find(n=>n.identity===id) as unknown as {label:{formatter:string}}).label.formatter;
+ expect(labelOf('bank:privatbank:personal')).toMatch(/^\{n\|Приват\}\n\{n\|особистий\}/u);
+});
