@@ -2,7 +2,7 @@ import {renderWaves,renderWaveDetail,renderCashWaveDetail,waveDetailTitle} from 
 import {mountWaveSankey,disposeWaveSankey,waveMode} from './wave-sankey.js';
 import {createNavigation,navigationUrl,readNavigationUrl} from './navigation.js';
 import {createAmountPrivacy} from './privacy.js';
-import {capitalHistoryHtml,mountCapitalCharts} from './capital-chart.js';
+import {capitalChartCard,mountCapitalCharts} from './capital-chart.js';
 const amountPrivacy=createAmountPrivacy({root:document.body,button:document.querySelector('#amount-privacy'),storage:{getItem:key=>window.localStorage.getItem(key),setItem:(key,value)=>window.localStorage.setItem(key,value)},window});
 /* Local presentation only. Financial aggregates come from the protected server. */
 const $ = (s) => document.querySelector(s);
@@ -214,22 +214,23 @@ const cryptoValued=c=>c.crypto.some(p=>p.eurMinor!==null);
 const byValue=(a,b)=>(b.value??-Infinity)-(a.value??-Infinity);
 function capitalHoldings(c) {
  const known=c.positions.filter(p=>p.reportMinor!==null);
- const bankTotal=known.reduce((total,p)=>total+BigInt(p.reportMinor),0n).toString();
  const providers=[...new Set(c.positions.map(p=>p.provider))].map(provider=>{
   const positions=c.positions.filter(p=>p.provider===provider),valued=positions.filter(p=>p.reportMinor!==null);
-  return {crypto:false,broker:positions.some(p=>p.providerCode==='ibkr'),key:provider,name:prettyProvider(provider),detail:!valued.length?'Немає оцінки':[...new Set(positions.map(p=>p.currency))].join(' · ')+(valued.length<positions.length?' · частина без оцінки':''),value:valued.length?valued.reduce((t,p)=>t+Number(p.reportMinor),0):null};
+  const broker=positions.some(p=>p.providerCode==='ibkr');
+  return {crypto:false,broker,partial:valued.length>0&&valued.length<positions.length,key:provider,name:broker?'IBKR':prettyProvider(provider),detail:!valued.length?'Немає оцінки':[...new Set(positions.map(p=>p.currency))].join(' · '),value:valued.length?valued.reduce((t,p)=>t+Number(p.reportMinor),0):null};
  }).sort(byValue);
- const wallets=c.crypto.map(p=>({crypto:true,name:p.chain==='near'?'NEAR':'Ethereum',detail:p.historical?.quantityBasis==='unknown'?'Кількість за період не підтверджена':`Крипто · ${p.historical||p.market?'ціна':'оцінка'} ${date(p.market?.capturedAt??p.observedAt)}`,value:p.eurMinor===null?null:Number(p.eurMinor)})).sort(byValue);
- providers.forEach((item,n)=>item.tone=item.broker?'k-ibkr':`k-a${Math.min(n,5)}`);wallets.forEach((item,n)=>item.tone=`k-c${Math.min(n,1)}`);
+ const wallets=c.crypto.map(p=>({crypto:true,name:p.chain==='near'?'NEAR':'Ethereum',detail:p.historical?.quantityBasis==='unknown'?'Кількість за період не підтверджена':`${p.historical||p.market?'ціна':'оцінка'} ${date(p.market?.capturedAt??p.observedAt)}`,value:p.eurMinor===null?null:Number(p.eurMinor)})).sort(byValue);
+ // Colours follow the capital chart: cash (bank accounts and physical cash) green by size, IBKR orange, crypto purple.
+ let cashRank=0;providers.forEach(item=>item.tone=item.broker?'k-ibkr':`k-b${Math.min(cashRank++,5)}`);wallets.forEach((item,n)=>item.tone=`k-c${Math.min(n,1)}`);
  const items=[...providers,...wallets],base=items.reduce((total,item)=>total+(item.value>0?item.value:0),0);
  const share=v=>base>0&&v>0?(v/base<0.01?'<1%':`${Math.round(v/base*100)}%`):'';
  let x=0;
  const bar=base>0?`<svg class="ov-alloc" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="Розподіл оціненого капіталу">${items.filter(item=>item.value>0).map(item=>{const w=item.value/base*100,rect=`<rect class="${item.tone}" x="${x.toFixed(3)}" width="${w.toFixed(3)}" height="10"><title>${esc(item.name)}: ${share(item.value)}</title></rect>`;x+=w;return rect;}).join('')}</svg>`:'';
- const row=item=>`<button class="ov-holding" ${item.crypto?'data-action="crypto"':`data-provider="${esc(item.key)}"`}><i class="ov-dot ${item.tone}" aria-hidden="true"></i><span class="ov-holding-name">${esc(item.name)}<small>${esc(item.detail)}</small></span><span class="ov-share">${share(item.value)}</span><strong>${euro(item.value)}</strong></button>`;
- return `<div class="ov-groups"><button data-action="accounts"><span>Рахунки, готівка й IBKR ↗</span><strong data-account-total>${euro(known.length?bankTotal:null)}</strong></button><div class="ov-crypto-group"><button data-action="crypto"><span>Крипто ↗</span><strong>${euro(cryptoValued(c)?c.cryptoMinor:null)}</strong></button>${cryptoRefreshButton(c)}</div></div>${bar}<div class="ov-holdings">${items.map(row).join('')}</div>`;
+ const row=item=>`<button class="ov-holding" ${item.crypto?'data-action="crypto"':`data-provider="${esc(item.key)}"`}><i class="ov-dot ${item.tone}" aria-hidden="true"></i><span class="ov-holding-name"><span class="ov-holding-title">${esc(item.name)}</span>${item.partial?'<span class="ov-partial" title="Частина позицій без оцінки" aria-label="Частина позицій без оцінки">!</span>':''}<small>${esc(item.detail)}</small></span><span class="ov-share">${share(item.value)}</span><strong>${euro(item.value)}</strong></button>`;
+ const brokerItem=providers.find(item=>item.broker),cash=known.filter(p=>p.type!=='brokerage'),cashTotal=cash.reduce((total,p)=>total+BigInt(p.reportMinor),0n).toString();
+ return {groups:`<div class="ov-groups ov-parts"><button data-action="accounts" class="ov-group-cash"><span>Кеш ↗</span><strong data-account-total>${euro(cash.length?cashTotal:null)}</strong></button>${brokerItem?`<button class="ov-group-ibkr" data-provider="${esc(brokerItem.key)}"><span>IBKR ↗</span><strong>${euro(brokerItem.value)}</strong></button>`:''}<div class="ov-crypto-group"><button data-action="crypto"><span>Крипто ↗</span><strong>${euro(cryptoValued(c)?c.cryptoMinor:null)}</strong></button>${cryptoRefreshButton(c)}</div></div>`,bar,list:`<div class="ov-holdings">${items.map(row).join('')}</div>`};
 }
 const capitalTrendPoints=c=>capitalHistory.filter(p=>p.asOf<=c.asOf&&(capitalFullHistory||inPeriod(p.asOf)));
-function capitalTrend(c) {return capitalTrendPoints(c).length<2?'':capitalHistoryHtml({fullHistory:capitalFullHistory});}
 function monthSpending(m){return allRows().filter(r=>cashflowRow(r)&&r.date.startsWith(m.month)).reduce((a,r)=>a+r.eur,0)-(m.grossSpending-m.netSpending);}
 function flowBar() {
  if(view.manualOnly||!(view.income>0))return '';
@@ -280,8 +281,17 @@ function marketTickerKey(event){
 
 function overview() {
  const c=selectedCapital(),range=budgetPeriodRange(),flow=flowBar(),rest=view.remainder-(view.fx??0),costsAll=view.tax+view.bank+(view.fx??0);
- const dot=cls=>flow.startsWith('<svg')?cls:'';
- return heading('Огляд')+`<div class="dashboard-top"><section class="capital-overview"><div class="section-head"><h2>${c.asOf===view.currentCapital.asOf?'Net Worth':'Net Worth на кінець періоду'}</h2><span class="quiet">на ${date(c.asOf)}</span></div><div class="capital-amount">${euro(c.positions.some(p=>p.reportMinor!==null)||cryptoValued(c)?c.knownNetMinor:null)}</div>${capitalHoldings(c)}</section><section class="period-flow"><div class="section-head"><h2>${esc(titlePeriod())}</h2><button class="link" data-action="monthly">Деталі ↗</button></div><p class="flow-coverage">${date(range.from)} — ${date(range.to)}${view.months.length&&view.partial?' · часткові дані':''}</p>${view.months.length?`${flow}<div class="month-lines">${flowLine('Дохід',view.manualOnly?null:view.income,'','monthly')}${flowLine('Особисті витрати',view.net,'','spending',dot('k-spend'),spendComparison())}${flowLine(view.fx===null?'Податки й комісії':'Податки, комісії й FX',view.manualOnly?null:costsAll,'','costs',dot('k-cost'),costsNote())}${flowLine('Залишок доходу',view.manualOnly?null:rest,'ov-remainder'+(rest<0?' red':''),'monthly',dot('k-rest'))}${view.manualOnly?'':savingsLine()}</div>${view.manualOnly?'<p class="quiet">Лише ручні оплати</p>':''}`:periodEmpty()}</section></div>${capitalTrend(c)}`;
+ const bar=flow.startsWith('<svg'),dot=cls=>bar?cls:'',summary=capitalHoldings(c),history=capitalTrendPoints(c).length>=2;
+ // Legend of the income bar, like the Net Worth totals above its allocation bar; amounts stay in the rows below.
+ const legend=bar?`<div class="ov-parts ov-flow-legend">${[['Витрати',view.net,'k-spend','spending'],[view.fx===null?'Податки й комісії':'Податки й FX',costsAll,'k-cost','costs'],['Залишок',rest,'k-rest','monthly']].map(([label,value,tone,action])=>`<button data-action="${action}"><span><i class="ov-dot ${tone}" aria-hidden="true"></i>${label}</span><strong>${(value/view.income*100).toLocaleString('uk-UA',{maximumFractionDigits:1})}%</strong></button>`).join('')}</div>`:'';
+ const scope=`<div class="ov-scope" role="group" aria-label="Історія на графіках">${[['Уся історія',true],['Період',false]].map(([label,full])=>`<button type="button" aria-pressed="${capitalFullHistory===full}"${capitalFullHistory===full?'':' data-action="capitalHistoryScope"'}>${label}</button>`).join('')}</div>`;
+ const total=euro(c.positions.some(p=>p.reportMinor!==null)||cryptoValued(c)?c.knownNetMinor:null);
+ const hero=value=>`<span class="ov-currency">${value.startsWith('−')?'−€':value.startsWith('€')?'€':''}</span>${esc(value.replace(/^−?€/u,''))}`;
+ // Shared rows: title, headline, the bar's legend, the bar, breakdown. Both bars therefore sit at one height.
+ const capital=`<section class="ov-card ov-summary ov-capital"><div class="ov-row ov-row-a ov-card-head"><div class="ov-card-title"><h2>${c.asOf===view.currentCapital.asOf?'Net Worth':'Net Worth на кінець періоду'}</h2><span>на ${date(c.asOf)}</span></div></div><div class="ov-row ov-row-b"><div class="capital-amount ov-hero-amount" data-private>${hero(total)}</div></div><div class="ov-row ov-row-c">${summary.groups}</div><div class="ov-row ov-row-d">${summary.bar}</div><div class="ov-row ov-row-e">${summary.list}</div></section>`;
+ const head=`<div class="ov-row ov-row-a ov-card-head"><div class="ov-card-title"><h2>Дохід</h2><span>${date(range.from)} — ${date(range.to)}${view.months.length&&view.partial?' · часткові дані':''}</span></div><button class="link" data-action="monthly">Деталі ↗</button></div>`;
+ const income=view.months.length?`<div class="ov-row ov-row-b"><button class="ov-hero-link" data-action="monthly"><span class="ov-hero-amount" data-private>${hero(euro(view.manualOnly?null:view.income))}</span></button></div><div class="ov-row ov-row-c">${legend}</div><div class="ov-row ov-row-d">${flow}</div><div class="ov-row ov-row-e month-lines">${flowLine('Особисті витрати',view.net,'','spending',dot('k-spend'),spendComparison())}${flowLine(view.fx===null?'Податки й комісії':'Податки, комісії й FX',view.manualOnly?null:costsAll,'','costs',dot('k-cost'),costsNote())}${flowLine('Залишок доходу',view.manualOnly?null:rest,'ov-remainder'+(rest<0?' red':''),'monthly',dot('k-rest'))}${view.manualOnly?'<p class="quiet">Лише ручні оплати</p>':savingsLine()}</div>`:`<div class="ov-row ov-row-b">${periodEmpty()}</div>`;
+ return heading('Огляд')+`<div class="ov-dashboard">${capital}<section class="ov-card ov-summary ov-income period-flow">${head}${income}</section>${history?`<section class="ov-card ov-history"><div class="ov-card-head"><div class="ov-card-title"><h2>Історія</h2></div>${scope}</div>${capitalChartCard('net-worth','Net Worth')}${capitalChartCard('components','Склад капіталу')}</section>`:''}</div>`;
 }
 
 let refreshingCrypto=false;

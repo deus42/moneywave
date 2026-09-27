@@ -1,11 +1,11 @@
 /* Capital history charts drawn by Apache ECharts (vendor script served locally as window.echarts).
    Presentation only: amounts stay exact minor-unit strings from the protected server. The charts plot EUR,
    while record labels, tooltips and announcements print from the source strings. */
+// Bank accounts and physical cash form one cash component. IBKR and crypto stay first: the investment chart reuses them.
 export const capitalComponents=[
  {field:'brokerMinor',label:'IBKR',tone:'ibkr'},
  {field:'cryptoMinor',label:'Крипто',tone:'crypto',count:'cryptoValuedCount'},
- {field:'bankAccountMinor',label:'Банки',tone:'banks',count:'bankAccountValuedCount'},
- {field:'cashMinor',label:'Готівка',tone:'cash',count:'cashValuedCount'},
+ {field:'bankMinor',label:'Кеш',tone:'banks',count:'bankValuedCount'},
 ];
 export const capitalNetWorth={field:'knownMinor',label:'Net Worth',tone:'net-worth',count:'valuedCount'};
 export const capitalChartLayout={components:{left:8,right:66,top:30,bottom:30},'net-worth':{left:8,right:66,top:34,bottom:30}};
@@ -184,6 +184,12 @@ export function placeRecordLabels(marks,bounds,paths=[]){
  });
 }
 
+/** One chart card (figure with host, empty prompt and live region); the component card carries the legend. */
+export function capitalChartCard(kind,title){
+ const allHidden=capitalComponents.every(s=>hiddenFields.has(s.field));
+ const legend=kind==='components'?`<div class="capital-legend" role="group" aria-label="Лінії на графіку">${capitalComponents.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hiddenFields.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('')}</div>`:'';
+ return `<figure class="capital-card capital-card-${kind}${kind==='components'&&allHidden?' is-empty':''}"><figcaption class="capital-card-head"><h3>${title}</h3>${legend}</figcaption><div class="capital-plot"><div class="capital-chart" data-capital-chart="${kind}" tabindex="0" role="img" aria-label="${title}: лінійний графік. Стрілки вліво й вправо перемикають дати"></div>${kind==='components'?`<p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p>`:''}</div><p class="capital-live" aria-live="polite"></p></figure>`;
+}
 export function capitalHistoryHtml({fullHistory}){
  const allHidden=capitalComponents.every(s=>hiddenFields.has(s.field));
  const legend=capitalComponents.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hiddenFields.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('');

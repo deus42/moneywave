@@ -308,6 +308,7 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Date/authorization:** 2026-09-25; the owner asked for a chart framework with standard chart interactions (clickable show/hide lines), a highlighted ATH and a professional look. The earlier hand-built SVG renderer was rejected.
 - **Decision:** render both overview capital charts with Apache ECharts 6.1.0 (exact pin, Apache-2.0, lockfile integrity). Serve the package's prebuilt `echarts.min.js` at the fixed same-origin `/vendor/echarts.min.js`, resolved from the installed package rather than copied into the repository. Use the canvas renderer and HTML legend buttons that drive the framework's legend actions. [Chart acceptance](specs/brokerage-net-worth.md) lists the behaviour; stage deployment verifies the served bundle bytes.
 - **Boundary:** presentation only. Nothing changes in the read model, API or data, and the code makes no network request, telemetry call or CDN load. The CSP is unchanged: scripts stay `'self'` and styles are only applied through CSSOM. Supersedes the "no chart framework or dependency" clauses of the earlier chart polish.
+- **Update 2026-09-27:** on the owner's request the composition chart merges bank accounts and physical cash into one cash line (the existing combined bank/cash subtotal), so it shows IBKR, crypto and cash.
 
 ## MW-044: Full-history salary roots and quantitative Sankey
 

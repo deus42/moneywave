@@ -1687,3 +1687,81 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .wave-flow-row:hover,.wave-flow-row:focus-visible{background:var(--hover,#f0f6f8)}
 .wave-flow-row small{display:block;color:var(--muted,#697783);font-size:11px;margin-top:5px}.wave-flow-row b{font-size:13px;font-weight:550;white-space:nowrap}
 @media(max-width:700px){.wave-flow-toolbar{gap:12px}.wave-view-toggle{width:100%;gap:26px}.wave-root-control{min-width:0;width:calc(100% - 100px)}.wave-period-summary{gap:10px 18px}.wave-period-summary b{display:block;margin:4px 0}.wave-period-summary .wave-fee-values{display:flex}.wave-period-summary .wave-fee-values b{display:inline;margin:4px 0}.wave-sankey{height:480px}.wave-flow-row{gap:10px;font-size:12px}.wave-flow-row b{font-size:12px}}
+
+:root{--ov-card:#fff;--ov-card-line:#e2eae5;--ov-card-soft:#f4f8f5;--ov-b0:#0b6b58;--ov-b1:#1f8a6c;--ov-b2:#45a585;--ov-b3:#76c0a3;--ov-b4:#a5d6c1;--ov-b5:#c8e5d8;--ov-cash:#4e86b5}
+.ov-dot.k-b0,rect.k-b0{background:var(--ov-b0);fill:var(--ov-b0)}.ov-dot.k-b1,rect.k-b1{background:var(--ov-b1);fill:var(--ov-b1)}.ov-dot.k-b2,rect.k-b2{background:var(--ov-b2);fill:var(--ov-b2)}
+.ov-dot.k-b3,rect.k-b3{background:var(--ov-b3);fill:var(--ov-b3)}.ov-dot.k-b4,rect.k-b4{background:var(--ov-b4);fill:var(--ov-b4)}.ov-dot.k-b5,rect.k-b5{background:var(--ov-b5);fill:var(--ov-b5)}
+/* Overview (2026-09-27): Net Worth and Income share rows (title, headline, legend, bar, breakdown), so headlines and bars align;
+   one colour family per asset type as in the capital chart; the history charts span the page. */
+.ov-dashboard{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:repeat(5,auto) auto;column-gap:20px;row-gap:0;align-items:stretch}
+.ov-card{min-width:0;padding:24px 26px;background:#fff;border:1px solid var(--ov-card-line);border-radius:20px;box-shadow:0 1px 2px rgba(24,57,66,.04),0 20px 44px -34px rgba(24,57,66,.32)}
+.ov-summary{grid-row:1/6;display:grid;grid-template-rows:subgrid}
+.ov-dashboard>.period-flow{padding:24px 26px;border:1px solid var(--ov-card-line)}
+.ov-history{grid-column:1/-1;grid-row:6;margin-top:20px}
+.ov-row{min-width:0}
+.ov-row-b{display:flex;align-items:flex-start;margin-top:16px}
+.ov-row-c{margin-top:20px}
+.ov-row-d{align-self:end;margin-top:20px}
+.ov-row-e{margin-top:8px}
+.ov-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.ov-card-title{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ov-card-title h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.1px;color:var(--ink)}
+.ov-card-title span{font-size:12.5px;color:var(--muted)}
+.ov-card-head .link{flex:none;padding:0;font-size:13px;white-space:nowrap}
+.ov-scope{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:10px;background:#f1f5f2}
+.ov-scope button{min-height:30px;padding:0 11px;border-radius:8px;font-size:12.5px;font-weight:550;color:var(--muted)}
+.ov-scope button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(24,57,66,.12)}
+.ov-dashboard .ov-hero-amount{display:flex;align-items:baseline;margin:0;font-size:56px;font-weight:650;letter-spacing:-2.1px;line-height:1;font-variant-numeric:tabular-nums}
+.ov-currency{margin-right:3px;font-size:.6em;font-weight:500;letter-spacing:0;color:var(--muted)}
+.ov-hero-link{padding:0;text-align:left}.ov-hero-link:hover .ov-hero-amount{color:var(--green)}
+.ov-parts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 34px;margin:0}
+.ov-parts>button,.ov-parts>.ov-crypto-group>button{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;padding:0;text-align:left}
+.ov-parts>.ov-crypto-group{display:flex;align-items:flex-end;gap:2px}
+.ov-parts span{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.ov-parts span::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--ov-b0)}
+.ov-parts .ov-group-ibkr span::before{background:#e87822}
+.ov-parts .ov-crypto-group span::before{background:var(--ov-c0)}
+.ov-parts strong{font-size:21px;font-weight:650;letter-spacing:-.5px;line-height:1.15;font-variant-numeric:tabular-nums}
+.ov-parts>button:hover span,.ov-parts>.ov-crypto-group>button:hover span{color:var(--green)}
+.ov-parts .crypto-refresh{margin-bottom:-5px}
+.ov-flow-legend span::before{content:none}
+.ov-flow-legend .ov-dot{width:8px;height:8px}
+.ov-dashboard .ov-alloc,.ov-dashboard .ov-flowbar{display:block;height:12px;margin:0}
+.ov-dashboard .ov-alloc rect,.ov-dashboard .ov-flowbar rect{stroke:#fff}
+.ov-capital .ov-holdings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px}
+.ov-capital .ov-holding{display:grid;grid-template-columns:9px minmax(0,1fr) auto minmax(64px,auto);align-items:center;column-gap:10px;width:100%;padding:10px 1px;border:0;border-top:1px solid #edf2ee}
+.ov-capital .ov-holding:nth-child(-n+2){border-top:0}
+.ov-capital .ov-holding-name{display:flex;align-items:baseline;gap:7px;min-width:0;overflow:hidden;font-size:13.5px;font-weight:600;line-height:1.35;white-space:nowrap}
+.ov-capital .ov-holding-title{flex:none}
+.ov-capital .ov-holding-name small{display:block;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:400}
+.ov-capital .ov-partial{display:inline-grid;flex:none;place-items:center;align-self:center;width:16px;height:16px;border-radius:50%;background:#f6ead3;color:#8a5d17;font-size:11px;font-weight:700;line-height:1}
+.ov-capital .ov-share{min-width:30px;font-size:11.5px;text-align:right}
+.ov-capital .ov-holding strong{font-size:14px;font-weight:650;letter-spacing:-.2px;text-align:right}
+.ov-capital .ov-holding:hover .ov-holding-title{color:var(--green)}
+.ov-income .month-lines{display:flex;flex-direction:column;margin-top:8px}
+.ov-income .month-lines>.line:not(.total-line){flex:1 1 auto;align-items:center;padding:11px 0;gap:14px;border:0}
+.ov-income .month-lines>.line:not(.total-line)+.line:not(.total-line){border-top:1px solid #edf2ee}
+.ov-income .line strong{font-size:20px;font-weight:650;letter-spacing:-.4px}
+.ov-income .ov-line-label{gap:10px}
+.ov-income .ov-line-label small{margin-top:3px;font-size:12px;line-height:1.45}
+.ov-income .ov-line-label small b{display:inline-block;padding:0 6px;border-radius:6px;font-weight:600;background:#f3f6f4}
+.ov-income .ov-line-label small b.red{background:#fbeeea}.ov-income .ov-line-label small b.green{background:#e7f4ee}
+.ov-income .line.total-line{margin-top:12px;padding:15px 16px;border:0;border-radius:14px;background:#eef6f1}
+.ov-income .line.total-line.red{background:#fbeeea}
+.ov-income .total-line strong{font-size:28px}
+.ov-history>.ov-card-head{margin:0 0 6px}
+.ov-history .capital-card+.capital-card{margin-top:26px;padding-top:22px;border-top:1px solid #edf2ee}
+.ov-history .capital-card-head h3{font-size:14px;color:var(--muted);font-weight:600}
+@media(max-width:1180px){
+ .ov-capital .ov-holding{grid-template-columns:9px minmax(0,1fr) auto;grid-template-rows:auto auto;row-gap:1px;padding:9px 1px}
+ .ov-capital .ov-holding .ov-dot{grid-row:1/3}
+ .ov-capital .ov-holding-name{grid-row:1/3;flex-wrap:wrap;gap:0 6px;white-space:normal}
+ .ov-capital .ov-holding-name small{flex-basis:100%;white-space:nowrap}
+ .ov-capital .ov-holding strong{grid-column:3;grid-row:1;align-self:end}
+ .ov-capital .ov-share{grid-column:3;grid-row:2;align-self:start}
+ .ov-capital .ov-holding:has(.ov-share:empty) strong{grid-row:1/3;align-self:center}
+}
+@media(max-width:1120px){.ov-dashboard{column-gap:16px}.ov-card,.ov-dashboard>.period-flow{padding:20px}.ov-dashboard .ov-hero-amount{font-size:48px}.ov-parts{gap:12px 26px}.ov-parts strong{font-size:19px}.ov-history{margin-top:16px}}
+@media(max-width:900px){.ov-capital .ov-holdings{grid-template-columns:minmax(0,1fr)}.ov-capital .ov-holding:nth-child(2){border-top:1px solid #edf2ee}.ov-dashboard{grid-template-columns:minmax(0,1fr);grid-template-rows:none;row-gap:14px}.ov-summary{grid-row:auto;display:block}.ov-history{grid-row:auto;margin-top:0}}
+@media(max-width:700px){.ov-card,.ov-dashboard>.period-flow{padding:18px 16px;border-radius:18px}.ov-dashboard .ov-hero-amount{font-size:42px;letter-spacing:-1.5px}.ov-parts{gap:10px 20px}.ov-parts strong{font-size:18px}.ov-scope button{padding:0 8px}}
+@media print{.ov-card{box-shadow:none}}
