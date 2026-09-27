@@ -92,11 +92,15 @@ describe('complete Waves read model',()=>{
   await entry('salary','a','20000','business_income','2090-02-09');
   await entry('support','a','-3000','transfer_out',undefined,'EUR','SYNTHETIC family');
   await entry('cash-purchase','a','-5000','terminal_personal_expense',undefined,'EUR','SYNTHETIC intermediary');
+  await entry('personal','a','-1500','terminal_personal_expense',undefined,'EUR','SYNTHETIC card payout');
+  await entry('loan','a','-1200','terminal_personal_expense',undefined,'EUR','SYNTHETIC loan');
   await db.run("INSERT INTO import_artifacts(id,sha256,encrypted_bytes,size_bytes,parser_kind,parser_version) VALUES('owner-artifact',?,X'01',1,'synthetic','1')",['a'.repeat(64)]);
-  await db.run("INSERT INTO import_batches(id,artifact_id,status,row_count) VALUES('owner-batch','owner-artifact','committed',2)");
+  await db.run("INSERT INTO import_batches(id,artifact_id,status,row_count) VALUES('owner-batch','owner-artifact','committed',4)");
   for(const [i,id,metadata,amount] of [
    [1,'support',{mcc:'4829',wavePurpose:'family_support',wavePresentation:'account_detail',waveProvenance:'historical_owner_confirmation'},-3000],
    [2,'cash-purchase',{mcc:'4829',wavePurpose:'cash_fx',waveVia:'SYNTHETIC intermediary',waveCounterpartyProvider:'olya',waveProvenance:'owner_confirmed_cash_route',waveMissing:'SYNTHETIC receipt missing'},-5000],
+   [3,'personal',{mcc:'4829',wavePurpose:'personal_outflow',wavePresentation:'account_detail',waveProvenance:'owner_general',waveMissing:'SYNTHETIC precise purpose unknown'},-1500],
+   [4,'loan',{mcc:'4829',wavePurpose:'loan_principal',wavePresentation:'account_detail',waveProvenance:'owner_confirmed',waveCounterpartyName:'SYNTHETIC borrower',waveMissing:'SYNTHETIC repayment not identified'},-1200],
   ] as const){
    await db.run("INSERT INTO source_records(id,batch_id,source_row_number,dedupe_fingerprint,row_state,source_metadata_json) VALUES(?,?,?,?, 'posted', ?)",[id+'-source','owner-batch',i,String(i).repeat(64),JSON.stringify(metadata)]);
    await db.run("INSERT INTO transaction_evidence(id,ledger_entry_id,source_record_id,observed_amount_minor,observed_currency,observed_direction) VALUES(?,?,?,?, 'EUR','debit')",[id+'-evidence',id,id+'-source',amount]);
@@ -109,6 +113,13 @@ describe('complete Waves read model',()=>{
   expect(result.accounts.find(a=>a.id==='boundary:olya')?.name).toBe('SYNTHETIC intermediary');
   expect(result.flow?.links.find(l=>l.entryIds.includes('cash-purchase'))).toMatchObject({from:'a',to:'boundary:olya',status:'owner_confirmed'});
   expect(result.flow?.links.some(l=>l.from==='boundary:olya'&&l.to==='cash')).toBe(false);
+  expect(result.entries.find(e=>e.id==='personal')).toMatchObject({presentation:'account_detail',transferLike:false,purpose:'personal_outflow',provenance:'owner_general'});
+  expect(result.entries.find(e=>e.id==='loan')).toMatchObject({presentation:'account_detail',transferLike:false,purpose:'loan_principal',missing:'SYNTHETIC repayment not identified'});
+  expect(result.flow?.allocations.personal).toEqual([{rootId:'root:salary',minor:'1500'}]);
+  expect(result.flow?.allocations.loan).toEqual([{rootId:'root:salary',minor:'1200'}]);
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toContain('personal');
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId)).not.toContain('loan');
+  expect(result.mapping?.knownRouteMissingEvidence).toBe(2);
  });
  it('keeps small transfers and investment coverage separate from material bank gaps',async()=>{
   await account('uah','UAH');

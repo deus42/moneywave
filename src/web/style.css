@@ -1645,8 +1645,9 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .wave-root-control select{width:100%;max-width:520px}
 .wave-period-summary{display:flex;gap:28px;flex-wrap:wrap;font-size:12px;color:var(--muted,#697783);margin:8px 0 20px}
 .wave-period-summary b{font-size:14px;font-weight:550;margin-left:5px;color:var(--text,#243944)}
+.wave-fee-values{display:inline-flex;gap:5px;align-items:baseline;flex-wrap:wrap}
 .wave-selected-source{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;font-size:13px;margin:12px 0}
-.wave-sankey-frame{overflow:hidden;position:relative;border-top:1px solid var(--line,#e1e7eb);border-bottom:1px solid var(--line,#e1e7eb);padding:18px 0 6px;min-width:0}
+.wave-sankey-frame{overflow-x:auto;position:relative;border-top:1px solid var(--line,#e1e7eb);border-bottom:1px solid var(--line,#e1e7eb);padding:18px 0 6px;min-width:0}
 .wave-sankey{height:480px;width:100%;min-width:0}
 .wave-drill-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:10px 0}
 .wave-drill-toolbar[hidden]{display:none}
@@ -1656,6 +1657,7 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .wave-expansion[hidden]{display:none}
 .wave-operation-list>summary,.wave-account-costs>summary{cursor:pointer;font-size:13px;color:var(--text,#243944)}
 .wave-account-costs{margin-top:12px}
+.wave-account-costs p small{display:block;margin-top:3px;color:var(--muted,#697783);line-height:1.45}
 .wave-expansion>header{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .wave-expansion h2{font-size:18px;margin:0}
 .wave-operation-paths{display:grid;gap:12px;margin-top:12px}
@@ -1676,9 +1678,12 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .wave-mapping-audit{margin:14px 0;border-top:1px solid var(--line,#e1e7eb);font-size:13px}
 .wave-mapping-audit>summary{cursor:pointer;padding:12px 0;color:#8a5c35}
 .wave-mapping-audit>p{color:var(--muted,#697783);line-height:1.5}
+.wave-graph-intro{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 10px}.wave-graph-intro .wave-pan-hint{margin:0}.wave-graph-intro button{white-space:nowrap}
+.wave-audit-group{border-top:1px solid var(--line,#e1e7eb)}.wave-audit-group>summary{padding:12px 0;cursor:pointer}.wave-audit-group>p{color:var(--muted,#697783);line-height:1.5}.wave-mapping-audit h3{font-size:14px;margin:24px 0 8px}
+.wave-audit-group .wave-flow-row{flex-wrap:wrap}.wave-audit-group .wave-flow-row>span{min-width:0;flex:1 1 210px;overflow-wrap:anywhere}.wave-audit-group div.wave-flow-row{cursor:default}.wave-audit-group .wave-flow-row b{overflow-wrap:anywhere;white-space:normal}
 .wave-private-caption{display:none}.amounts-hidden .wave-private-caption{display:inline}
 .wave-route-index,.wave-coverage{margin:18px 0;font-size:13px}.wave-route-index>summary,.wave-coverage>summary{cursor:pointer;padding:9px 0;color:var(--muted,#697783)}
 .wave-flow-row{display:flex;width:100%;justify-content:space-between;gap:20px;align-items:center;padding:14px 2px;background:none;border:0;border-bottom:1px solid var(--line,#e1e7eb);text-align:left;font:inherit;cursor:pointer;color:inherit}
 .wave-flow-row:hover,.wave-flow-row:focus-visible{background:var(--hover,#f0f6f8)}
 .wave-flow-row small{display:block;color:var(--muted,#697783);font-size:11px;margin-top:5px}.wave-flow-row b{font-size:13px;font-weight:550;white-space:nowrap}
-@media(max-width:700px){.wave-flow-toolbar{gap:12px}.wave-view-toggle{width:100%;gap:26px}.wave-root-control{min-width:0;width:calc(100% - 100px)}.wave-period-summary{gap:10px 18px}.wave-period-summary b{display:block;margin:4px 0}.wave-sankey{height:480px}.wave-flow-row{gap:10px;font-size:12px}.wave-flow-row b{font-size:12px}}
+@media(max-width:700px){.wave-flow-toolbar{gap:12px}.wave-view-toggle{width:100%;gap:26px}.wave-root-control{min-width:0;width:calc(100% - 100px)}.wave-period-summary{gap:10px 18px}.wave-period-summary b{display:block;margin:4px 0}.wave-period-summary .wave-fee-values{display:flex}.wave-period-summary .wave-fee-values b{display:inline;margin:4px 0}.wave-sankey{height:480px}.wave-flow-row{gap:10px;font-size:12px}.wave-flow-row b{font-size:12px}}
