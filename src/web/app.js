@@ -3,6 +3,7 @@ import {createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace} 
 import {createAmountPrivacy} from './privacy.js';
 import {capitalModeSwitch,capitalOverviewCard,mountCapitalCharts} from './capital-chart.js';
 import {renderInvestments,investmentPoints} from './investments.js';
+import {mountNearPerformance} from './near-performance.js';
 const amountPrivacy=createAmountPrivacy({root:document.body,button:document.querySelector('#amount-privacy'),storage:{getItem:key=>window.localStorage.getItem(key),setItem:(key,value)=>window.localStorage.setItem(key,value)},window});
 /* Local presentation only. Financial aggregates come from the protected server. */
 const $ = (s) => document.querySelector(s);
@@ -638,6 +639,7 @@ function render() {
  amountPrivacy.refresh();
  const capitalPoints=page==='investments'?investmentHistory:page==='overview'&&view?capitalTrendPoints(selectedCapital()):[];
  mountCapitalCharts($('#screen'),{points:capitalPoints,allTime:page==='investments'?period==='all':capitalPoints[0]?.asOf===capitalHistory[0]?.asOf,money:euro,date});
+ mountNearPerformance($('#screen'),page==='investments'?investmentData?.nearPerformance:null,{range:period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,money:euro,date});
  if(page==='overview')showOverviewWaves(wavesHeight);
  navigation?.remember();
 }

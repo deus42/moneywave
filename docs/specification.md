@@ -330,4 +330,6 @@ Historical files under `docs/superpowers/` remain historical proposals. A new fo
 
 NEAR transaction evidence: [ledger acceptance](specs/near-ledger.md).
 
+NEAR investment estimates: [IPF-09 purchase cost, staking and performance](specs/near-performance.md).
+
 Overview cleanup (OVR-01): omit the annual capital table, monthly income/expense chart, budget block and explanatory capital paragraphs. Keep financial coverage in account/crypto details and compact hover metadata.

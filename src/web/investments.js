@@ -1,4 +1,5 @@
 import {investmentHistoryHtml} from './capital-chart.js';
+import {nearPerformanceHtml} from './near-performance.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=(v,digits=2)=>Number(v).toLocaleString('uk-UA',{maximumFractionDigits:digits});
@@ -83,8 +84,9 @@ export function renderInvestments(data,capital,{money,date,hasHistory}){
  return `<div class="head"><h1 tabindex="-1">Інвестиції</h1></div><div class="investments-page">
  <section class="invest-portfolio"><div class="invest-portfolio-heading"><div><span class="invest-label">Інвестиційний капітал</span><strong class="invest-capital" data-private>${esc(hasHoldings?money(capital.investmentMinor,2):'—')}</strong></div><div class="invest-portfolio-context"><span>${esc(date(capital.asOf))}</span>${journal?`<strong>${esc(journal.style)}</strong>`:''}</div></div>
  ${hasHistory?investmentHistoryHtml():''}${holdings(capital,{money,date})}
- ${near?.rewards!=null?`<div class="invest-rewards"><span>Винагороди стейкінгу</span><strong data-private>+${number(near.rewards)} NEAR</strong><small>${esc(date(near.from))} — ${esc(date(near.through))}</small></div>`:''}
+ ${!data.nearPerformance&&near?.rewards!=null?`<div class="invest-rewards"><span>Винагороди стейкінгу</span><strong data-private>+${number(near.rewards)} NEAR</strong><small>${esc(date(near.from))} — ${esc(date(near.through))}</small></div>`:''}
  </section>
+ ${nearPerformanceHtml(data.nearPerformance,{money,date})}
  ${goals(journal,{money})}${strategy(journal)}${incomePlan(journal)}${convictions(journal)}${cases(journal,broker,near,{date})}${brokerResults(broker,{date})}${review(journal)}
  ${journal?`<details class="invest-source-detail invest-philosophy"><summary>Мій підхід <span aria-hidden="true">+</span></summary><div class="invest-source-body"><p>${esc(journal.approach)}</p><span class="invest-caption">Мої нотатки · ${esc(date(journal.recordedAt))}</span></div></details>`:''}
  </div>`;

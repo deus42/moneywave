@@ -54,6 +54,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     '/wave-sankey.js':{file:'wave-sankey.js',type:'text/javascript'},
     '/investments.js':{file:'investments.js',type:'text/javascript'},
     '/investments.css':{file:'investments.css',type:'text/css'},
+    '/near-performance.js':{file:'near-performance.js',type:'text/javascript'},
   };
   // Capital history values the capital at every observation date (thousands of ledger reads), so the last result stays in
   // memory under a key covering its inputs: the day, the store change stamp and the crypto quotes. A failed run is dropped.
@@ -184,7 +185,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
         const {revision,report,state}=await options.store.read(),today=(options.now?.()??new Date()).toISOString().slice(0,10);
         const selected=summary(report,state,url.searchParams.get('period')??'all',today);
         const asOf=selected.period==='all'?today:[selected.range.to,today].sort()[0];
-        return reply(res,200,{revision,...investmentSummary(report,asOf)});
+        return reply(res,200,{revision,...investmentSummary(report,asOf),nearPerformance:await options.store.nearPerformance(report,asOf)});
       }
       if (req.method === 'GET' && url.pathname === '/api/period') {
         const {report,state,revision} = await options.store.read();

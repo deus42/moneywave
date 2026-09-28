@@ -8,6 +8,7 @@ import {inheritNewRefundCorrections,normalizeReportCategories,normalizeWorkspace
 import {cashAccounts,prepareCashExpense} from './cash-expenses';
 import {cashHistory} from './cash-history';
 import {policyCategoryGroup} from '@/domain/category-policy';
+import {nearPerformance,readNearPerformanceEvidence} from './near-performance';
 
 export async function ledgerFingerprint(db: EncryptedDatabase): Promise<string> {
   const hash = createHash('sha256');
@@ -24,6 +25,9 @@ export class WorkspaceStore {
   constructor(private readonly db: EncryptedDatabase, private readonly now = () => new Date()) {}
   cashAccounts(){return cashAccounts(this.db);}
   cashHistory(){return cashHistory(this.db,this.now().toISOString().slice(0,10));}
+  async nearPerformance(report:WorkspaceReport,asOf:string){
+    return report.nearLedger?nearPerformance(report,asOf,await readNearPerformanceEvidence(this.db,report.nearLedger)):null;
+  }
   /** Cheap change stamp for read caches: the workspace revision and report, commits by other database connections
       (data_version) and every change made through this connection (total_changes). */
   async version():Promise<string> {

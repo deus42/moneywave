@@ -2,8 +2,8 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
 
-const source=readFileSync('src/web/investments.js','utf8').replace(/^import .*;$/mu,'').replaceAll('export function','function');
-const page=runInNewContext(source+'\n({renderInvestments,investmentPoints})',{investmentHistoryHtml:()=>'<figure data-investment-chart></figure>'}) as {
+const source=readFileSync('src/web/investments.js','utf8').replace(/^import .*;$/gmu,'').replaceAll('export function','function');
+const page=runInNewContext(source+'\n({renderInvestments,investmentPoints})',{investmentHistoryHtml:()=>'<figure data-investment-chart></figure>',nearPerformanceHtml:()=>''}) as {
  renderInvestments:(data:object|null,capital:object,options:object)=>string;
  investmentPoints:(history:object[],range:{from:string;to:string},asOf:string)=>object[];
 };

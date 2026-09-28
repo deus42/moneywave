@@ -331,3 +331,9 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Date/authorization:** 2026-09-26; the owner requested a dedicated Investments page containing existing investment results, personal theses and future allocation intent.
 - **Decision:** implement [IPF-01–08](specs/investments.md) using the existing capital projections and ECharts renderer. Keep a bounded optional journal, owner staking intent, month-precision reserve goals and source-bound broker attribution inside the encrypted versioned report. A protected local operator installs it with backup, revision guard and unchanged-ledger readback. Goal targets have no funding allocation or accounting effect.
 - **Boundary:** source facts, owner beliefs, analytical observations and plans remain distinct. No hardcoded personal finance or narrative in application source, new provider, trade execution, invented allocation, migration or public data. Reads are offline; report refresh retains the journal.
+
+## MW-046: Estimated NEAR investment result
+
+- **Date/authorization:** 2026-09-28; the owner requested NEAR purchase cost by receipt-day average, staking growth, purchase markers, break-even and separate profit. The owner explicitly confirmed daily market estimates for all outbound transfers and exchanges as well.
+- **Decision:** [IPF-09](specs/near-performance.md) uses stored Binance daily volume-weighted prices and accepted funding evidence. Distinguish gross purchases from net value allocated to native/staked/wrapped NEAR; result is position value minus net allocation. Epoch rewards have their own native growth curve and are not added twice to profit. Crossing intervals do not assert an exact intraday timestamp.
+- **Boundary:** estimate only, with source dates and existing reconciliation/coverage limits. No executed-price, realized-cash, tax-basis or whole-wallet-profit claim; no data mutation, new provider, migration, automatic refresh or change to Net Worth.

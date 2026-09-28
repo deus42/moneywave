@@ -13,6 +13,8 @@ Owner-requested dedicated investment page. Extends CAP, BRK, CRY, UX and INV wit
 
 ## Inputs and outputs
 
+- **IPF-09 — NEAR performance:** [NEAR performance](near-performance.md) defines receipt-date purchase estimates, staking growth and break-even/profit presentation from existing local evidence.
+
 Existing report brokerage/NEAR evidence and selected capital/history projections supply values. A local validated journal supplies owner prose and separately attributed analysis. `GET /api/investments?period=…` returns only the bounded journal and derived source-period performance/reward metadata under the existing session protection; it performs no writes or external fetches. The client formats exact server values and uses the existing calendar/navigation/privacy infrastructure.
 
 ## Verification

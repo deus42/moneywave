@@ -30,6 +30,8 @@ First finish explaining the supplied history and preserve the user's clarificati
 
 Provider API sync, generic import mapping, subscription cancellation, debts/goals workflows and full IBKR transaction accounting require their own scoped request. IBKR PortfolioAnalyst NAV/statistics and dated owner cash confirmations are supported under BRK-01–05; combined Net Worth covers all recorded owned accounts and all available history. MW-031 adds explicitly captured NEAR/Ethereum wallet NAV; automated crypto synchronization and transaction accounting remain deferred.
 
+MW-046 / IPF-09 adds a bounded read-only NEAR performance estimate from the accepted ledger: daily-average purchase/transfer values, earned staking growth and break-even. Executed exchange prices and full crypto accounting remain outside this estimate.
+
 
 ## Authorized local workspace — 2026-09-10
 

@@ -54,11 +54,11 @@ async function createContainer(name:string,image:string,port:number,release:stri
 async function acceptance(port:number){
   const landing=await probe(port,'/');if(landing.status!==200||!landing.cookie)throw new Error('STAGE_HTML_FAILED');
   const chartLibrary=join(dirname(createRequire(join(repo,'package.json')).resolve('echarts')),'echarts.min.js');
-  for(const [asset,source] of [...['index.html','app.js','navigation.js','privacy.js','capital-chart.js','investments.js','investments.css','waves.js','wave-sankey.js','style.css','moneywave-mark.png'].map(asset=>[asset,join(repo,'src/web',asset)]),['vendor/echarts.min.js',chartLibrary]]){
+  for(const [asset,source] of [...['index.html','app.js','navigation.js','privacy.js','capital-chart.js','near-performance.js','investments.js','investments.css','waves.js','wave-sankey.js','style.css','moneywave-mark.png'].map(asset=>[asset,join(repo,'src/web',asset)]),['vendor/echarts.min.js',chartLibrary]]){
     const response=asset==='index.html'?landing:await probe(port,'/'+asset);
     if(response.status!==200||createHash('sha256').update(response.body).digest('hex')!==await hash(source))throw new Error('STAGE_ASSET_MISMATCH');
   }
-  for(const path of ['/api/workspace','/api/period?period=last12'])if((await probe(port,path,landing.cookie)).status!==200)throw new Error('STAGE_READ_FAILED');
+  for(const path of ['/api/workspace','/api/period?period=last12','/api/investments?period=all'])if((await probe(port,path,landing.cookie)).status!==200)throw new Error('STAGE_READ_FAILED');
 }
 async function saveConfig(){await writeFile(configPath+'.next',JSON.stringify(config,null,2)+'\n',{mode:0o600});await rename(configPath+'.next',configPath);}
 async function prepareHost(release:string){
