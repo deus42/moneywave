@@ -3,24 +3,28 @@ import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
 
 // OVR-05 / AC-26: Waves live in the last overview card and load after the overview. Synthetic state only.
+// WAV-27: the spending Sankey closes the card and is drawn from the period rows at once, in every Waves state.
 const source=readFileSync('src/web/app.js','utf8');
 const block=source.slice(source.indexOf('const wavesKey='),source.indexOf('let refreshingCrypto'));
 type State={period?:string;revision?:string;waveKey?:string;waveState?:string;waveData?:unknown};
-const card=({period='2090',revision='r1',...state}:State)=>runInNewContext(`${block}\noverviewWaves()`,{waveKey:'',waveState:'idle',waveData:null,...state,period,workspace:{revision},renderFlowWaves:()=>'<div class="wv">synthetic flows</div>'}) as string;
+const spendingStubs=(models:unknown[]=[])=>({view:{rows:[{id:'synthetic-row'}],refunds:0},categoryName:(c:string)=>c,
+ spendingFlow:(rows:unknown,options:{key:string})=>({rows,key:options.key}),renderSpendingFlow:()=>'<section data-spending-flow>synthetic spending</section>',mountSpendingSankey:(model:unknown)=>{models.push(model);}});
+const card=({period='2090',revision='r1',...state}:State)=>runInNewContext(`${block}\noverviewWaves()`,{waveKey:'',waveState:'idle',waveData:null,...state,period,workspace:{revision},renderFlowWaves:()=>'<div class="wv">synthetic flows</div>',...spendingStubs()}) as string;
 const flat=(value:unknown)=>JSON.parse(JSON.stringify(value)) as unknown;
+const spendingBlock='<div class="wv wv-spending-block"><section data-spending-flow>synthetic spending</section></div></section>';
 
 /** Runs the loader with a scripted API; the card element records what the loader writes into the page. */
 function loader(responses:Array<()=>Promise<unknown>>){
- const written:string[]=[],mounted:unknown[]=[],requests:string[]=[],scrolls:number[]=[];
+ const written:string[]=[],mounted:unknown[]=[],spending:unknown[]=[],requests:string[]=[],scrolls:number[]=[];
  const view={scrollY:0,scrollTo:(_x:number,y:number)=>{scrolls.push(y);view.scrollY=y;}};
  const context:Record<string,unknown>={period:'2090',workspace:{revision:'r1'},waveData:null,waveKey:'',waveState:'idle',waveRequest:0,waveScroll:null,waveRoot:'',page:'overview',detailPage:{hidden:true},capitalHistoryState:'ready',
   api:(path:string)=>{requests.push(path);return responses.shift()!();},
   $:(selector:string)=>selector==='#overview-waves'?{set outerHTML(html:string){written.push(html);}}:null,
   window:view,amountPrivacy:{refresh:()=>{}},disposeWaveSankey:()=>{},
   mountWaveSankey:(data:unknown,options:unknown)=>{mounted.push({data,options});},
-  renderFlowWaves:()=>'<div class="wv">synthetic flows</div>',reload:()=>Promise.resolve(),failure:()=>{}};
+  renderFlowWaves:()=>'<div class="wv">synthetic flows</div>',reload:()=>Promise.resolve(),failure:()=>{},...spendingStubs(spending)};
  runInNewContext(block,context);
- return {context,written,mounted,requests,scrolls,load:()=>runInNewContext('loadOverviewWaves()',context),show:()=>runInNewContext('showOverviewWaves()',context)};
+ return {context,written,mounted,spending,requests,scrolls,load:()=>runInNewContext('loadOverviewWaves()',context),show:()=>runInNewContext('showOverviewWaves()',context)};
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 
@@ -36,15 +40,25 @@ describe('overview Waves card',()=>{
    expect(html).toContain('<section id="overview-waves" class="ov-card ov-waves is-loading" aria-labelledby="overview-waves-title" aria-busy="true">');
    expect(html).toContain('<h2 id="overview-waves-title">Хвилі</h2>');
    expect(html.match(/role="status"/gu)).toHaveLength(1);expect(html).toContain('Завантаження хвиль');expect(html).not.toContain('synthetic flows');
+   // The spending Sankey does not wait for the route Sankeys.
+   expect(html.endsWith(spendingBlock)).toBe(true);
   }
  });
- it('shows the three Sankeys once loaded, a retry after a failure and nothing without the Waves reader',()=>{
+ it('shows the three Sankeys once loaded, a retry after a failure and only the spending Sankey without the Waves reader',()=>{
   const ready=card({waveKey:'2090|r1',waveState:'ready',waveData:{flow:{}}});
-  expect(ready).toContain('<div class="wv">synthetic flows</div>');expect(ready).not.toContain('aria-busy');expect(ready).not.toContain('role="status"');
+  expect(ready).toContain('<div class="wv">synthetic flows</div>'+spendingBlock);expect(ready).not.toContain('aria-busy');expect(ready).not.toContain('role="status"');
   const failed=card({waveKey:'2090|r1',waveState:'failed'});
-  expect(failed).toContain('role="alert"');expect(failed).toContain('data-action="retryWaves"');expect(failed).not.toContain('aria-busy');
-  expect(card({waveKey:'2090|r1',waveState:'unavailable'})).toBe('');
-  expect(card({waveKey:'2090|r1',waveState:'ready',waveData:{}})).toBe('');
+  expect(failed).toContain('role="alert"');expect(failed).toContain('data-action="retryWaves"');expect(failed).not.toContain('aria-busy');expect(failed.endsWith(spendingBlock)).toBe(true);
+  for(const state of [{waveState:'unavailable'},{waveState:'ready',waveData:{}}]){
+   const html=card({waveKey:'2090|r1',...state});
+   expect(html).toBe('<section id="overview-waves" class="ov-card ov-waves" aria-labelledby="overview-waves-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="overview-waves-title">Хвилі</h2></div></div>'+spendingBlock);
+  }
+ });
+ it('draws the spending Sankey from the period rows at once, before and without the route Sankeys',()=>{
+  const waiting=loader([]);waiting.context.capitalHistoryState='loading';waiting.show();
+  expect(waiting.requests).toHaveLength(0);expect(flat(waiting.spending)).toEqual([{rows:[{id:'synthetic-row'}],key:'2090|r1'}]);
+  const failed=loader([()=>Promise.reject(new Error('SYNTHETIC_FAILURE'))]);failed.show();
+  return settle().then(()=>{expect(failed.context.waveState).toBe('failed');expect(failed.spending).toHaveLength(2);expect(failed.written.at(-1)).toContain('synthetic spending');});
  });
  it('loads once per period and revision, then mounts the Sankeys with the selected salary',async()=>{
   const data={revision:'r1',flow:{}},run=loader([()=>Promise.resolve(data)]);
@@ -53,6 +67,8 @@ describe('overview Waves card',()=>{
   await settle();
   expect(run.context.waveState).toBe('ready');expect(run.context.waveData).toBe(data);
   expect(run.written.at(-1)).toContain('synthetic flows');expect(flat(run.mounted)).toEqual([{data,options:{root:'root:synthetic'}}]);
+  // Redrawing the card mounts its spending Sankey again for the same period and revision.
+  expect(run.written.at(-1)).toContain('synthetic spending');expect(flat(run.spending)).toEqual([{rows:[{id:'synthetic-row'}],key:'2090|r1'}]);
  });
  it('rejects Waves from another data revision and ignores a response for a superseded period',async()=>{
   const changed=loader([()=>Promise.resolve({revision:'r2',flow:{}})]);changed.load();await settle();
@@ -64,11 +80,13 @@ describe('overview Waves card',()=>{
   expect(stale.requests).toEqual(['/api/waves?period=2090','/api/waves?period=2091']);
   expect(stale.context.waveKey).toBe('2091|r1');expect((stale.context.waveData as {marker:string}).marker).toBe('current');
  });
- it('omits the card when the server has no Waves reader and waits for a closed detail page before drawing',async()=>{
+ it('keeps only the spending Sankey when the server has no Waves reader and waits for a closed detail page before drawing',async()=>{
   const unavailable=loader([()=>Promise.reject(new Error('WAVES_UNAVAILABLE'))]);unavailable.load();await settle();
-  expect(unavailable.context.waveState).toBe('unavailable');expect(unavailable.written).toEqual(['']);
+  expect(unavailable.context.waveState).toBe('unavailable');expect(unavailable.written).toHaveLength(1);
+  expect(unavailable.written[0]).not.toContain('synthetic flows');expect(unavailable.written[0]).not.toContain('aria-busy');expect(unavailable.written[0]!.endsWith(spendingBlock)).toBe(true);
+  expect(unavailable.spending).toHaveLength(1);
   const hidden=loader([()=>Promise.resolve({revision:'r1',flow:{}})]);hidden.context.detailPage={hidden:false};hidden.load();await settle();
-  expect(hidden.context.waveState).toBe('ready');expect(hidden.written).toHaveLength(0);expect(hidden.mounted).toHaveLength(0);
+  expect(hidden.context.waveState).toBe('ready');expect(hidden.written).toHaveLength(0);expect(hidden.mounted).toHaveLength(0);expect(hidden.spending).toHaveLength(0);
  });
 
  it('completes a Back/Forward position that the short loading card cut off, unless the reader scrolled meanwhile',async()=>{

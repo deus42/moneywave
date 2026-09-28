@@ -276,8 +276,16 @@ export function renderWaveExpansion(data,selection,{root=''}={}){
  const repaid=repayments.length?`<details class="wave-account-costs"><summary>Погашення кредитного боргу · ${repayments.length}</summary>${repayments.map(r=>`<p><time>${day(r.date)}</time><span>${esc(r.allocations.map(a=>(data.canonicalFlow??data.flow).roots.find(x=>x.id===a.rootId)?.label??'Відоме надходження').filter((v,i,all)=>all.indexOf(v)===i).join(' · '))}<small>Погашений основний борг; окремо від комісій.</small></span><b data-private>${esc(nativeMoney(r.minor,r.currency))}</b></p>`).join('')}</details>`:'';
  return `${balances}${repaid}<details class="wave-operation-list"><summary>${esc(title)} · ${routeIds.length} ${{one:'рух',few:'рухи',many:'рухів',other:'руху'}[new Intl.PluralRules('uk-UA').select(routeIds.length)]}</summary><div class="wave-operation-paths">${cards||'<p>Немає рухів за цим вибором.</p>'}</div></details>${adjustments.length?`<details class="wave-account-costs"><summary>Комісії, особисті перекази та коригування · ${adjustments.length}</summary>${adjustments.map(e=>`<p><time>${day(e.date)}</time><span>${esc(detailLabel(e))}${e.missing?`<small>${esc(e.missing)}</small>`:''}</span><b data-private>${esc(nativeMoney(e.amountMinor,e.currency,e.assetDecimals))}</b></p>`).join('')}</details>`:''}`;
 }
-let active=null,memory={key:'',expanded:{}};
-export function disposeWaveSankey(){active?.();active=null;}
+let active=null,spending=null,memory={key:'',expanded:{}};
+const disposeRoutes=()=>{active?.();active=null;};
+/** Disposes every Sankey of the Waves card: the three route Sankeys and the spending Sankey. */
+export function disposeWaveSankey(){disposeRoutes();spending?.();spending=null;}
+// Escape acts on the graph used most recently, across the route Sankeys and the spending Sankey.
+const graphs=new Set();let escapeBound=false;
+function bindEscape(){
+ if(escapeBound)return;escapeBound=true;
+ document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('#detail-page:not([hidden]),dialog[open]'))return;for(const g of [...graphs].sort((a,b)=>b.touched-a.touched))if(g.section.isConnected&&g.escape()){e.preventDefault();return;}});
+}
 const SERIES='wave-forward',clamp=(v,lo,hi)=>Math.min(Math.max(v,lo),hi),still=()=>!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** One interactive Sankey inside its flow section: in-place expansion, zoom, return ribbons and its own detail panel. */
 function mountFlow(section,data,{root,flow,scope,hidden,expanded:initial,remember,rootFlow}){
@@ -403,7 +411,7 @@ function mountFlow(section,data,{root,flow,scope,hidden,expanded:initial,remembe
 }
 export function mountWaveSankey(data,options={}){
  data=displayData(data);
- disposeWaveSankey();
+ disposeRoutes();
  const sections=[...document.querySelectorAll('.wv-flow[data-wave-flow]')];
  if(!sections.length||!data?.flow||!globalThis.echarts)return;
  const root=options.root??'',period=`${data.range?.from}:${data.range?.to}`,flowOf=waveFlowOf(data);
@@ -420,11 +428,9 @@ export function mountWaveSankey(data,options={}){
   if(b.dataset.waveExpand){b.dispatchEvent(new window.CustomEvent('wave-root-select',{detail:b.dataset.waveExpand,bubbles:true}));return;}
   flows.find(f=>f.section.contains(b))?.click(b);
  };
- // Escape acts on the graph used most recently.
- const key=e=>{if(e.key!=='Escape'||e.defaultPrevented||!sections[0].isConnected||document.querySelector('#detail-page:not([hidden]),dialog[open]'))return;const recent=[...flows].sort((a,b)=>b.touched-a.touched);for(const f of recent)if(f.escape()){e.preventDefault();return;}};
  const privacyWatch=new window.MutationObserver(()=>{const next=document.body.classList.contains('amounts-hidden');if(next===privacy)return;privacy=next;for(const f of flows)f.redraw(true);});privacyWatch.observe(document.body,{attributes:true,attributeFilter:['class']});
- document.addEventListener('click',click);document.addEventListener('keydown',key);
- active=()=>{document.removeEventListener('click',click);document.removeEventListener('keydown',key);privacyWatch.disconnect();for(const f of flows)f.dispose();};
+ document.addEventListener('click',click);for(const f of flows)graphs.add(f);bindEscape();
+ active=()=>{document.removeEventListener('click',click);privacyWatch.disconnect();for(const f of flows){graphs.delete(f);f.dispose();}};
 }
 export function renderFlowDetail(data,id){
  data=displayData(data);
@@ -433,4 +439,131 @@ export function renderFlowDetail(data,id){
  const entries=new Map(data.entries.map(e=>[e.id,e]));
  const routeIds=[...new Set(links.map(l=>l.routeId))];
  return `<div class="wave-detail"><p>${root?esc(rootName(root)):esc(accountName(data,aggregate.from)+' → '+accountName(data,aggregate.to))}</p>${root?`<p>Походження: ${root.provenance==='owner_confirmed'?'підтверджено тобою':root.kind==='opening'?'залишок за випискою':root.kind==='unknown'?'ще не встановлено':'банківський запис'}. FIFO — правило розподілу.</p>${root.missing?`<p class="wave-warning">${esc(root.missing)}</p>`:''}`:''}${routeIds.map(routeId=>{const ls=links.filter(l=>l.routeId===routeId),credited=ls.filter(l=>l.creditIds.length),principal=credited.length?credited:ls,es=[...new Set(ls.flatMap(l=>l.entryIds))].map(id=>entries.get(id)).filter(Boolean);return `<button type="button" class="wave-flow-row" data-wave-route="${esc(routeId)}"><span>${esc([...new Set(ls.filter(l=>!l.from.startsWith('junction:')).map(l=>accountName(data,l.from)))].join(' + '))} → ${esc([...new Set(ls.filter(l=>!l.to.startsWith('junction:')).map(l=>accountName(data,l.to)))].join(' + '))}<small>${es.map(e=>day(e.date)).filter((v,i,a)=>a.indexOf(v)===i).join(' → ')}${ls.every(l=>!l.inPeriod)?' · контекст поза періодом':''}${ls.some(l=>l.status==='owner_estimate')?' · ≈ оціночний шлях':''}${ls.some(l=>l.advance)?' · отримано до компенсації':''}</small></span><b data-private>${money(principal.reduce((n,l)=>n+BigInt(root?l.allocations.find(a=>a.rootId===root.id)?.eurMinor??0:l.eurMinor??0),0n).toString())}</b></button>`;}).join('')}${!root?`<h5>Джерела цього потоку</h5>${aggregate.allocations.map(a=>{const r=f.roots.find(r=>r.id===a.rootId);return r?`<button class="wave-flow-row" data-wave-expand="${esc(r.id)}"><span>${esc(rootName(r))}</span><b data-private>${money(a.eurMinor)}</b></button>`:'';}).join('')}`:''}</div>`;
+}
+
+/* WAV-27 (owner, 2026-09-28): the fourth Sankey shows where money is spent — every spending source → our categories, from the budget's period rows. */
+const spendNames={privatbank:'Приват',monobank:'Mono',erste:'Erste',wise:'Wise',revolut:'Revolut',zen:'ZEN',cash:'Готівка',manual:'Ручна оплата'};
+const spendColors={privatbank:'#23a47d',monobank:'#627bcc',revolut:'#2782cf',wise:'#4aaab5',erste:'#e69a3b',zen:'#de697d',cash:'#b79038',manual:'#98a6a9'};
+// All cash currencies form one «Готівка»; collection payments without a bank row keep their «Ручна оплата» label.
+const spendSourceOf=value=>{const v=String(value??''),k=v.toLowerCase();return k==='cash'||v.startsWith('Готівка')?'cash':v==='Ручна оплата'?'manual':Object.hasOwn(spendNames,k)?k:v;};
+const spendCount=n=>`${n} ${{one:'операція',few:'операції',many:'операцій',other:'операції'}[new Intl.PluralRules('uk-UA').select(n)]}`;
+const euroCents=v=>{const n=BigInt(v),a=n<0n?-n:n;return (n<0n?'−':'')+'€'+(a/100n).toLocaleString('uk-UA')+','+(a%100n).toString().padStart(2,'0');};
+/**
+ * Payments per paying source and category, so each source equals what it paid (owner, 2026-09-28). A refund, recovery or
+ * reimbursement never reduces the bank it reached, even when it repays a purchase from another bank: with the unallocated
+ * refunds it forms «Повернення», and paid − refunds equals the budget total. Each category keeps its own refunds for its details.
+ */
+export function spendingFlow(rows,{refunds=0,category=c=>c,key=''}={}){
+ const pairs=new Map(),byId=new Map(),returned=new Map();let refundMinor=BigInt(refunds??0);
+ for(const r of rows??[]){
+  const minor=BigInt(r.eur);byId.set(r.id,r);
+  if(minor<0n){refundMinor-=minor;const back=returned.get(r.group)??{minor:0n,rowIds:[]};back.minor-=minor;back.rowIds.push(r.id);returned.set(r.group,back);continue;}
+  if(minor===0n)continue;
+  const source=spendSourceOf(r.provider),id=JSON.stringify([source,r.group]),pair=pairs.get(id)??{key:id,source,category:r.group,minor:0n,rowIds:[]};
+  pair.minor+=minor;pair.rowIds.push(r.id);pairs.set(id,pair);
+ }
+ const links=[...pairs.values()];
+ const sums=pick=>{const m=new Map();for(const l of links)m.set(pick(l),(m.get(pick(l))??0n)+l.minor);return [...m];};
+ const order=(a,b)=>a.minor===b.minor?a.label.localeCompare(b.label,'uk'):a.minor>b.minor?-1:1;
+ const categories=sums(l=>l.category).map(([id,minor])=>({id,label:String(category(id)??id),minor,refundMinor:returned.get(id)?.minor??0n,refundIds:returned.get(id)?.rowIds??[]})).sort(order);
+ // Each source faces the categories it pays: the payment-weighted mean position of its categories, so the payer of the top category (rent) sits at the top.
+ const position=new Map(categories.map((c,i)=>[c.id,BigInt(i)])),weight=new Map();
+ for(const l of links)weight.set(l.source,(weight.get(l.source)??0n)+l.minor*position.get(l.category));
+ const sources=sums(l=>l.source).map(([id,minor])=>({id,label:spendNames[id]??provider(id),color:spendColors[id]??tone(id),minor}))
+  .sort((a,b)=>{const x=weight.get(a.id)*b.minor,y=weight.get(b.id)*a.minor;return x===y?order(a,b):x<y?-1:1;});
+ const drawnMinor=links.reduce((n,l)=>n+l.minor,0n);
+ return {key,sources,categories,links,rows:byId,drawnMinor,refundMinor,netMinor:drawnMinor-refundMinor};
+}
+/** Two columns in amount order, sources left and categories right. The canvas fits the width and stays horizontal on phones. */
+export function spendingSankeyOption(model,{hidden=false,viewportWidth=950,focus=null}={}){
+ const width=Math.max(300,Math.round(Number(viewportWidth)||950)),narrow=width<640,lit=focus?new Set(focus):null;
+ const count=Math.max(1,model.sources.length,model.categories.length),gap=narrow?28:16;
+ // The last label is centred on the smallest bar at the bottom edge, so the frame leaves room for two lines there.
+ const side={left:Math.round(clamp(width*.15,78,170)),right:Math.round(clamp(width*(narrow?.46:.32),136,330)),top:12,bottom:narrow?20:14};
+ const height=side.top+side.bottom+(count-1)*gap+Math.max(150,count*(narrow?12:16));
+ const sourceMap=new Map(model.sources.map(s=>[s.id,s])),categoryMap=new Map(model.categories.map(c=>[c.id,c])),linkMap=new Map(model.links.map(l=>[l.key,l]));
+ const clean=text=>String(text).replace(/[{}|]/g,''),rich={n:{fontSize:narrow?11.5:13,fontWeight:600,color:'#183942',lineHeight:narrow?14:17},v:{fontSize:narrow?11:12,color:'#56696a',lineHeight:narrow?13:16}};
+ // Name and EUR share one line when both fit, so neighbouring small bars keep separate labels; otherwise the EUR goes beneath and a long name truncates.
+ const fits=(text,amount,box)=>([...text].length*13+[...amount].length*12)*.6+8<=box;
+ // A source name that does not fit wraps at the space nearest its middle (Ручна / оплата), like the route Sankeys' labels.
+ const lines=(text,box)=>{if([...text].length*(narrow?11.5:13)*.62<=box||!text.includes(' '))return [text];const words=text.split(' ');let best=null;for(let i=1;i<words.length;i++){const a=words.slice(0,i).join(' '),b=words.slice(i).join(' '),w=Math.max([...a].length,[...b].length);if(!best||w<best.w)best={a,b,w};}return [best.a,best.b];};
+ const label=(item,left)=>{
+  const text=clean(item.label),amount=hidden?'':euro0(item.minor),box=(left?side.left:side.right)-14,oneLine=!narrow&&fits(text,amount,box),name=(left&&!oneLine?lines(text,box):[text]).map(t=>`{n|${t}}`).join('\n');
+  const formatter=!amount?name:oneLine?`${name}  {v|${amount}}`:`${name}\n{v|${amount}}`;
+  return {show:true,position:left?'left':'right',distance:8,formatter,width:box,overflow:'truncate',...(left?{align:'right'}:{}),rich};
+ };
+ // ECharts takes a node `id` as its identity, so the source or category key travels as `ref`.
+ const nodes=[...model.sources.map(s=>({name:'s:'+s.id,kind:'source',ref:s.id,label:label(s,true),itemStyle:{color:s.color,borderWidth:0,borderRadius:3}})),...model.categories.map(c=>({name:'c:'+c.id,kind:'category',ref:c.id,label:label(c,false),itemStyle:{color:'#3f5a67',borderWidth:0,borderRadius:3}}))];
+ // Hidden amounts give every ribbon the same width, so geometry keeps no monetary size.
+ const links=model.links.map(l=>({source:'s:'+l.source,target:'c:'+l.category,value:hidden?1:Number(l.minor)/100,key:l.key,lineStyle:{color:sourceMap.get(l.source).color,opacity:lit?lit.has(l.key)?.82:.1:.46}}));
+ const tooltip=p=>{
+  const d=p.data??{};
+  if(p.dataType==='edge'){const l=linkMap.get(d.key);return l?clean(`${sourceMap.get(l.source).label} → ${categoryMap.get(l.category).label}${hidden?'':'\n'+money(l.minor.toString())}\n${spendCount(l.rowIds.length)}\nНатисни — операції`):'';}
+  const item=d.kind==='source'?sourceMap.get(d.ref):categoryMap.get(d.ref);if(!item)return '';
+  const members=model.links.filter(l=>d.kind==='source'?l.source===d.ref:l.category===d.ref);
+  return clean(`${item.label}${hidden?'':'\n'+money(item.minor.toString())}\n${spendCount(members.reduce((n,l)=>n+l.rowIds.length,0))}${!hidden&&item.refundMinor>0n?`\nПовернення ${money((-item.refundMinor).toString())}`:''}\nНатисни — операції`);
+ };
+ return {animation:true,animationDurationUpdate:450,animationEasingUpdate:'cubicInOut',spendLayout:{width,height,narrow},tooltip:{trigger:'item',renderMode:'richText',confine:true,formatter:tooltip},series:[{id:'spending',type:'sankey',orient:'horizontal',...side,nodeWidth:narrow?12:14,nodeGap:gap,nodeAlign:'justify',layoutIterations:0,draggable:false,roam:false,labelLayout:{moveOverlap:'shiftY'},emphasis:{focus:'adjacency'},blur:{lineStyle:{opacity:.07},itemStyle:{opacity:.4},label:{opacity:.5}},data:nodes,links,lineStyle:{curveness:.5}}]};
+}
+/** The spending Sankey's section of the Waves card; visually hidden buttons give keyboard access to every source and category. */
+export function renderSpendingFlow(model){
+ const figure=(label,value,cls='')=>`<div${cls?` class="${cls}"`:''}><dt>${label}</dt><dd data-private>${value}</dd></div>`;
+ const empty=!model.links.length,refunds=model.refundMinor>0n,figures=empty&&!refunds?'':`<dl class="wv-figures">${refunds?figure('Сплачено',euro0(model.drawnMinor))+figure('Повернення',euro0(-model.refundMinor),'wv-refunds'):''}${figure('Витрати',euro0(model.netMinor))}</dl>`;
+ const keys=[...model.sources.map(s=>['source',s]),...model.categories.map(c=>['category',c])].map(([kind,item])=>`<button type="button" data-spend-select="${kind}" data-spend-id="${esc(item.id)}">Операції: ${esc(item.label)}</button>`).join('');
+ return `<section class="wv-flow wv-spending${empty?' is-empty':''}" data-spending-flow aria-labelledby="wave-title-spending"><div class="wv-flow-head"><h3 id="wave-title-spending" class="wv-flow-title">Витрати за категоріями</h3>${figures}</div><div class="wv-canvas"><div class="wv-keys" role="group" aria-label="Джерела й категорії витрат">${keys}</div><div class="wv-stage"><div class="wave-sankey spending-sankey" role="img" aria-label="Витрати за категоріями: з яких банків і готівки на які категорії. Клік відкриває операції."></div></div><p class="wave-chart-empty"${empty?'':' hidden'}>За цей період витрат немає.</p></div><section class="wv-detail" data-spend-part="detail" aria-live="polite" hidden></section></section>`;
+}
+const spendSelection=(model,selection)=>selection?model.links.filter(l=>selection.kind==='link'?l.key===selection.id:selection.kind==='source'?l.source===selection.id:selection.kind==='category'&&l.category===selection.id):[];
+/** Details of a ribbon, source or category: count and total, then its operations newest first; each opens the standard operation detail. */
+export function renderSpendingDetail(model,selection,{limit=50}={}){
+ const links=spendSelection(model,selection);if(!links.length)return null;
+ const sources=new Map(model.sources.map(s=>[s.id,s])),categories=new Map(model.categories.map(c=>[c.id,c]));
+ // A category also lists its refunds, so it reconciles with its budget line; a source and a ribbon list payments only.
+ const refunds=selection.kind==='category'?categories.get(selection.id)?.refundIds??[]:[],returned=selection.kind==='category'?categories.get(selection.id)?.refundMinor??0n:0n;
+ const rows=[...links.flatMap(l=>l.rowIds),...refunds].map(id=>model.rows.get(id)).filter(Boolean).sort((a,b)=>b.date.localeCompare(a.date)||String(b.id).localeCompare(String(a.id)));
+ const total=links.reduce((n,l)=>n+l.minor,0n),first=links[0];
+ const title=selection.kind==='link'?`${sources.get(first.source).label} → ${categories.get(first.category).label}`:(selection.kind==='source'?sources:categories).get(selection.id).label;
+ const sourceLabel=value=>{const id=spendSourceOf(value);return spendNames[id]??provider(id);};
+ const tag=r=>selection.kind==='source'?categories.get(r.group)?.label??'':selection.kind==='category'?sourceLabel(r.provider):'';
+ const line=r=>`<button type="button" class="wv-spend-op" data-row="${esc(r.id)}"><time>${day(r.date)}</time><span>${esc(r.description||'Без опису')}${tag(r)?`<em>${esc(tag(r))}</em>`:''}</span><b data-private${r.eur<0?' class="green"':''}>${euroCents(r.eur)}</b></button>`;
+ return {title,html:`<p class="wv-spend-total">${spendCount(rows.length)} · <b data-private>${euroCents(total)}</b>${returned>0n?` · повернення <b data-private class="green">${euroCents(-returned)}</b>`:''}</p><div class="wv-spend-ops">${rows.slice(0,limit).map(line).join('')}</div>${rows.length>limit?`<button type="button" class="chip wv-spend-more" data-spend-more>Ще · ${rows.length-limit}</button>`:''}`};
+}
+let spendMemory={key:'',selection:null,limit:50,drawn:false};
+/** Draws the spending Sankey; a click lights its ribbons and opens the details. The selection survives the card's redraws for the same period and revision. */
+export function mountSpendingSankey(model){
+ spending?.();spending=null;
+ const section=document.querySelector('[data-spending-flow]');
+ if(!section||!model?.links.length||!globalThis.echarts)return;
+ if(spendMemory.key!==model.key)spendMemory={key:model.key,selection:null,limit:50,drawn:false};
+ if(!spendSelection(model,spendMemory.selection).length)spendMemory.selection=null;
+ const el=section.querySelector('.spending-sankey'),canvas=el.closest('.wv-canvas'),panel=section.querySelector('[data-spend-part="detail"]'),chart=globalThis.echarts.init(el,null,{renderer:'svg'});
+ let hidden=document.body.classList.contains('amounts-hidden'),width=0;
+ const draw=()=>{
+  width=Math.round(canvas.clientWidth||950);
+  const option=spendingSankeyOption(model,{hidden,viewportWidth:width,focus:spendMemory.selection?spendSelection(model,spendMemory.selection).map(l=>l.key):null});
+  // Only the first drawing for a period animates; the card's later redraws keep the graph still.
+  if(still()||spendMemory.drawn)option.animation=false;spendMemory.drawn=true;
+  el.style.height=option.spendLayout.height+'px';chart.resize();chart.setOption(option,true);
+ };
+ const show=({reveal=false}={})=>{
+  const detail=renderSpendingDetail(model,spendMemory.selection,{limit:spendMemory.limit});
+  if(!detail){panel.hidden=true;panel.innerHTML='';return;}
+  panel.innerHTML=`<div class="wv-detail-head"><h4 tabindex="-1">${esc(detail.title)}</h4><button type="button" class="wv-close" data-spend-close aria-label="Закрити деталі">✕</button></div>${detail.html}`;panel.hidden=false;
+  if(reveal&&panel.getBoundingClientRect().top>window.innerHeight-96)panel.scrollIntoView({block:'nearest',behavior:still()?'auto':'smooth'});
+ };
+ // Choosing the same ribbon, source or category again closes its details.
+ const select=(next,options)=>{const current=spendMemory.selection;spendMemory.selection=next&&!(current?.kind===next.kind&&current?.id===next.id)?next:null;spendMemory.limit=50;draw();show(options);};
+ const api={section,touched:0,escape(){if(!spendMemory.selection)return false;select(null);return true;}};
+ chart.on('click',p=>{api.touched=Date.now();const d=p.data;if(!d)return;if(p.dataType==='edge')select({kind:'link',id:d.key},{reveal:true});else if(d.kind)select({kind:d.kind,id:d.ref},{reveal:true});});
+ const click=e=>{
+  const b=e.target.closest?.('[data-spend-close],[data-spend-more],[data-spend-select]');if(!b)return;api.touched=Date.now();
+  if(b.hasAttribute('data-spend-close')){select(null);return;}
+  if(b.hasAttribute('data-spend-more')){const shown=spendMemory.limit;spendMemory.limit+=50;show();panel.querySelectorAll('.wv-spend-op')[shown]?.focus();return;}
+  select({kind:b.dataset.spendSelect,id:b.dataset.spendId},{reveal:true});if(spendMemory.selection)panel.querySelector('h4')?.focus({preventScroll:true});
+ };
+ section.addEventListener('click',click);
+ const resize=new window.ResizeObserver(()=>{if(Math.round(canvas.clientWidth)!==width)draw();});resize.observe(canvas);
+ const privacy=new window.MutationObserver(()=>{const next=document.body.classList.contains('amounts-hidden');if(next!==hidden){hidden=next;draw();}});privacy.observe(document.body,{attributes:true,attributeFilter:['class']});
+ graphs.add(api);bindEscape();
+ draw();show();
+ spending=()=>{graphs.delete(api);section.removeEventListener('click',click);resize.disconnect();privacy.disconnect();chart.dispose();};
 }

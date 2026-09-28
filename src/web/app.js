@@ -1,4 +1,4 @@
-import {renderFlowWaves,mountWaveSankey,disposeWaveSankey} from './wave-sankey.js';
+import {renderFlowWaves,mountWaveSankey,disposeWaveSankey,spendingFlow,renderSpendingFlow,mountSpendingSankey} from './wave-sankey.js';
 import {createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace} from './navigation.js';
 import {createAmountPrivacy} from './privacy.js';
 import {capitalModeSwitch,capitalOverviewCard,mountCapitalCharts} from './capital-chart.js';
@@ -293,17 +293,19 @@ function overview() {
  const income=view.months.length?`<div class="ov-row ov-row-b"><button class="ov-hero-link" data-action="monthly"><span class="ov-hero-amount" data-private>${hero(euro(view.manualOnly?null:view.income))}</span></button></div><div class="ov-row ov-row-c">${legend}</div><div class="ov-row ov-row-d">${flow}</div><div class="ov-row ov-row-e month-lines">${flowLine('Особисті витрати',view.net,'','spending',dot('k-spend'),spendComparison())}${flowLine(view.fx===null?'Податки й комісії':'Податки, комісії й FX',view.manualOnly?null:costsAll,'','costs',dot('k-cost'),costsNote())}${flowLine('Залишок доходу',view.manualOnly?null:rest,'ov-remainder'+(rest<0?' red':''),'monthly',dot('k-rest'))}${view.manualOnly?'<p class="quiet">Лише ручні оплати</p>':savingsLine()}</div>`:`<div class="ov-row ov-row-b">${periodEmpty()}</div>`;
  return heading('Огляд')+`<div class="ov-dashboard">${capital}<section class="ov-card ov-summary ov-income period-flow">${head}${income}</section>${history?`<section class="ov-card ov-history"><div class="ov-card-head"><div class="ov-card-title"><h2>Історія</h2></div>${capitalModeSwitch()}</div>${capitalOverviewCard()}</section>`:historyPlaceholder(capitalHistoryState)}</div>${overviewWaves()}`;
 }
-/* Waves (owner, 2026-09-27): the three route Sankeys sit under the overview charts and load after the overview, per period and data revision. */
+/* Waves (owner, 2026-09-27): the three route Sankeys sit under the overview charts and load after the overview, per period and data revision.
+   WAV-27 (owner, 2026-09-28): the spending Sankey closes the card. It uses the budget's period rows, so it never waits for the route Sankeys. */
 const wavesKey=()=>`${period}|${workspace.revision}`;
+const spendingData=()=>spendingFlow(view?.rows??[],{refunds:view?.refunds??0,category:categoryName,key:wavesKey()});
 function overviewWaves(){
- const state=waveKey===wavesKey()?waveState:'idle',loading=state==='idle'||state==='loading';
- if(state==='unavailable'||state==='ready'&&!waveData.flow)return '';
+ const state=waveKey===wavesKey()?waveState:'idle',routes=!(state==='unavailable'||state==='ready'&&!waveData.flow),loading=routes&&(state==='idle'||state==='loading');
  const head='<div class="ov-card-head"><div class="ov-card-title"><h2 id="overview-waves-title">Хвилі</h2></div></div>';
- const body=state==='ready'?renderFlowWaves(waveData):state==='failed'?'<div class="capital-failed" role="alert"><p>Не вдалося завантажити хвилі</p><button type="button" class="link" data-action="retryWaves">Повторити</button></div>':'<div class="ov-waves-plot"><div class="ov-waves-skeleton" aria-hidden="true"></div><p class="capital-loading" role="status"><i aria-hidden="true"></i>Завантаження хвиль</p></div>';
- return `<section id="overview-waves" class="ov-card ov-waves${loading?' is-loading':''}" aria-labelledby="overview-waves-title"${loading?' aria-busy="true"':''}>${head}${body}</section>`;
+ const body=!routes?'':state==='ready'?renderFlowWaves(waveData):state==='failed'?'<div class="capital-failed" role="alert"><p>Не вдалося завантажити хвилі</p><button type="button" class="link" data-action="retryWaves">Повторити</button></div>':'<div class="ov-waves-plot"><div class="ov-waves-skeleton" aria-hidden="true"></div><p class="capital-loading" role="status"><i aria-hidden="true"></i>Завантаження хвиль</p></div>';
+ return `<section id="overview-waves" class="ov-card ov-waves${loading?' is-loading':''}" aria-labelledby="overview-waves-title"${loading?' aria-busy="true"':''}>${head}${body}<div class="wv wv-spending-block">${renderSpendingFlow(spendingData())}</div></section>`;
 }
-/** Mounts loaded Waves; otherwise the card keeps its previous height while the selected period loads. */
+/** Mounts loaded Waves; otherwise the card keeps its previous height while the selected period loads. The spending Sankey mounts at once. */
 function showOverviewWaves(height=0){
+ mountSpendingSankey(spendingData());
  if(waveKey===wavesKey()&&waveState==='ready'){if(waveData.flow)mountWaveSankey(waveData,{root:waveRoot});return;}
  const card=$('#overview-waves');if(card&&height)card.style.minHeight=`${height}px`;
  // The history chart comes first; its arrival renders the overview again, which then starts the Waves read.
@@ -328,6 +330,7 @@ function fillOverviewWaves(anchor=''){
  const flow=()=>anchor?$(`#overview-waves .wv-flow[data-wave-flow="${CSS.escape(anchor)}"]`):null,y=window.scrollY,top=flow()?.getBoundingClientRect().top;
  disposeWaveSankey();card.outerHTML=overviewWaves();amountPrivacy.refresh();
  if(waveKey===wavesKey()&&waveState==='ready'&&waveData.flow)mountWaveSankey(waveData,{root:waveRoot});
+ mountSpendingSankey(spendingData());
  const next=top===undefined?null:flow();
  window.scrollTo(0,next?window.scrollY+next.getBoundingClientRect().top-top:y);
  // A pending history position applies once, unless the reader has scrolled since.

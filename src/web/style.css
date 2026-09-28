@@ -1874,6 +1874,23 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 @media(max-width:1120px){.ov-waves{margin-top:16px}}
 @media(max-width:900px){.ov-waves{margin-top:14px}}
 @media(prefers-reduced-motion:reduce){.ov-waves-skeleton::after{animation:none}}
+/* Spending Sankey (owner, 2026-09-28, WAV-27): sources → our categories, last in the Waves card. */
+.ov-waves>.wv-spending-block:not(:nth-child(2)){margin-top:28px}
+.wv .spending-sankey{cursor:pointer}
+.wv-figures .wv-refunds dd{color:var(--green)}
+.wv-spend-total{margin:0 0 6px;font-size:13px;color:var(--muted)}
+.wv-spend-total b{color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums}
+.wv-spend-total b.green{color:var(--green)}
+.wv-spend-op{display:grid;grid-template-columns:84px minmax(0,1fr) auto;align-items:baseline;gap:12px;width:100%;padding:7px 4px;border-top:1px solid var(--line);text-align:left;font-size:13px;color:var(--ink)}
+.wv-spend-op:hover{background:var(--hover,#f0f6f8);color:var(--ink)}
+.wv-spend-op:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.wv-spend-op time{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.wv-spend-op span{min-width:0;overflow-wrap:anywhere}
+.wv-spend-op em{margin-left:8px;padding:1px 7px;border-radius:999px;background:#eef3ef;font-style:normal;font-size:11px;color:#56696a;white-space:nowrap}
+.wv-spend-op b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wv-spend-op b.green{color:var(--green)}
+.wv-spend-more{margin-top:10px}
+@media(max-width:700px){.ov-waves>.wv-spending-block:not(:nth-child(2)){margin-top:22px}.wv-spend-op{grid-template-columns:62px minmax(0,1fr);gap:4px 8px}.wv-spend-op b{grid-column:2}}
 
 /* Header (2026-09-27, owner): chapter titles leave the pages (they stay for screen readers and focus), the period picker
    sits compactly in the header on every chapter, and the current chapter is a filled pill. */
