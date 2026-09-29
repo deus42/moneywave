@@ -1,3 +1,6 @@
+import {investmentComparisons,type CashHistoryPoint} from './investment-comparisons';
+import type {InvestmentReferenceSource} from '../../../scripts/investment-references';
+import type {BrokerTradeSource} from '../../../scripts/broker-trade-summary';
 import {withNearLedger,presentNearLedger} from './near-ledger';
 import {investmentSummary} from './investments';
 import {addBrokerageToCapital,brokeragePosition} from './brokerage';
@@ -40,7 +43,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   if(count > 128_000) throw new Error('BODY_TOO_LARGE');
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
+export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
   const remote = options.tailscale ? new URL(options.tailscale.origin) : undefined;
   if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.net')
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
@@ -54,6 +57,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     '/wave-sankey.js':{file:'wave-sankey.js',type:'text/javascript'},
     '/investments.js':{file:'investments.js',type:'text/javascript'},
     '/investments.css':{file:'investments.css',type:'text/css'},
+    '/investment-analytics.js':{file:'investment-analytics.js',type:'text/javascript'},
     '/near-performance.js':{file:'near-performance.js',type:'text/javascript'},
   };
   // Capital history values the capital at every observation date (thousands of ledger reads), so the last result stays in
@@ -75,7 +79,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     const points=await options.centers.capitalHistory(currentDate,'EUR',includeNetWorthPosition,state.cashExpenses);
     if(!points.some(point=>point.asOf===currentDate)){
       const current=await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,state.cashExpenses);
-      points.push({...capitalCashBreakdown(current),asOf:current.asOf,knownMinor:current.knownNetMinor,valuedCount:current.positions.length-current.unvaluedCount,
+      points.push({...capitalCashBreakdown(current),asOf:current.asOf,knownMinor:current.knownNetMinor,knownAssetsMinor:current.knownAssetsMinor,staleRateCount:current.positions.filter(p=>p.rateStale).length,valuedCount:current.positions.length-current.unvaluedCount,
         missingCount:current.unvaluedCount,manualCount:current.positions.filter(p=>p.source==='manual_document'||p.source==='manual_cash').length});
     }
     const investmentDates=new Set([...(report.nearLedger?.checkpoints??[]).map(p=>p.quoteAt.slice(0,10)),...(report.brokerage?.observations??[]).map(o=>o.date),...(report.nearLedger?.prices??[]).filter(p=>p.date>=report.nearLedger!.from).map(p=>monthEnd(p.date.slice(0,7)))]);
@@ -86,7 +90,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     for(const date of investmentDates){
       if(date>currentDate||dates.has(date))continue;
       const c=await options.centers.capital(date,'EUR',includeNetWorthPosition,state.cashExpenses);
-      points.push({...capitalCashBreakdown(c),asOf:c.asOf,knownMinor:c.knownNetMinor,valuedCount:c.positions.length-c.unvaluedCount,missingCount:c.unvaluedCount,manualCount:c.positions.filter(p=>p.precision==='month').length});
+      points.push({...capitalCashBreakdown(c),asOf:c.asOf,knownMinor:c.knownNetMinor,knownAssetsMinor:c.knownAssetsMinor,staleRateCount:c.positions.filter(p=>p.rateStale).length,valuedCount:c.positions.length-c.unvaluedCount,missingCount:c.unvaluedCount,manualCount:c.positions.filter(p=>p.precision==='month').length});
       dates.add(c.asOf);
     }
     points.sort((a,b)=>a.asOf.localeCompare(b.asOf));
@@ -97,7 +101,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
       await breathe();
       if(price.date<report.nearLedger!.from||price.date>currentDate||dates.has(price.date))continue;
       const base=baseAt(price.date);
-      points.push({...base,asOf:price.date,knownMinor:base?.knownMinor??'0',valuedCount:base?.valuedCount??0,missingCount:base?.missingCount??0,manualCount:base?.manualCount??0});
+      points.push({...base,asOf:price.date,knownMinor:base?.knownMinor??'0',knownAssetsMinor:base?.knownAssetsMinor??'0',staleRateCount:base?.staleRateCount??0,valuedCount:base?.valuedCount??0,missingCount:base?.missingCount??0,manualCount:base?.manualCount??0});
       dates.add(price.date);
       if(base)bankDates.set(price.date,base.asOf);
     }
@@ -112,7 +116,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
       const broker=brokeragePosition(report.brokerage,point.asOf),brokerMinor=BigInt(broker?.reportMinor??0);
       if(point.asOf===currentDate&&point.valuedCount+point.missingCount+crypto.length+(broker?1:0)===0)continue;
       const valued=crypto.filter(p=>p.eurMinor!==null),total=valued.reduce((n,p)=>n+BigInt(p.eurMinor!),0n);
-      history.push({...point,bankObservedAt:bankDates.get(point.asOf)??point.asOf,...(checkpoints.has(point.asOf)?{cryptoQuoteAt:checkpoints.get(point.asOf)}:{}),...(point.asOf===currentDate&&currentDate<monthEnd(currentDate.slice(0,7))?{partialMonth:true}:{}),cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),bankMinor:point.knownMinor,bankValuedCount:point.valuedCount,cashMinor:point.cashMinor??'0',cashValuedCount:point.cashValuedCount??0,bankAccountMinor:(BigInt(point.knownMinor)-BigInt(point.cashMinor??0)).toString(),bankAccountValuedCount:point.valuedCount-(point.cashValuedCount??0),cryptoMinor:total.toString(),cryptoValuedCount:valued.length,brokerMinor:broker?broker.reportMinor:null,brokerObservedAt:broker?.observedAt??null,brokerCarriedForward:broker?.carriedForward??false,investmentMinor:(total+brokerMinor).toString(),knownMinor:(BigInt(point.knownMinor)+total+brokerMinor).toString(),valuedCount:point.valuedCount+valued.length+(broker?.reportMinor!=null?1:0),missingCount:point.missingCount+crypto.length-valued.length+(broker&&broker.reportMinor===null?1:0)});
+      history.push({...point,bankObservedAt:bankDates.get(point.asOf)??point.asOf,...(checkpoints.has(point.asOf)?{cryptoQuoteAt:checkpoints.get(point.asOf)}:{}),...(point.asOf===currentDate&&currentDate<monthEnd(currentDate.slice(0,7))?{partialMonth:true}:{}),cryptoUnpricedCount:crypto.reduce((n,p)=>n+(p.market?.unpriced??('unpricedCount' in p?p.unpricedCount:p.parts.filter(part=>part.usdMinor===null).length)),0),bankMinor:point.knownMinor,bankAssetsMinor:point.knownAssetsMinor??null,bankStaleRateCount:point.staleRateCount??0,bankMissingCount:point.missingCount,bankValuedCount:point.valuedCount,cashMinor:point.cashMinor??'0',cashValuedCount:point.cashValuedCount??0,bankAccountMinor:(BigInt(point.knownMinor)-BigInt(point.cashMinor??0)).toString(),bankAccountValuedCount:point.valuedCount-(point.cashValuedCount??0),cryptoMinor:total.toString(),cryptoValuedCount:valued.length,brokerMinor:broker?broker.reportMinor:null,brokerObservedAt:broker?.observedAt??null,brokerCarriedForward:broker?.carriedForward??false,investmentMinor:(total+brokerMinor).toString(),knownMinor:(BigInt(point.knownMinor)+total+brokerMinor).toString(),valuedCount:point.valuedCount+valued.length+(broker?.reportMinor!=null?1:0),missingCount:point.missingCount+crypto.length-valued.length+(broker&&broker.reportMinor===null?1:0)});
     }
     return history;
   }
@@ -185,7 +189,11 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
         const {revision,report,state}=await options.store.read(),today=(options.now?.()??new Date()).toISOString().slice(0,10);
         const selected=summary(report,state,url.searchParams.get('period')??'all',today);
         const asOf=selected.period==='all'?today:[selected.range.to,today].sort()[0];
-        return reply(res,200,{revision,...investmentSummary(report,asOf),nearPerformance:await options.store.nearPerformance(report,asOf)});
+        const near=await options.store.nearPerformance(report,asOf),reference=await options.investmentReferences?.read()??null;
+        const cashPending=!!reference&&url.searchParams.get('cash')!=='1';
+        const comparisons=investmentComparisons(report,near,reference&&!cashPending?await capitalHistory() as CashHistoryPoint[]:[],reference,asOf);
+        const trades=await options.brokerTrades?.read().catch(()=>null)??null;
+        return reply(res,200,{revision,...investmentSummary(report,asOf),nearPerformance:near,comparisons,cashPending,brokerTrades:report.brokerage&&report.brokerage.end<=asOf&&trades?.sourceSha256===report.brokerage.sourceSha256?trades:null});
       }
       if (req.method === 'GET' && url.pathname === '/api/period') {
         const {report,state,revision} = await options.store.read();

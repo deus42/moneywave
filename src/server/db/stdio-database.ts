@@ -1,3 +1,5 @@
+import type {InvestmentReferenceSource,InvestmentReferences} from '../../../scripts/investment-references';
+import type {BrokerTradeSource,BrokerTradeSummary} from '../../../scripts/broker-trade-summary';
 import { serialize, deserialize } from 'node:v8';
 import { createInterface } from 'node:readline';
 import type { EncryptedDatabase, SqlParameter, RunResult } from './database';
@@ -6,7 +8,7 @@ import type {IndexQuoteSource,IndexQuotes,IndexRefresh} from '../../../scripts/p
 import type { FxQuoteSource,FxQuotes } from '../../../scripts/public-fx-quotes';
 
 /** Docker attach is a local, unlogged pipe to the macOS SQLCipher owner. */
-export async function connectHostDatabase():Promise<EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource}>{
+export async function connectHostDatabase():Promise<EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;brokerTrades:BrokerTradeSource}>{
   const pending=new Map<number,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();let nextId=0,closed=false;
   let ready!:()=>void;const connected=new Promise<void>(resolve=>{ready=resolve;});
   const lines=createInterface({input:process.stdin});
@@ -31,7 +33,9 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{cryptoQuo
   }
   await connected;
   const heartbeat=setInterval(()=>{void call('ping').catch(()=>undefined);},5000);heartbeat.unref();
-  const database:EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource}={
+  const database:EncryptedDatabase&{cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;brokerTrades:BrokerTradeSource}={
+    investmentReferences:{read:()=>call('investmentReferencesRead') as Promise<InvestmentReferences|null>},
+    brokerTrades:{read:()=>call('brokerTradesRead') as Promise<BrokerTradeSummary|null>},
     indexQuotes:{read:()=>call('indexQuotesRead') as Promise<IndexQuotes|null>,refresh:()=>call('indexQuotesRefresh') as Promise<IndexRefresh>},
     fxQuotes:{read:()=>call('fxQuotesRead') as Promise<FxQuotes|null>,refresh:()=>call('fxQuotesRefresh') as Promise<FxQuotes>},
     cryptoQuotes:{read:()=>call('cryptoQuotesRead') as Promise<CryptoQuotes|null>,refresh:()=>call('cryptoQuotesRefresh') as Promise<CryptoQuotes>},

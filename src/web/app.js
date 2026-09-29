@@ -1,3 +1,4 @@
+import {mountInvestmentAnalytics} from './investment-analytics.js';
 import {renderFlowWaves,mountWaveSankey,disposeWaveSankey,spendingFlow,renderSpendingFlow,mountSpendingSankey} from './wave-sankey.js';
 import {createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace} from './navigation.js';
 import {createAmountPrivacy} from './privacy.js';
@@ -97,6 +98,16 @@ function failure(error) {
 async function reload() { workspace=await api('/api/workspace');loadCapitalHistory();await selectPeriod(period); }
 // Capital history feeds overview and investments; load it independently of the first render.
 let capitalHistoryRequest=0,capitalHistoryRenderPending=false,capitalHistoryState='loading';
+let investmentCashRequest=null;
+function loadInvestmentCash(){
+ if(page!=='investments'||!investmentData?.cashPending||capitalHistoryState!=='ready'||investmentCashRequest)return;
+ const data=investmentData,token=generation;
+ investmentCashRequest=api(`/api/investments?period=${encodeURIComponent(period)}&cash=1`).then(next=>{
+  if(token!==generation||investmentData!==data)return;
+  if(next.revision!==data.revision)throw new Error('DATA_CHANGED');
+  investmentData=next;renderCapitalHistory();
+ }).catch(()=>{if(investmentData===data){investmentData={...data,cashPending:false};renderCapitalHistory();}}).finally(()=>{investmentCashRequest=null;loadInvestmentCash();});
+}
 function renderCapitalHistory(){if(!view||!['overview','investments'].includes(page)||!detailPage.hidden)return;const y=window.scrollY;render();window.scrollTo(0,y);}
 function loadCapitalHistory(){
  const token=++capitalHistoryRequest,before=capitalHistory;
@@ -178,7 +189,7 @@ async function selectPeriod(next) {
   for(let attempt=0;result.revision!==current.revision&&attempt<2;attempt++){current=await api('/api/workspace');result=await api(`/api/period?period=${encodeURIComponent(next)}`);}
   if(result.revision!==current.revision)throw new Error('DATA_CHANGED');
   if(token!==generation)return;
-  if(page==='investments'){const data=await api(`/api/investments?period=${encodeURIComponent(next)}`);if(data.revision!==current.revision)throw new Error('DATA_CHANGED');if(token!==generation)return;investmentData=data;}
+  if(page==='investments'){const data=await api(`/api/investments?period=${encodeURIComponent(next)}${capitalHistoryState==='ready'?'&cash=1':''}`);if(data.revision!==current.revision)throw new Error('DATA_CHANGED');if(token!==generation)return;investmentData=data;}
   workspace=current;period=next;view=result;previous=result.comparison;
   if(token!==generation)return;
   render();
@@ -642,7 +653,9 @@ function render() {
  amountPrivacy.refresh();
  const capitalPoints=page==='investments'?investmentHistory:page==='overview'&&view?capitalTrendPoints(selectedCapital()):[];
  mountCapitalCharts($('#screen'),{points:capitalPoints,allTime:page==='investments'?period==='all':capitalPoints[0]?.asOf===capitalHistory[0]?.asOf,money:euro,date});
- mountNearPerformance($('#screen'),page==='investments'?investmentData?.nearPerformance:null,{range:period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,money:euro,date});
+ mountNearPerformance($('#screen'),page==='investments'?investmentData?.nearPerformance:null,{range:period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,money:euro,date,benchmark:investmentData?.comparisons?.near});
+ mountInvestmentAnalytics($('#screen'),page==='investments'?investmentData:null,capitalHistory,{range:period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,money:euro,date});
+ loadInvestmentCash();
  if(page==='overview')showOverviewWaves(wavesHeight);
  navigation?.remember();
 }

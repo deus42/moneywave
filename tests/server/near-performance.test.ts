@@ -41,6 +41,14 @@ describe('NEAR investment daily averages',()=>{
  });
 });
 describe('NEAR investment result',()=>{
+ it('values USDT independently from historical EUR while preserving token quantities',()=>{
+  const {report,evidence}=fixture(),eur=nearPerformance(report,day(6),evidence)!,usdt=nearPerformance(report,day(6),evidence,'USDT')!;
+  expect(usdt.currency).toBe('USDT');expect(usdt.latest).toMatchObject({purchaseCostMinor:'24000',valueMinor:'36000',profitMinor:'12000',quantity:eur.latest!.quantity});
+  for(const p of report.nearLedger!.prices)delete p.eurCloseUsdt;
+  for(const [date,p] of evidence.averages)evidence.averages.set(date,{...p,eurUsdt:null,eurPerNear:null});
+  expect(nearPerformance(report,day(6),evidence,'USDT')!.latest!.profitMinor).toBe('12000');expect(nearPerformance(report,day(6),evidence)!.latest!.profitMinor).toBeNull();
+  expect(usdt.purchases[0]!.priceQuote).toBe('2');expect(eur.purchases[0]!.priceQuote).toBe('1');expect(eur.latest!.valueMinor).toBe('18000');
+ });
  it('keeps same-day purchases once and gives exact negative/positive profit with crossing intervals',()=>{
   const {report,evidence}=fixture(),before=JSON.stringify(report),p=nearPerformance(report,day(6),evidence)!;
   expect(p.purchases).toHaveLength(2);expect(p.latest).toMatchObject({purchaseCostMinor:'12000',valueMinor:'18000',netCostMinor:'12000',profitMinor:'6000',breakEvenEur:'1',rewardQuantity:null});

@@ -1,3 +1,5 @@
+import {PublicInvestmentReferences} from './investment-references.ts';
+import {BrokerTrades} from './broker-trade-summary.ts';
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -11,7 +13,7 @@ import { PublicCryptoQuotes } from './crypto-market-quotes.ts';
 import { PublicFxQuotes } from './public-fx-quotes.ts';
 
 export function allowedCryptoCommand(message){
-  return ['cryptoQuotesRead','cryptoQuotesRefresh','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
+  return ['investmentReferencesRead','brokerTradesRead','cryptoQuotesRead','cryptoQuotesRefresh','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
 }
 
 export function allowedQuery(method,sql){
@@ -26,6 +28,7 @@ function run(file,args){return new Promise((resolve,reject)=>{
   child.once('error',reject);child.once('close',code=>{const value=Buffer.concat(chunks);for(const chunk of chunks)chunk.fill(0);if(code===0)resolve(value);else reject(new Error('COMMAND_FAILED'));});
 });}
 export async function supervise(config){
+  const references=new PublicInvestmentReferences(resolve(config.dataRoot,'public-investment-references.json'));
   const quotes=new PublicCryptoQuotes(resolve(config.dataRoot,'public-crypto-quotes.json'));
   const indexQuotes=new PublicIndexQuotes(resolve(config.dataRoot,'public-index-quotes.json'));
   const fxQuotes=new PublicFxQuotes(resolve(config.dataRoot,'public-fx-quotes.json'));
@@ -45,6 +48,7 @@ export async function supervise(config){
       const query=(method,sql,params=[])=>new Promise((resolve,reject)=>{
         db[method](sql,params,function(error,value){if(error)reject(error);else resolve(method==='run'?{lastId:this.lastID,changes:this.changes}:value);});
       });
+      const brokerTrades=new BrokerTrades((sql,params)=>query('get',sql,params));
       try{
         if(key.length!==32)throw new Error();
         db=await new Promise((resolve,reject)=>{const connection=new sqlite.Database(config.dataRoot+'/moneywave.db',sqlite.OPEN_READWRITE,error=>error?reject(error):resolve(connection));});
@@ -70,8 +74,9 @@ export async function supervise(config){
           if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error();
           if(message.method==='ping'){send({id:message.id});continue;}
           if(allowedCryptoCommand(message)){
-            // Public-only work is independent of the SQL queue and never holds a transaction.
-            const source=message.method.startsWith('index')?indexQuotes:message.method.startsWith('fx')?fxQuotes:quotes;
+            // Fixed local source reads and public quote work never open a write transaction.
+            // brokerTrades reads the private hash-bound PDF; public sources receive no financial payload.
+            const source=message.method==='investmentReferencesRead'?references:message.method==='brokerTradesRead'?brokerTrades:message.method.startsWith('index')?indexQuotes:message.method.startsWith('fx')?fxQuotes:quotes;
             void source[message.method.endsWith('Read')?'read':'refresh']().then(value=>send({id:message.id,value}),()=>send({id:message.id,error:'PUBLIC_QUOTES_UNAVAILABLE'}));
             continue;
           }

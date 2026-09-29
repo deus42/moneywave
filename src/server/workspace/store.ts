@@ -26,7 +26,9 @@ export class WorkspaceStore {
   cashAccounts(){return cashAccounts(this.db);}
   cashHistory(){return cashHistory(this.db,this.now().toISOString().slice(0,10));}
   async nearPerformance(report:WorkspaceReport,asOf:string){
-    return report.nearLedger?nearPerformance(report,asOf,await readNearPerformanceEvidence(this.db,report.nearLedger)):null;
+    if(!report.nearLedger)return null;
+    const evidence=await readNearPerformanceEvidence(this.db,report.nearLedger),eur=nearPerformance(report,asOf,evidence);
+    return eur?{...eur,usdt:nearPerformance(report,asOf,evidence,'USDT')}:null;
   }
   /** Cheap change stamp for read caches: the workspace revision and report, commits by other database connections
       (data_version) and every change made through this connection (total_changes). */

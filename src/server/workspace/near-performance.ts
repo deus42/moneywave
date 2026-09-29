@@ -6,7 +6,7 @@ import {investmentWaveEvidence} from './wave-investments';
 import type {WorkspaceReport} from './model';
 
 const Exact=Decimal.clone({precision:80});
-export type NearDailyAverage={date:string;nearUsdt:string;eurUsdt:string;eurPerNear:string};
+export type NearDailyAverage={date:string;nearUsdt:string;eurUsdt:string|null;eurPerNear:string|null};
 type QuoteArtifact={source:NearLedger['sources'][number];bytes:Buffer};
 
 /** Reuse immutable daily source bytes. Invalid evidence becomes a gap, never a fallback quote. */
@@ -32,7 +32,7 @@ export function nearDailyAverages(ledger:NearLedger,artifacts:QuoteArtifact[]):M
  const result=new Map<string,NearDailyAverage>();
  for(const [date,near] of pairs.get('NEARUSDT')??[]){
   const eur=pairs.get('EURUSDT')?.get(date);
-  if(near&&eur)result.set(date,{date,nearUsdt:near,eurUsdt:eur,eurPerNear:new Exact(near).div(eur).toFixed()});
+  if(near)result.set(date,{date,nearUsdt:near,eurUsdt:eur??null,eurPerNear:eur?new Exact(near).div(eur).toFixed():null});
  }
  return result;
 }
@@ -49,7 +49,7 @@ export async function readNearPerformanceEvidence(db:EncryptedDatabase,ledger:Ne
 }
 
 const minor=(value:Decimal)=>value.mul(100).toFixed(0);
-export function nearPerformance(report:WorkspaceReport,asOf:string,evidence:{averages:Map<string,NearDailyAverage>;policy:Record<string,unknown>}){
+export function nearPerformance(report:WorkspaceReport,asOf:string,evidence:{averages:Map<string,NearDailyAverage>;policy:Record<string,unknown>},currency:'EUR'|'USDT'='EUR'){
  const ledger=report.nearLedger;if(!ledger||asOf<ledger.from)return null;
  const through=[asOf,ledger.through].sort()[0];
  const wave=investmentWaveEvidence({...report,brokerage:undefined},{from:ledger.from,to:through},through,evidence.policy);
@@ -69,7 +69,7 @@ export function nearPerformance(report:WorkspaceReport,asOf:string,evidence:{ave
  const latestPools=new Map<string,typeof rewards[number]>();
  let nativeQuantity=new Exact(0),wrappedQuantity=new Exact(0);
  const prices=new Map(ledger.prices.map(p=>[p.date,p]));
- const purchaseRows:Array<{id:string;at:string;quantity:string;priceEur:string|null;costMinor:string|null}>=[];
+ const purchaseRows:Array<{id:string;at:string;quantity:string;priceEur:string|null;priceQuote:string|null;costMinor:string|null}>=[];
  let incoming=new Exact(0),outgoing=new Exact(0),bought=new Exact(0),boughtQuantity=new Exact(0),earned=new Exact(0),earnedValue=new Exact(0);
  let flowIndex=0,rewardIndex=0,missingFlows=0,missingPurchases=0,missingRewards=0,unclassifiedInflows=0;
  const points=[];
@@ -80,18 +80,19 @@ export function nearPerformance(report:WorkspaceReport,asOf:string,evidence:{ave
   while(flowIndex<flows.length&&flows[flowIndex]!.at.slice(0,10)<=date){
    const event=flows[flowIndex++]!,day=event.at.slice(0,10),quote=evidence.averages.get(day),q=new Exact(event.quantity);
    const credit=event.kind==='token'?event.direction==='in':event.to===ledger.account;
-   const value=quote?q.mul(quote.eurPerNear):null;
+   const rate=currency==='USDT'?quote?.nearUsdt:quote?.eurPerNear,value=rate?q.mul(rate):null;
    flowCount++;
    if(value){if(credit)incoming=incoming.add(value);else outgoing=outgoing.add(value);}else missingFlows++;
    if(purchases.has(event.id)){
     boughtQuantity=boughtQuantity.add(q);if(value)bought=bought.add(value);else missingPurchases++;
-    purchaseRows.push({id:event.id,at:event.at,quantity:event.quantity,priceEur:quote?.eurPerNear??null,costMinor:value?minor(value):null});
+    purchaseRows.push({id:event.id,at:event.at,quantity:event.quantity,priceEur:quote?.eurPerNear??null,priceQuote:quote?(currency==='USDT'?quote.nearUsdt:quote.eurPerNear):null,costMinor:value?minor(value):null});
    }else if(credit&&event.kind==='receipt'&&wave.details.some(d=>d.event.id===event.id&&d.role==='external_transfer'))unclassifiedInflows++;
   }
   while(rewardIndex<rewards.length&&rewards[rewardIndex]!.at.slice(0,10)<=date){
    const reward=rewards[rewardIndex++]!,q=new Exact(reward.reward),quote=evidence.averages.get(reward.at.slice(0,10));
    latestPools.set(reward.pool,reward);
-   earned=earned.add(q);if(quote)earnedValue=earnedValue.add(q.mul(quote.eurPerNear));else if(!q.isZero())missingRewards++;
+   const rate=currency==='USDT'?quote?.nearUsdt:quote?.eurPerNear;
+   earned=earned.add(q);if(rate)earnedValue=earnedValue.add(q.mul(rate));else if(!q.isZero())missingRewards++;
   }
   // Native/wrapped deltas are additive. Visit each raw event once, while retaining
   // the established pool projection over only the latest eligible epoch per pool.
@@ -101,14 +102,15 @@ export function nearPerformance(report:WorkspaceReport,asOf:string,evidence:{ave
   const stake=nearStakingAt({...ledger,events:stakingEvents,stakingHistory:ledger.stakingHistory?{...ledger.stakingHistory,observations:[...latestPools.values()]}:undefined},date),price=prices.get(date);
   const units=new Exact(quantity.native).add(quantity.wrapped).add(stake.quantity);
   const valid=new Exact(quantity.native).gte(0)&&new Exact(quantity.wrapped).gte(0)&&units.gte(0);
-  const close=price?.nearCloseUsdt&&price.eurCloseUsdt?new Exact(price.nearCloseUsdt).div(price.eurCloseUsdt):null;
+  const close=price?.nearCloseUsdt&&(currency==='USDT'||price.eurCloseUsdt)?new Exact(price.nearCloseUsdt).div(currency==='USDT'?'1':price.eurCloseUsdt!):null;
   const value=valid&&close?minor(units.mul(close)):null;
   const net=missingFlows?null:minor(incoming.minus(outgoing));
   const profit=value===null||net===null?null:(BigInt(value)-BigInt(net)).toString();
-  points.push({date,quantity:units.toFixed(),priceEur:close?.toFixed()??null,valueMinor:value,netCostMinor:net,profitMinor:profit,
+  points.push({date,quantity:units.toFixed(),priceEur:currency==='EUR'?close?.toFixed()??null:null,priceQuote:close?.toFixed()??null,valueMinor:value,netCostMinor:net,profitMinor:profit,
    purchaseCostMinor:missingPurchases?null:minor(bought),purchasedQuantity:boughtQuantity.toFixed(),inflowMinor:missingFlows?null:minor(incoming),outflowMinor:missingFlows?null:minor(outgoing),
    rewardQuantity:ledger.stakingHistory?earned.toFixed(2):null,rewardValueMinor:!ledger.stakingHistory||missingRewards?null:minor(earnedValue),
-   breakEvenEur:net!==null&&valid&&units.gt(0)?Exact.max(0,incoming.minus(outgoing)).div(units).toFixed():null,
+   breakEvenEur:currency==='EUR'&&net!==null&&valid&&units.gt(0)?Exact.max(0,incoming.minus(outgoing)).div(units).toFixed():null,
+   breakEvenQuote:net!==null&&valid&&units.gt(0)?Exact.max(0,incoming.minus(outgoing)).div(units).toFixed():null,
    recovered:net!==null&&new Exact(net).lte(0)&&purchaseRows.length>0,stakingComplete:stake.complete,flowCount});
  }
  const crossings:Array<{from:string;to:string;kind:'sample'|'interval';valueMinor:string}>=[];
@@ -118,7 +120,7 @@ export function nearPerformance(report:WorkspaceReport,asOf:string,evidence:{ave
   if(p.profitMinor==='0'&&prior?.profitMinor!=='0')crossings.push({from:p.date,to:p.date,kind:'sample',valueMinor:p.netCostMinor});
   else if(prior?.profitMinor&&BigInt(prior.profitMinor)*BigInt(p.profitMinor)<0n&&p.flowCount===0&&prior.netCostMinor===p.netCostMinor&&Date.parse(p.date)-Date.parse(prior.date)===86400000)crossings.push({from:prior.date,to:p.date,kind:'interval',valueMinor:p.netCostMinor});
  }
- return {currency:'EUR',basis:'daily_vwap_estimate',from:ledger.from,through:points.at(-1)?.date??null,requestedAsOf:asOf,
+ return {currency,basis:'daily_vwap_estimate',from:ledger.from,through:points.at(-1)?.date??null,requestedAsOf:asOf,
   latest:points.at(-1)??null,points,purchases:purchaseRows,crossings,
   coverage:{missingFlows,missingPurchases,missingRewards,unclassifiedInflows,nativeReconciled:ledger.reconciliation.status==='matched',
    nativeResidual:ledger.reconciliation.observedAt.slice(0,10)<=through?ledger.reconciliation.residual:null,rewardPrecision:ledger.stakingHistory?.precision??null,scope:'native_staked_wrapped_near'}};

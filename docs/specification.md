@@ -333,3 +333,5 @@ NEAR transaction evidence: [ledger acceptance](specs/near-ledger.md).
 NEAR investment estimates: [IPF-09 purchase cost, staking and performance](specs/near-performance.md).
 
 Overview cleanup (OVR-01): omit the annual capital table, monthly income/expense chart, budget block and explanatory capital paragraphs. Keep financial coverage in account/crypto details and compact hover metadata.
+
+Investment cash, inflation, S&P alternatives and source-bound broker detail: [IPF-10–12](specs/investment-comparisons.md).

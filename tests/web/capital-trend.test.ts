@@ -95,6 +95,7 @@ describe('ECharts options',()=>{
   expect(full.series[2].markPoint.data[0].coord).toEqual([Date.parse('2090-02-28T00:00:00Z'),120]);
   expect(option({allTime:false}).series[1].markPoint.label.formatter).toBe('{tag|Макс} {value|€300}');
   const worth=chart.capitalChartOption({points,kind:'net-worth',...format});
+  expect(worth.tooltip.formatter([{dataIndex:0,seriesId:'knownMinor'}])).toContain('<strong>€450,00</strong>');
   expect(worth.series).toHaveLength(1);expect(worth.series[0].areaStyle).toBeTruthy();
   expect(worth.series[0].markPoint.label.formatter).toBe('{tag|ATH · 31.01.2090}\n{value|€450}');
  });

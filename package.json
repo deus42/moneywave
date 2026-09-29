@@ -23,6 +23,7 @@
     "import:manual-positions": "tsx scripts/import-manual-positions.ts",
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm verify:security",
     "start": "tsx scripts/start-workspace.ts",
+    "investment:references": "tsx scripts/refresh-investment-references.ts",
     "workspace:seed": "tsx scripts/seed-workspace.ts",
     "stage:deploy": "tsx scripts/deploy-stage.ts",
     "stage:status": "tsx scripts/deploy-stage.ts --status",

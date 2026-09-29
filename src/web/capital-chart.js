@@ -8,8 +8,8 @@ export const capitalComponents=[
  {field:'bankMinor',label:'Кеш',tone:'banks',count:'bankValuedCount'},
 ];
 export const capitalNetWorth={field:'knownMinor',label:'Net Worth',tone:'net-worth',count:'valuedCount'};
-export const capitalInvestmentTotal={field:'investmentMinor',label:'Усього',tone:'net-worth'};
-export const capitalInvestments=capitalComponents.slice(0,2);
+export const capitalInvestmentTotal={field:'knownMinor',label:'Усього',tone:'net-worth',count:'valuedCount'};
+export const capitalInvestments=[...capitalComponents,capitalInvestmentTotal];
 export const capitalChartLayout={components:{left:54,right:12,top:30,bottom:30},'net-worth':{left:54,right:12,top:34,bottom:30},investments:{left:8,right:66,top:34,bottom:30}};
 
 const font='-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
@@ -22,10 +22,10 @@ const locale={time:{
 }};
 // Legend visibility lasts for the page session, across period changes and re-renders.
 const hiddenFields=new Set();
-const hiddenInvestments=new Set();
+const hiddenInvestments=new Set(['knownMinor']);
 // The overview has one history chart: the Net Worth total or its components, chosen for the page session.
 let capitalMode='net-worth';
-let investmentMode='total';
+const investmentMode='components';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dayTime=asOf=>Date.parse(`${asOf.slice(0,10)}T00:00:00Z`);
@@ -73,7 +73,7 @@ export function capitalTooltip(point,series,{money,date,masked=false,total=false
 /** Same content as plain text for the keyboard live region. */
 export function capitalAnnouncement(point,series,{money,date,masked=false,total=false,totalSeries=capitalNetWorth,context=true}){
  const amount=minor=>minor===null?'немає оцінки':masked?'****':money(minor,2);
- const rows=[...series,...(total?[totalSeries]:[])].map(s=>`${s.label} ${amount(capitalValue(point,s))}`);
+ const rows=[...series.filter(s=>!total||s!==totalSeries),...(total?[totalSeries]:[])].map(s=>`${s.label} ${amount(capitalValue(point,s))}`);
  return [pointDate(point,date),...rows,...(context?pointMeta(point,date):[])].join('; ');
 }
 
@@ -119,7 +119,7 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
     const list=Array.isArray(params)?params:[params],index=list[0]?.dataIndex;
     if(index===undefined||!points[index])return '';
     onPoint(index);
-    return capitalTooltip(points[index],series.filter(s=>shown(s)&&list.some(p=>p.seriesId===s.field)),{money,date,masked,total:components,totalSeries,context:kind!=='investments',record,records:new Set([...peaks.values(),...totalPeak].filter(p=>p.index===index).map(p=>p.field))});
+    return capitalTooltip(points[index],series.filter(s=>(!components||s!==totalSeries)&&shown(s)&&list.some(p=>p.seriesId===s.field)),{money,date,masked,total:components,totalSeries,context:kind!=='investments',record,records:new Set([...peaks.values(),...totalPeak].filter(p=>p.index===index).map(p=>p.field))});
    }},
   xAxis:{type:'time',min:times[0],max:times.at(-1),
    axisLine:{lineStyle:{color:axisColor}},axisTick:{show:false},splitLine:{show:false},
@@ -222,22 +222,21 @@ export function capitalOverviewCard(current=capitalMode){
  return `<figure class="capital-card capital-card-overview${allHidden?' is-empty':''}">${legend}<div class="capital-plot"><div class="capital-chart" data-capital-chart="${current}" data-capital-overview tabindex="0" role="img" aria-label="${capitalChartLabel(current)}"></div><p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p></div><p class="capital-live" aria-live="polite"></p></figure>`;
 }
 
-export function investmentHistoryHtml({mode=investmentMode,hidden=hiddenInvestments}={}){
- const components=mode==='components',allHidden=components&&capitalInvestments.every(s=>hidden.has(s.field));
- const modes=[['total','Усього'],['components','Склад']].map(([value,label])=>`<button type="button" data-investment-mode="${value}" aria-pressed="${mode===value}">${label}</button>`).join('');
+export function investmentHistoryHtml({hidden=hiddenInvestments}={}){
+ const allHidden=capitalInvestments.every(s=>hidden.has(s.field));
  const legend=capitalInvestments.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hidden.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('');
- return `<figure class="capital-card capital-card-investments${allHidden?' is-empty':''}"><figcaption class="capital-card-head"><h3>Історія капіталу</h3><div class="invest-chart-modes" role="group" aria-label="Вигляд інвестиційного графіка">${modes}</div></figcaption><div class="capital-legend invest-chart-legend" role="group" aria-label="Лінії інвестиційного графіка"${components?'':' hidden'}>${legend}</div><div class="capital-plot"><div class="capital-chart" data-capital-chart="investments" tabindex="0" role="img" aria-label="${investmentChartLabel(mode)}"></div><p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p></div><p class="capital-live" aria-live="polite"></p></figure>`;
+ return `<figure class="capital-card capital-card-investments${allHidden?' is-empty':''}"><figcaption class="capital-card-head"><h3>Історія капіталу</h3></figcaption><div class="capital-legend invest-chart-legend" role="group" aria-label="Лінії інвестиційного графіка">${legend}</div><div class="capital-plot"><div class="capital-chart" data-capital-chart="investments" tabindex="0" role="img" aria-label="${investmentChartLabel()}"></div><p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p></div><p class="capital-live" aria-live="polite"></p></figure>`;
 }
 
 /* Browser runtime: one ECharts instance per chart element, disposed with its element. */
 const instances=new Map();
 let resizeObserver=null,measure=null,maskedState=null,listening=false;
 const masked=()=>document.body.classList.contains('amounts-hidden');
-const isComposition=(kind,mode)=>kind==='components'||(kind==='investments'&&mode==='components');
-const kindSeries=(kind,mode)=>kind==='components'?capitalComponents:kind==='investments'?(mode==='components'?capitalInvestments:[capitalInvestmentTotal]):[capitalNetWorth];
+const isComposition=(kind)=>kind==='components'||kind==='investments';
+const kindSeries=(kind)=>kind==='components'?capitalComponents:kind==='investments'?capitalInvestments:[capitalNetWorth];
 const hiddenSeries=entry=>entry.kind==='investments'?hiddenInvestments:hiddenFields;
 const visibleSeries=entry=>kindSeries(entry.kind,entry.mode).filter(s=>!isComposition(entry.kind,entry.mode)||!hiddenSeries(entry).has(s.field));
-const investmentChartLabel=mode=>`${mode==='components'?'Склад інвестицій':'Інвестиційний капітал'}: стрілки вліво й вправо перемикають дати`;
+const investmentChartLabel=()=>`Інвестиційний капітал: стрілки вліво й вправо перемикають дати`;
 
 function toneColors(host){
  const probe=document.createElement('i'),colors={};host.append(probe);
@@ -314,7 +313,7 @@ function emphasize(button,on){
  for(const entry of instances.values())if(entry.el.closest('.capital-card')===card&&isComposition(entry.kind,entry.mode))focusSeries(entry,on&&!hiddenSeries(entry).has(field)?field:null);
 }
 function toggleSeries(button,event){
- const field=button.dataset.capitalToggle,series=capitalComponents.find(s=>s.field===field),card=button.closest('.capital-card');if(!series||!card)return;
+ const field=button.dataset.capitalToggle,series=capitalInvestments.find(s=>s.field===field),card=button.closest('.capital-card');if(!series||!card)return;
  const hidden=card.classList.contains('capital-card-investments')?hiddenInvestments:hiddenFields;
  if(hidden.has(field))hidden.delete(field);else hidden.add(field);
  for(const entry of instances.values())if(entry.el.closest('.capital-card')===card&&entry.chart&&isComposition(entry.kind,entry.mode)){
@@ -326,17 +325,6 @@ function toggleSeries(button,event){
  card.querySelectorAll('[data-capital-toggle]').forEach(b=>b.setAttribute('aria-pressed',String(!hidden.has(b.dataset.capitalToggle))));
  // Touch hover sticks after a tap, so only a mouse pointer or keyboard focus keeps the other lines dimmed.
  emphasize(button,(event.pointerType==='mouse'&&button.matches(':hover'))||button.matches(':focus-visible'));
-}
-function switchInvestmentMode(button){
- const mode=button.dataset.investmentMode,card=button.closest('.capital-card-investments');
- if(!card||!['total','components'].includes(mode)||mode===investmentMode)return;
- investmentMode=mode;
- card.querySelectorAll('[data-investment-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.investmentMode===mode)));
- card.querySelector('.invest-chart-legend').hidden=mode!=='components';
- for(const entry of instances.values())if(entry.el.closest('.capital-card')===card){
-  entry.mode=mode;entry.el.setAttribute('aria-label',investmentChartLabel(mode));
-  if(entry.chart){entry.chart.dispatchAction({type:'hideTip'});draw(entry,false);}else syncEmpty(entry);
- }
 }
 function switchCapitalMode(button){
  const mode=button.dataset.capitalMode;
@@ -366,7 +354,6 @@ function listen(){
  new window.MutationObserver(()=>{if(masked()===maskedState)return;maskedState=masked();for(const entry of instances.values())if(entry.chart)draw(entry,false);}).observe(document.body,{attributes:true,attributeFilter:['class']});
  maskedState=masked();
  document.addEventListener('click',event=>{
-  const mode=event.target.closest?.('[data-investment-mode]');if(mode){switchInvestmentMode(mode);return;}
   const view=event.target.closest?.('[data-capital-mode]');if(view){switchCapitalMode(view);return;}
   const button=event.target.closest?.('[data-capital-toggle]');if(button)toggleSeries(button,event);
  });

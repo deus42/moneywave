@@ -12,7 +12,7 @@ WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src ./src
-COPY scripts/start-container.ts scripts/stage-health.mjs scripts/crypto-market-quotes.ts scripts/public-fx-quotes.ts scripts/public-index-quotes.ts ./scripts/
+COPY scripts/start-container.ts scripts/stage-health.mjs scripts/crypto-market-quotes.ts scripts/public-fx-quotes.ts scripts/public-index-quotes.ts scripts/investment-references.ts scripts/broker-trade-summary.ts ./scripts/
 ENV NODE_ENV=production MONEYWAVE_PORT=43822
 USER 501:1000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 CMD ["node", "scripts/stage-health.mjs"]

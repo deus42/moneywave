@@ -88,6 +88,8 @@ interface CachedRate { base: string; rate: string; source: string; publicationDa
 export interface CapitalHistoryPoint {
   asOf: string;
   knownMinor: string;
+  knownAssetsMinor?: string;
+  staleRateCount?: number;
   valuedCount: number;
   missingCount: number;
   manualCount: number;
@@ -259,7 +261,7 @@ export class FinanceCenters {
     const history: CapitalHistoryPoint[] = [];
     for (const { period } of periods) {
       const view = await this.capital(monthEnd(period), currency, includePosition,cashOutflows,balanceContext);
-      history.push({ ...capitalCashBreakdown(view), asOf: view.asOf, knownMinor: view.knownNetMinor, valuedCount: view.positions.length - view.unvaluedCount,
+      history.push({ ...capitalCashBreakdown(view), asOf: view.asOf, knownMinor: view.knownNetMinor, knownAssetsMinor: view.knownAssetsMinor, staleRateCount: view.positions.filter(p => p.rateStale).length, valuedCount: view.positions.length - view.unvaluedCount,
         missingCount: view.unvaluedCount, manualCount: view.positions.filter((p) => p.source === "manual_document" || p.source === "manual_cash").length });
     }
     return history;
