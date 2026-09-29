@@ -1,27 +1,178 @@
-.investments-page{--invest-ink:var(--ink,#193d40);--invest-muted:var(--muted,#627878);--invest-line:var(--line,#dce6e0);padding-bottom:32px}
-.invest-chart-modes{display:inline-flex;gap:3px;padding:3px;border-radius:8px;background:#e8efea;flex:none}.invest-chart-modes button{min-height:34px;padding:0 16px;border:0;border-radius:6px;background:transparent;font-size:13px;font-weight:550;color:var(--invest-muted);cursor:pointer;transition:background-color .15s ease,color .15s ease}.invest-chart-modes button[aria-pressed=true]{background:#fff;color:var(--invest-ink);box-shadow:0 1px 3px #193d4014}.invest-chart-modes button:hover{color:var(--invest-ink)}.invest-chart-modes button:focus-visible{outline:2px solid var(--green);outline-offset:2px}.investments-page .capital-card-head{margin-bottom:12px}.invest-chart-legend{margin:0 0 8px}.invest-chart-legend[hidden]{display:none}
-.investments-page h2{font-size:20px;letter-spacing:-.35px}.investments-page h3{font-size:16px;line-height:1.4;margin:0}.investments-page p{line-height:1.6}.investments-page .section-head{margin-bottom:24px;align-items:baseline;gap:16px}.invest-label,.invest-step{font-size:11px;font-weight:650;letter-spacing:1.2px;text-transform:uppercase;color:var(--invest-muted)}.invest-caption{color:var(--invest-muted);font-size:12px;line-height:1.5}.invest-portfolio-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;padding:8px 0 28px}.invest-capital{display:block;font-size:clamp(32px,4.8vw,56px);letter-spacing:-2px;line-height:1.2;margin-top:8px;font-weight:650;font-variant-numeric:tabular-nums}.invest-portfolio-context{display:flex;flex-direction:column;align-items:flex-end;gap:7px;font-size:12px;color:var(--invest-muted)}.invest-portfolio-context strong{color:var(--invest-ink);font-weight:500}.investments-page .capital-card{margin:0 0 26px;padding:0;border:0}.investments-page .capital-chart{height:330px}.investments-page .capital-card-head h3{font-size:13px;font-weight:500;color:var(--invest-muted)}
-.invest-holdings{border-top:1px solid var(--invest-line)}.invest-holding{border-bottom:1px solid var(--invest-line)}.invest-holding summary{display:grid;grid-template-columns:minmax(160px,1fr) minmax(140px,1fr) auto 16px;align-items:center;gap:18px;padding:19px 0;cursor:pointer;list-style:none}.invest-holding summary::-webkit-details-marker,.invest-conviction summary::-webkit-details-marker,.invest-case summary::-webkit-details-marker,.invest-source-detail summary::-webkit-details-marker{display:none}.invest-holding-name{display:flex;align-items:center;gap:12px}.invest-holding-name i{display:block;width:7px;height:7px;border-radius:50%;background:var(--capital-color);flex:none}.invest-holding-meta{font-size:12px;color:var(--invest-muted)}.invest-holding-value{font-variant-numeric:tabular-nums;font-weight:600}.invest-chevron{color:var(--invest-muted);text-align:right;transition:transform .18s ease}details[open]>summary>.invest-chevron{transform:rotate(45deg)}.invest-holding[open]>summary>.invest-chevron{transform:rotate(180deg)}.invest-holding-detail{padding:0 30px 20px 19px;max-width:740px}.invest-position-part{display:flex;justify-content:space-between;gap:22px;font-size:13px;padding:7px 0}.invest-position-part strong{font-weight:500;text-align:right}.invest-rewards{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 18px;padding:20px 0;font-size:13px}.invest-rewards strong{color:var(--capital-crypto,#6d5bd0);font-weight:600}.invest-rewards small{margin-left:auto;font-size:11px;color:var(--invest-muted)}
-.invest-strategy,.invest-convictions,.invest-cases,.invest-broker{margin-top:56px}.invest-plan-path{display:grid;grid-template-columns:1fr 48px 1.45fr;align-items:center;border-top:1px solid var(--invest-line);border-bottom:1px solid var(--invest-line);padding:30px 0;gap:24px}.invest-plan-origin{max-width:360px}.invest-plan-origin h3{font-size:22px;letter-spacing:-.5px;margin:14px 0 10px}.invest-plan-path p{font-size:13px;color:var(--invest-muted);margin:8px 0 0}.invest-plan-arrow{font-size:28px;color:#87a299;text-align:center}.invest-plan-targets{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center}.invest-plan-core h3{font-size:28px;letter-spacing:-1px;margin-top:9px}.invest-horizon{display:block;margin-top:6px;font-size:21px;font-weight:500;letter-spacing:-.4px}.invest-horizon span{font-size:14px;color:var(--invest-muted)}.invest-plan-satellite{padding-left:24px;border-left:1px solid var(--invest-line)}
-.invest-conviction-list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--invest-line);border-bottom:1px solid var(--invest-line)}.invest-conviction{padding:18px 20px;border-right:1px solid var(--invest-line)}.invest-conviction:first-child{padding-left:0}.invest-conviction:last-child{padding-right:0;border-right:0}.invest-conviction summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:1fr 12px;gap:8px}.invest-conviction summary strong{font-size:18px;letter-spacing:-.3px}.invest-conviction summary>span:not(.invest-chevron){grid-row:2;grid-column:1 / -1;color:var(--invest-muted);font-size:12px;line-height:1.45}.invest-conviction summary .invest-chevron{grid-column:2;grid-row:1}.invest-conviction p{font-size:12px;color:var(--invest-muted);margin:16px 0 0}
-.invest-case{border-top:1px solid var(--invest-line)}.invest-case:last-child{border-bottom:1px solid var(--invest-line)}.invest-case summary{display:grid;grid-template-columns:90px 1fr auto 16px;align-items:center;gap:24px;padding:24px 0;cursor:pointer;list-style:none}.invest-case-symbol{font-size:14px;font-weight:650;letter-spacing:.6px;color:var(--invest-muted)}.invest-case-heading strong{display:block;font-size:18px;font-weight:550;letter-spacing:-.3px}.invest-case-heading small{display:block;margin-top:5px;font-size:12px;color:var(--invest-muted)}.invest-status{font-size:11px;padding:5px 9px;border-radius:4px;background:#eaf0ec;color:#4d6961;white-space:nowrap}.invest-status-active{background:#efeafa;color:#6250b3}.invest-status-planned{background:transparent;border:1px dashed #a6b8ad}.invest-case-body{max-width:920px;padding:0 40px 28px 114px}.invest-case-summary{font-size:16px;margin:0 0 20px}.invest-case-result{display:flex;justify-content:space-between;align-items:baseline;gap:20px;padding:16px 0;border-top:1px solid var(--invest-line);border-bottom:1px solid var(--invest-line);font-size:12px;color:var(--invest-muted)}.invest-case-result strong{font-size:23px;letter-spacing:-.6px;color:var(--invest-ink);font-weight:600}.invest-case-notes{display:grid;gap:20px;margin:24px 0}.invest-case-notes dt{font-size:11px;color:var(--invest-muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:7px}.invest-case-notes dd{margin:0;font-size:14px;line-height:1.65;white-space:pre-line}
-.invest-result-grid{display:grid;grid-template-columns:1fr 1fr;gap:64px;padding:8px 0 25px}.invest-result-value{display:block;font-size:36px;letter-spacing:-1px;font-weight:600;color:#087d68;margin:10px 0 4px}.invest-result-metrics{display:flex;gap:30px;margin:24px 0 0}.invest-result-metrics dt{font-size:12px;color:var(--invest-muted)}.invest-result-metrics dd{font-size:18px;margin:6px 0 0;font-weight:550;font-variant-numeric:tabular-nums}.invest-contributors h3{font-size:12px;font-weight:500;color:var(--invest-muted);margin-bottom:18px}.invest-contributor{display:grid;grid-template-columns:76px 1fr 115px;align-items:center;gap:14px;margin:12px 0;font-size:12px}.invest-contributor svg{width:100%;height:7px;fill:#e87822}.invest-contributor strong{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}.amounts-hidden .invest-contributor svg{visibility:hidden}.invest-source-detail{border-bottom:1px solid var(--invest-line);font-size:13px}.invest-source-detail>summary{cursor:pointer;list-style:none;padding:17px 0;display:flex;justify-content:space-between;gap:20px;color:var(--invest-muted)}.invest-source-detail>summary span{transition:transform .18s}.invest-source-detail[open]>summary span{transform:rotate(45deg)}.invest-source-body{padding:0 0 22px;max-width:1050px;line-height:1.6}.invest-source-body p{font-size:13px;color:var(--invest-muted);max-width:880px}.invest-source-metrics{display:flex;gap:40px;flex-wrap:wrap;margin:8px 0 20px}.invest-source-metrics dt{font-size:12px;color:var(--invest-muted)}.invest-source-metrics dd{margin:6px 0 0;font-weight:550;font-variant-numeric:tabular-nums}.invest-annual{display:flex;flex-wrap:wrap;gap:24px;padding:18px 0 24px}.invest-annual div{display:flex;flex-direction:column;gap:6px;min-width:80px;font-size:12px}.invest-annual strong{font-size:16px;font-weight:500}.invest-attribution small{display:block;color:var(--invest-muted);font-size:10px;margin-top:4px}.invest-attribution th,.invest-attribution td{white-space:nowrap}.invest-review{margin-top:38px}.invest-review-grid{display:grid;grid-template-columns:1fr 1fr;gap:48px;padding:10px 0 24px}.invest-review-grid h3{font-size:13px;color:var(--invest-muted);font-weight:500;margin-bottom:20px}.invest-insight{margin:18px 0}.invest-insight strong{font-weight:600;font-size:14px}.invest-insight p{font-size:13px;color:var(--invest-muted);margin:6px 0}.investments-page summary:hover,.investments-page summary:focus-visible{color:#087d68}.investments-page summary:focus-visible{outline:2px solid #087d68;outline-offset:4px}.invest-philosophy{margin-bottom:24px}
+/* Investments (2026-09-28): the overview's card grammar — white cards with a title and quiet subtitle, an exact headline,
+   the chart's colour key, then detail. One card per subject: capital, cash, NEAR, IBKR. Isolated from the overview. */
+.investments-page{--invest-ink:var(--ink,#193d40);--invest-muted:var(--muted,#627878);--invest-line:var(--ov-card-line,#e2eae5);--invest-hair:#edf2ee;--invest-soft:var(--ov-card-soft,#f4f8f5);display:grid;gap:20px;padding-bottom:32px}
+.investments-page .invest-card{min-width:0;padding:24px 26px;background:#fff;border:1px solid var(--invest-line);border-radius:20px;box-shadow:0 1px 2px rgba(24,57,66,.04),0 20px 44px -34px rgba(24,57,66,.32)}
+.invest-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.invest-card-title{display:flex;flex-direction:column;gap:4px;min-width:0}
+.investments-page .invest-card-title h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.1px;line-height:1.35;color:var(--invest-ink)}
+.invest-card-title span{font-size:12.5px;color:var(--invest-muted)}
+.investments-page h3{font-size:14px;line-height:1.4;margin:0}.investments-page p{line-height:1.6}
+.invest-label{font-size:12.5px;font-weight:500;color:var(--invest-muted)}
+.invest-caption{color:var(--invest-muted);font-size:12px;line-height:1.5}
+
+/* Capital: headline, component key in the chart's colours, history, positions. */
+.invest-capital{display:flex;align-items:baseline;margin:16px 0 0;font-size:56px;font-weight:650;letter-spacing:-2.1px;line-height:1;font-variant-numeric:tabular-nums;color:var(--invest-ink)}
+.invest-currency{margin-right:3px;font-size:.6em;font-weight:500;letter-spacing:0;color:var(--invest-muted)}
+.invest-cents{margin-left:1px;font-size:.46em;font-weight:600;letter-spacing:-.3px;color:var(--invest-muted)}
+.amounts-hidden .invest-cents{display:none}
+.invest-parts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 34px;margin-top:20px}
+.invest-part{display:flex;flex-direction:column;gap:5px;min-width:0}
+.invest-part span{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--invest-muted);white-space:nowrap}
+.invest-part i{width:8px;height:8px;flex:none;border-radius:50%;background:var(--capital-color)}
+.invest-part strong{font-size:21px;font-weight:650;letter-spacing:-.5px;line-height:1.15;font-variant-numeric:tabular-nums}
+.invest-portfolio .capital-card-investments{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px;margin:24px 0 0;padding-top:20px;border-top:1px solid var(--invest-hair)}
+.invest-portfolio .capital-card-investments>.capital-plot{grid-column:1/-1;margin-top:6px}
+.invest-portfolio .capital-card-head{margin:0}
+.invest-portfolio .capital-card-head h3{font-size:13.5px;font-weight:600;color:var(--invest-ink)}
+.invest-portfolio .invest-chart-legend{justify-content:flex-end;margin:0}
+.invest-portfolio .invest-chart-legend[hidden]{display:none}
+.investments-page .capital-chart{height:340px}
+/* S&P 500 twins (IPF-11): dashed lines in their component's colour, one chip, dashed tooltip swatches. */
+.capital-legend-item.capital-legend-twin{--capital-color:#56696a}
+.capital-legend-item.capital-legend-twin i{width:16px;height:0;border-radius:0;background:none;box-shadow:none;border-top:2px dashed var(--capital-color)}
+.capital-legend-item.capital-legend-twin[aria-pressed=false] i{box-shadow:none;border-top-color:color-mix(in srgb,var(--capital-color) 50%,transparent)}
+.capital-tip-row i.capital-twin{width:14px;height:0;border-radius:0;background:none;border-top:2px dashed var(--capital-color)}
 @media(min-width:900px){.investments-page .capital-chart{height:370px}}
-@media(max-width:900px){.invest-plan-path{grid-template-columns:1fr 30px 1.4fr;gap:16px}.invest-plan-targets{grid-template-columns:1fr;gap:20px}.invest-plan-satellite{padding:15px 0 0;border-left:0;border-top:1px solid var(--invest-line)}.invest-result-grid{gap:30px}.invest-conviction{padding:16px 12px}.invest-contributor{grid-template-columns:56px 1fr 98px;gap:10px}}
-@media(max-width:600px){.invest-capital{font-size:36px;letter-spacing:-1.3px}.invest-portfolio-heading{display:block;padding-bottom:24px}.invest-portfolio-context{align-items:flex-start;flex-direction:row;flex-wrap:wrap;gap:8px 16px;margin-top:12px}.investments-page .capital-chart{height:280px}.invest-holding summary{grid-template-columns:1fr auto 14px;gap:5px 12px;padding:17px 0}.invest-holding-name{font-size:14px}.invest-holding-meta{grid-column:1;grid-row:2;padding-left:19px;font-size:11px}.invest-holding-value{grid-column:2;grid-row:1 / 3;font-size:14px}.invest-holding .invest-chevron{grid-column:3;grid-row:1 / 3}.invest-rewards{font-size:12px;gap:8px 12px}.invest-rewards small{width:100%;margin-left:0}.invest-strategy,.invest-convictions,.invest-cases,.invest-broker{margin-top:38px}.investments-page .section-head{gap:12px;flex-wrap:wrap;margin-bottom:18px}.investments-page h2{font-size:18px}.invest-plan-path{grid-template-columns:1fr;padding:24px 0;gap:20px}.invest-plan-arrow{display:none}.invest-plan-origin{max-width:none}.invest-plan-origin h3{font-size:20px;margin:8px 0}.invest-plan-targets{grid-template-columns:1fr 1fr;gap:20px;border-top:1px solid var(--invest-line);padding-top:22px}.invest-plan-satellite{border-top:0;border-left:1px solid var(--invest-line);padding:0 0 0 18px}.invest-plan-core h3{font-size:24px}.invest-plan-path p{font-size:12px}.invest-conviction-list{grid-template-columns:1fr}.invest-conviction,.invest-conviction:first-child,.invest-conviction:last-child{padding:14px 0;border-right:0;border-bottom:1px solid var(--invest-line)}.invest-conviction:last-child{border-bottom:0}.invest-conviction summary{grid-template-columns:60px 1fr 12px;align-items:center;gap:12px}.invest-conviction summary strong{font-size:15px}.invest-conviction summary>span:not(.invest-chevron){grid-row:1;grid-column:2}.invest-conviction summary .invest-chevron{grid-column:3}.invest-conviction p{margin-top:12px}.invest-case summary{grid-template-columns:50px 1fr 14px;gap:10px 14px;padding:20px 0}.invest-case-symbol{font-size:11px;grid-row:1 / 3}.invest-case-heading strong{font-size:16px}.invest-status{grid-column:2;justify-self:start;font-size:10px}.invest-case .invest-chevron{grid-column:3;grid-row:1 / 3}.invest-case-body{padding:0 0 24px}.invest-case-summary{font-size:14px}.invest-case-result strong{font-size:20px}.invest-case-notes dd{font-size:13px}.invest-result-grid{grid-template-columns:1fr;gap:28px}.invest-result-value{font-size:32px}.invest-result-metrics{gap:25px}.invest-contributor{grid-template-columns:70px 1fr 106px}.invest-review-grid{grid-template-columns:1fr;gap:12px}.invest-source-metrics{gap:20px}.invest-position-part{font-size:12px}.invest-holding-detail{padding-right:0}.invest-holding-detail strong{overflow-wrap:anywhere;min-width:0}}
+.invest-holdings{margin-top:20px;border-top:1px solid var(--invest-hair)}
+.invest-holding+.invest-holding{border-top:1px solid var(--invest-hair)}
+.invest-holding summary{display:grid;grid-template-columns:9px minmax(0,1fr) auto 14px;align-items:center;column-gap:10px;padding:13px 1px;cursor:pointer;list-style:none}
+/* Wide screens: the headline and its key on the left, positions beside them, the history below across the card. */
+@media(min-width:1100px){
+ .invest-portfolio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:56px;align-content:start}
+ .invest-portfolio>*{grid-column:1}
+ .invest-portfolio>.invest-holdings,.invest-portfolio>.empty{grid-column:2;grid-row:1/span 3;align-self:center;margin:0;border-top:0}
+ .invest-portfolio>.capital-card-investments,.invest-portfolio>.invest-rewards{grid-column:1/-1}
+}
+.invest-holding summary::-webkit-details-marker,.invest-source-detail summary::-webkit-details-marker{display:none}
+.invest-dot{display:block;width:8px;height:8px;border-radius:50%;background:var(--capital-color)}
+.invest-holding-name{display:flex;flex-direction:column;gap:2px;min-width:0}
+.invest-holding-name strong{font-size:13.5px;font-weight:600;line-height:1.35}
+.invest-holding-meta{overflow:hidden;font-size:11.5px;color:var(--invest-muted);text-overflow:ellipsis;white-space:nowrap}
+.invest-holding-value{font-size:14px;font-weight:650;letter-spacing:-.2px;font-variant-numeric:tabular-nums;text-align:right}
+.invest-chevron{color:var(--invest-muted);text-align:right;transition:transform .18s ease}
+.invest-holding[open]>summary>.invest-chevron{transform:rotate(180deg)}
+.invest-holding-detail{margin:0 0 12px 19px;padding:6px 12px;border-radius:12px;background:var(--invest-soft)}
+.invest-holding-detail .invest-caption{display:block;padding:4px 0 2px;font-size:11.5px}
+.invest-position-part{display:flex;justify-content:space-between;gap:18px;padding:6px 0;font-size:12.5px}
+.invest-position-part strong{min-width:0;font-weight:550;text-align:right;overflow-wrap:anywhere}
+.invest-rewards{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 18px;margin-top:6px;padding-top:16px;border-top:1px solid var(--invest-hair);font-size:13px}
+.invest-rewards strong{color:var(--capital-crypto,#6d5bd0);font-weight:600}.invest-rewards small{margin-left:auto;font-size:11.5px;color:var(--invest-muted)}
+
+/* Cash: the same headline grammar, then its figures and one comparison chart. */
+.investments-page .investment-cash{min-width:0;padding:24px 26px;background:#fff;border:1px solid var(--invest-line);border-radius:20px;box-shadow:0 1px 2px rgba(24,57,66,.04),0 20px 44px -34px rgba(24,57,66,.32)}
+.investments-page .investment-cash>.near-subhead{display:block;margin:0}
+.investments-page .investment-cash>.near-subhead h2{margin:0;line-height:1.35;font-size:15px;font-weight:600;letter-spacing:-.1px;color:var(--invest-ink)}
+.investments-page .investment-cash>.near-subhead strong{display:block;margin-top:14px;font-size:34px;font-weight:650;letter-spacing:-1px;line-height:1.1;font-variant-numeric:tabular-nums}
+.investment-analysis-chart{height:300px;width:100%;min-width:0}.investment-analysis-chart:focus-visible{outline:2px solid #087d68;outline-offset:2px;border-radius:6px}
+.investments-page .investment-cash>.investment-analysis-chart{margin-top:8px}
+/* One cash chart (IPF-10/11): balance, the same euros in the S&P 500, after inflation, projection, goal and deadline. */
+.near-metrics.cash-metrics{margin-top:18px}
+@media(min-width:901px){.near-metrics.cash-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.investments-page .investment-cash>.near-legend{margin-top:18px}
+.investment-cash-chart{height:340px}
+.near-legend .near-key-cash,.capital-tip-row i.near-key-cash{width:16px;height:2.5px;border-radius:2px;background:#087d68}
+.near-legend .near-key-real,.capital-tip-row i.near-key-real{width:16px;height:2.5px;border-radius:0;background:repeating-linear-gradient(90deg,#be635d 0 2px,transparent 2px 5px)}
+.near-legend .near-key-projection,.capital-tip-row i.near-key-projection{width:16px;height:2.5px;border-radius:0;background:repeating-linear-gradient(90deg,#087d68 0 1.5px,transparent 1.5px 5px)}
+.near-legend .near-key-goal{width:16px;height:2px;border-radius:0;background:repeating-linear-gradient(90deg,#a67938 0 4px,transparent 4px 7px)}
+.capital-tip-row i.near-key-benchmark{width:16px;height:2.5px;border-radius:0;background:repeating-linear-gradient(90deg,#466aa8 0 4px,transparent 4px 7px)}
+.investments-page .investment-cash>.near-quantity-note{margin:12px 0 0;padding-top:16px;border-top:1px solid var(--invest-hair)}
+.investment-trades-chart{height:380px}
+
+/* NEAR and IBKR: headline figures, then chart panels separated by hairlines. */
+.near-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 28px;margin-top:20px}
+.near-metrics>div{min-width:0}
+.near-metrics span,.near-metrics small{display:block;color:var(--invest-muted);font-size:12px;line-height:1.5}
+.near-metrics span{font-size:12.5px}
+.near-metrics strong{display:block;margin:6px 0 4px;font-size:24px;font-weight:650;letter-spacing:-.6px;line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+@media(min-width:901px){.near-metrics.near-metrics-5{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.near-gain{color:#087d68}.near-loss{color:#be635d}
+.near-panel{min-width:0;margin-top:24px;padding-top:20px;border-top:1px solid var(--invest-hair)}
+.near-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+.near-subhead{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.near-subhead h3{font-size:13.5px;font-weight:600;color:var(--invest-ink)}
+.near-subhead strong{font-size:15px;font-weight:650;letter-spacing:-.2px;font-variant-numeric:tabular-nums}
+.near-subhead>div{text-align:right}.near-subhead small{display:block;margin-top:3px;font-size:11.5px;color:var(--invest-muted)}
+.near-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:10px 0 4px;font-size:12px;color:var(--invest-muted)}
+.near-legend span{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.near-legend i{display:inline-block;flex:none;width:16px;height:2.5px;border-radius:2px;background:#6d5bd0}
+.near-legend .near-dot-quantity{background:#287f91}
+.near-legend .near-dot-cost{background:repeating-linear-gradient(90deg,#81938f 0 4px,transparent 4px 7px)}
+.near-legend .near-key-benchmark{background:repeating-linear-gradient(90deg,#466aa8 0 4px,transparent 4px 7px)}
+.near-legend .near-key-ibkr{background:#e87822}
+.near-legend .near-key-purchase{width:10px;height:10px;border-radius:50%;background:#b45309;box-shadow:0 0 0 2px #fff,0 0 0 3px #f3dcc4}
+.near-legend .near-key-even{width:8px;height:8px;border-radius:1px;background:#fff;border:1.5px solid #087d68;transform:rotate(45deg)}
+.near-legend .near-key-parity{width:8px;height:8px;border-radius:1px;background:#fff;border:1.5px solid #466aa8;transform:rotate(45deg)}
+.near-legend .near-key-deposit{width:0;height:0;border-radius:0;background:none;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:9px solid #a67938}
+.near-legend .near-key-withdrawal{width:8px;height:8px;border-radius:1px;background:#a67938;transform:rotate(45deg)}
+.near-legend .near-key-bought{width:10px;height:10px;border-radius:3px;background:#78989a}
+.near-legend .near-key-sold{width:10px;height:10px;border-radius:3px;background:#e87822}
+.near-chart{width:100%;height:310px;min-width:0}.near-chart-small{height:180px}.near-chart-quantity{height:320px}
+.near-chart:focus-visible{outline:2px solid #087d68;outline-offset:3px;border-radius:6px}
+.near-quantity-note{margin:6px 0 0;font-size:12px;line-height:1.5;color:var(--invest-muted)}
+.near-quantity-note+.near-quantity-note{margin-top:2px}
+.near-purchases td{font-variant-numeric:tabular-nums;white-space:nowrap}.near-purchases td small{display:block;color:var(--invest-muted);font-size:10px}
+.near-method .invest-source-body{max-width:none}
+.near-live,.investment-analysis-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.near-chart-empty{font-size:13px;color:var(--invest-muted);padding:16px 0}
+
+.invest-result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 56px;margin-top:20px}
+.invest-result-main{display:flex;flex-direction:column;align-items:flex-start}
+.invest-result-value{display:block;margin:6px 0 4px;font-size:34px;font-weight:650;letter-spacing:-1px;line-height:1.1;color:#087d68;font-variant-numeric:tabular-nums}
+.invest-result-metrics{display:flex;gap:34px;margin:18px 0 0}
+.invest-result-metrics dt{font-size:12.5px;color:var(--invest-muted)}
+.invest-result-metrics dd{margin:5px 0 0;font-size:19px;font-weight:650;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+.invest-contributors h3{margin-bottom:10px;font-size:12.5px;font-weight:500;color:var(--invest-muted)}
+.invest-contributor{display:grid;grid-template-columns:64px minmax(0,1fr) 110px;align-items:center;gap:14px;padding:7px 0;font-size:12.5px}
+.invest-contributor+.invest-contributor{border-top:1px solid var(--invest-hair)}
+.invest-contributor span{font-weight:600}
+.invest-contributor svg{width:100%;height:7px;fill:#e87822}
+.invest-contributor strong{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.amounts-hidden .invest-contributor svg{visibility:hidden}
+
+/* Disclosures close a card: method, sources, full tables and private notes. */
+.invest-source-detail{margin-top:20px;border-top:1px solid var(--invest-hair);font-size:13px}
+.invest-source-detail+.invest-source-detail{margin-top:0}
+.invest-source-detail>summary{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:15px 0;color:var(--invest-muted);font-weight:550;cursor:pointer;list-style:none}
+.invest-card>.invest-source-detail:last-child:not([open])>summary{padding-bottom:0}
+.invest-source-detail>summary span{display:inline-grid;place-items:center;width:22px;height:22px;margin:-2px 0;border-radius:50%;background:var(--invest-soft);font-size:15px;line-height:1;transition:transform .18s}
+.invest-source-detail[open]>summary span{transform:rotate(45deg)}
+.invest-source-body{padding:0 0 4px;max-width:1050px;line-height:1.6}
+.invest-source-body p{font-size:13px;color:var(--invest-muted);max-width:880px}
+.invest-source-metrics{display:flex;gap:40px;flex-wrap:wrap;margin:8px 0 20px}
+.invest-source-metrics dt{font-size:12px;color:var(--invest-muted)}
+.invest-source-metrics dd{margin:6px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
+.invest-annual{display:flex;flex-wrap:wrap;gap:24px;padding:4px 0 20px}
+.invest-annual div{display:flex;flex-direction:column;gap:6px;min-width:80px;font-size:12px;color:var(--invest-muted)}
+.invest-annual strong{font-size:16px;font-weight:600;color:var(--invest-ink)}
+.invest-attribution small{display:block;color:var(--invest-muted);font-size:10px;margin-top:4px}
+.invest-attribution th,.invest-attribution td{white-space:nowrap}
+.investments-page summary:hover,.investments-page summary:focus-visible{color:#087d68}
+.investments-page summary:focus-visible{outline:2px solid #087d68;outline-offset:4px;border-radius:4px}
+
+@media(max-width:1120px){.investments-page .invest-card,.investments-page .investment-cash{padding:20px}.invest-capital{font-size:48px}.invest-parts{gap:12px 26px}.invest-part strong{font-size:19px}.investments-page{gap:16px}}
+@media(max-width:900px){.near-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.near-pair{grid-template-columns:minmax(0,1fr)}.invest-result-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){
+ .investments-page .invest-card,.investments-page .investment-cash{padding:18px 16px;border-radius:18px}
+ .invest-capital{font-size:42px;letter-spacing:-1.5px}.invest-parts{gap:10px 20px}.invest-part strong{font-size:18px}
+ .invest-portfolio .capital-card-investments{grid-template-columns:minmax(0,1fr);row-gap:10px}.invest-portfolio .invest-chart-legend{justify-content:flex-start}
+ .investments-page .capital-chart{height:280px}
+ .investments-page .investment-cash>.near-subhead strong{font-size:28px}
+ .near-metrics{gap:16px 14px}.near-metrics strong{font-size:21px}
+ .near-chart{height:270px}.near-chart-small{height:150px}.near-chart-quantity{height:300px}.investment-analysis-chart{height:280px}.investment-cash-chart{height:300px}.investment-trades-chart{height:380px}
+ .invest-result-value{font-size:32px}.invest-result-metrics{gap:25px}.invest-contributor{grid-template-columns:56px minmax(0,1fr) 98px;gap:10px}
+ .invest-source-metrics{gap:20px}
+ .invest-rewards{font-size:12px;gap:8px 12px}.invest-rewards small{width:100%;margin-left:0}
+}
+/* Narrow phones: NEAR figures become overview-style lines (label and note left, value right) instead of wrapping in two columns. */
+@media(max-width:560px){
+ .near-metrics{grid-template-columns:minmax(0,1fr);gap:0;margin-top:12px}
+ .near-metrics>div{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:center;padding:11px 0}
+ .near-metrics>div+div{border-top:1px solid var(--invest-hair)}
+ .near-metrics span{grid-column:1;grid-row:1}
+ .near-metrics small{grid-column:1;grid-row:2;margin-top:2px}
+ .near-metrics strong{grid-column:2;grid-row:1/span 2;margin:0;font-size:18px;letter-spacing:-.3px;text-align:right;overflow-wrap:normal;white-space:nowrap}
+}
 @media(prefers-reduced-motion:reduce){.investments-page *{transition:none!important}}
-.invest-income{border-top:1px solid var(--invest-line);padding-top:30px;margin-top:38px}.invest-income-plan{display:flex;align-items:center;gap:38px}.invest-income-plan>strong{font-size:40px;font-weight:600;letter-spacing:-1px;font-variant-numeric:tabular-nums}.invest-income-plan small{font-size:14px;letter-spacing:0;margin-left:5px;font-weight:400;color:var(--invest-muted)}.invest-income-plan p{font-size:14px;margin:0;color:var(--invest-muted)}
-.invest-goal{border-top:1px solid var(--invest-line);padding-top:28px;margin-top:38px}.invest-goal .section-head{flex-wrap:wrap;gap:8px 20px;margin-bottom:16px}.invest-goal h2{overflow-wrap:anywhere}.invest-goal time{font-size:13px;color:var(--invest-muted);white-space:nowrap}.invest-goal-body{display:flex;align-items:center;gap:24px 40px;flex-wrap:wrap}.invest-goal-body strong{display:block;margin-top:6px;font-size:28px;font-weight:600;letter-spacing:-.7px;font-variant-numeric:tabular-nums}.invest-goal-body p{flex:1 1 260px;font-size:13px;color:var(--invest-muted);margin:0;max-width:540px;overflow-wrap:anywhere}
-@media(max-width:600px){.invest-income-plan{gap:20px;flex-wrap:wrap}}
+@media print{.investments-page .invest-card,.investments-page .investment-cash{box-shadow:none;break-inside:avoid}.near-chart{height:260px}.near-chart-small{height:110px}}
 @media(min-width:431px) and (max-width:700px){.app-header .nav{grid-template-columns:repeat(8,minmax(0,1fr))}}
 @media(max-width:430px){.app-header .nav{display:flex;justify-content:flex-start;overflow-x:auto;scrollbar-width:none}.app-header .nav a{flex:0 0 auto;min-width:72px;padding-inline:12px}}
-.near-performance{margin-top:38px;border-top:1px solid var(--invest-line);padding-top:28px}.near-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-bottom:24px}.near-metrics>div{min-width:0}.near-metrics span,.near-metrics small{display:block;color:var(--invest-muted);font-size:11px;line-height:1.5}.near-metrics strong{display:block;font-size:clamp(20px,2.5vw,28px);font-weight:600;letter-spacing:-.7px;margin:7px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.near-metrics .near-rate{font-size:19px;line-height:1.5}.near-gain{color:#087d68}.near-loss{color:#be635d}.near-legend{display:flex;gap:10px 22px;flex-wrap:wrap;color:var(--invest-muted);font-size:11px;margin-bottom:8px}.near-legend span{display:flex;align-items:center;gap:7px}.near-legend i{display:inline-block;width:17px;height:2px;background:#6d5bd0}.near-legend .near-dot-cost{background:#81938f}.near-chart{width:100%;height:310px;min-width:0}.near-chart-small{height:150px}.near-chart:focus-visible{outline:2px solid #087d68;outline-offset:3px;border-radius:6px}.near-subhead{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-top:18px}.near-subhead h3{font-size:13px;font-weight:500;color:var(--invest-muted)}.near-subhead strong{font-size:17px;font-weight:550}.near-subhead>div{text-align:right}.near-subhead small{display:block;font-size:11px;color:var(--invest-muted);margin-top:4px}.near-purchases td{font-variant-numeric:tabular-nums;white-space:nowrap}.near-purchases td small{display:block;color:var(--invest-muted);font-size:10px}.near-method .invest-source-body{max-width:none}.near-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.near-chart-empty{font-size:13px;color:var(--invest-muted);padding:16px 0}
-.near-legend .near-dot-quantity{background:#287f91}.near-chart-quantity{height:320px}.near-quantity-note{font-size:11px;line-height:1.5;color:var(--invest-muted);margin:6px 0 24px}
-.near-purchase-key{color:#b45309}
-@media(max-width:700px){.near-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}.near-metrics strong{font-size:24px}.near-metrics .near-rate{font-size:18px}.near-chart{height:270px}.near-chart-small{height:140px}.near-chart-quantity{height:300px}.near-subhead strong{font-size:15px}}
-@media print{.near-performance{break-inside:avoid}.near-chart{height:260px}.near-chart-small{height:110px}}
-
-.investment-cash{border-top:1px solid var(--invest-line);margin-top:28px;padding-top:12px}.investment-analysis-chart{height:300px;width:100%;min-width:0}.investment-inflation-chart{height:230px}.investment-trades-chart{height:380px}.investment-analysis-chart:focus-visible{outline:2px solid #087d68;outline-offset:2px}.benchmark-key{color:#466aa8}.invest-trades-title{font-size:14px;font-weight:550;margin:24px 0 12px}@media(max-width:700px){.investment-analysis-chart{height:280px}.investment-inflation-chart{height:220px}.investment-trades-chart{height:380px}}
-
-.investment-inflation{margin-top:20px}.investment-inflation-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:8px}.investment-inflation-head h3{font-size:15px;font-weight:550}.investment-inflation-head p{font-size:12px;color:var(--invest-muted);margin:4px 0 0}.investment-inflation-total{text-align:right;flex:none;font-variant-numeric:tabular-nums}.investment-inflation-total span,.investment-inflation-total small{display:block;font-size:11px;color:var(--invest-muted);line-height:1.5}.investment-inflation-total strong{display:block;font-size:24px;font-weight:600;letter-spacing:-.6px;line-height:1.3;margin:2px 0}.investment-inflation-total small{color:#947443}.investment-inflation-method{color:var(--invest-muted);font-size:12px;margin-top:4px;max-width:760px}.investment-inflation-method summary{cursor:pointer;width:fit-content;padding:5px 0}.investment-inflation-method p{margin:8px 0}.investment-inflation-method a{color:inherit;text-decoration:underline}@media(max-width:700px){.investment-inflation-head{gap:12px}.investment-inflation-head h3{font-size:14px}.investment-inflation-head p{font-size:11px}.investment-inflation-total strong{font-size:22px}}
-.investment-analysis-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

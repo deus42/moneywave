@@ -3,7 +3,7 @@ import {renderFlowWaves,mountWaveSankey,disposeWaveSankey,spendingFlow,renderSpe
 import {createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace} from './navigation.js';
 import {createAmountPrivacy} from './privacy.js';
 import {capitalModeSwitch,capitalOverviewCard,mountCapitalCharts} from './capital-chart.js';
-import {renderInvestments,investmentPoints} from './investments.js';
+import {renderInvestments,investmentPoints,withBenchmarks} from './investments.js';
 import {mountNearPerformance} from './near-performance.js';
 const amountPrivacy=createAmountPrivacy({root:document.body,button:document.querySelector('#amount-privacy'),storage:{getItem:key=>window.localStorage.getItem(key),setItem:(key,value)=>window.localStorage.setItem(key,value)},window});
 /* Local presentation only. Financial aggregates come from the protected server. */
@@ -645,8 +645,8 @@ function render() {
  document.querySelectorAll('nav [data-page]').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'));
  disposeWaveSankey();
  const wavesHeight=page==='overview'?$('#overview-waves')?.offsetHeight??0:0;
- const investmentHistory=page==='investments'?investmentPoints(capitalHistory,period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,view.capital.asOf):[];
- $('#screen').innerHTML={overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1}),budget,cash,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions}[page]();
+ const investmentHistory=page==='investments'?withBenchmarks(investmentPoints(capitalHistory,period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,view.capital.asOf),investmentData?.comparisons):[];
+ $('#screen').innerHTML={overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1,benchmark:investmentHistory.some(p=>p.brokerSpxMinor!=null||p.nearSpxMinor!=null)}),budget,cash,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions}[page]();
  const head=$('#screen .head, #screen .journey-head');$('#page-heading').replaceChildren(...(head?[head]:[]));
  if(!activePanel&&head?.children.length>1){const actions=document.createElement('div');actions.className='page-actions';actions.append(...[...head.children].slice(1));head.append(actions);}
  $('.topbar').hidden=!activePanel&&!(page==='transactions'&&category);

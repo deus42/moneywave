@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {alternativeCurve,cashInflation,investmentComparisons} from '../../src/server/workspace/investment-comparisons';
+import {alternativeCurve,cashAlternatives,cashInflation,cashProjection,investmentComparisons,nearParity} from '../../src/server/workspace/investment-comparisons';
 import {parseEtf,parseHicp,parseReferenceFx,PublicInvestmentReferences} from '../../scripts/investment-references';
 import {parseBrokerTrades} from '../../scripts/broker-trade-summary';
 const etf=[{date:'2090-01-02',value:'100'},{date:'2090-01-03',value:'120'},{date:'2090-01-06',value:'150'}],fx=etf.map(p=>({date:p.date,value:'2'}));
@@ -15,6 +15,37 @@ describe('investment alternatives',()=>{
   const exhausted=alternativeCurve([first,{...first,id:'b',date:'2090-01-03',amountMinor:'-20000'}],['2090-01-03','2090-01-06'],{etf,fx});expect(exhausted.issue).toBe('withdrawal_exceeds_alternative');expect(exhausted.points.every(p=>p.usdMinor===null)).toBe(true);
   expect(alternativeCurve([{...first,currency:'EUR'}],['2090-01-06'],{etf,fx:[]}).issue).toBe('missing_flow_fx');
   expect(investmentComparisons({} as never,null,[],null,'2090-01-06').available).toBe(false);
+ });
+ it('prices the NEAR/USDT level that equals the CSPX alternative and dates flow-free crossings',()=>{
+  const days=[{date:'2090-01-02',quantity:'100',valueMinor:'10000',flowCount:1},{date:'2090-01-03',quantity:'100',valueMinor:'9000',flowCount:0},{date:'2090-01-04',quantity:'100',valueMinor:'11000',flowCount:0},{date:'2090-01-05',quantity:'100',valueMinor:'10500',flowCount:0},{date:'2090-01-06',quantity:'100',valueMinor:'12000',flowCount:1}];
+  const eur=['10000','10000','10000','10500','11000'],alternative={points:days.map((d,i)=>({date:d.date,usdMinor:'0',eurMinor:eur[i]!})),flows:[],issue:null};
+  const r=nearParity(days,alternative,days.map(d=>({date:d.date,eurCloseUsdt:'1.1'})));
+  expect(r.crossings).toEqual([{from:'2090-01-02',to:'2090-01-02',kind:'sample',priceQuote:'1.10000000'},{from:'2090-01-03',to:'2090-01-04',kind:'interval',priceQuote:'1.10000000'},{from:'2090-01-05',to:'2090-01-05',kind:'sample',priceQuote:'1.15500000'}]);
+  expect(r.points[0]).toMatchObject({usdtMinor:'11000',parityQuote:'1.10000000',actualMinor:'10000'});
+  // A sign change on a flow day, an empty position and a missing EUR/USDT rate never produce a price.
+  const flowDay=nearParity([{date:'2090-01-02',quantity:'10',valueMinor:'100',flowCount:0},{date:'2090-01-03',quantity:'0',valueMinor:'300',flowCount:1}],{points:[{date:'2090-01-02',usdMinor:'0',eurMinor:'200'},{date:'2090-01-03',usdMinor:'0',eurMinor:'200'}],flows:[],issue:null},[{date:'2090-01-02',eurCloseUsdt:null}]);
+  expect(flowDay.crossings).toEqual([]);expect(flowDay.points.map(p=>[p.usdtMinor,p.parityQuote])).toEqual([[null,null],[null,null]]);
+ });
+ it('applies the stored-euro CSPX alternative and the inflation estimate to the displayed cash on every day',()=>{
+  const history=[{asOf:'2090-01-02',bankMinor:'5000',bankAssetsMinor:'5000',bankValuedCount:1},{asOf:'2090-01-31',bankMinor:'10000',bankAssetsMinor:'10000',bankValuedCount:1},{asOf:'2090-02-03',bankMinor:'9000',bankAssetsMinor:'12000',bankValuedCount:1},{asOf:'2090-02-28',bankMinor:'15000',bankAssetsMinor:'15000',bankValuedCount:1}];
+  const prices=[{date:'2090-01-31',value:'100'},{date:'2090-02-03',value:'110'},{date:'2090-02-28',value:'120'}],inflation={points:[{date:'2090-01-31',lossMinor:'0'},{date:'2090-02-28',lossMinor:'200'}]} as ReturnType<typeof cashInflation>;
+  const r=cashAlternatives(history,inflation,{etf:prices,fx:prices.map(p=>({date:p.date,value:'1'}))},'2090-02-28');
+  // Month-end flows +100 then +50 euros; a mid-month debt changes the displayed cash, not the stored euros.
+  expect(r.points).toEqual([{date:'2090-01-31',spxMinor:'10000',realMinor:'10000'},{date:'2090-02-03',spxMinor:'10000',realMinor:'9000'},{date:'2090-02-28',spxMinor:'17000',realMinor:'14800'}]);
+  expect(r.from).toBe('2090-01-31');expect(r.latest).toEqual({date:'2090-02-28',gainMinor:'2000'});expect(cashAlternatives([],inflation,{etf:prices,fx:[]},'2090-02-28').points).toEqual([]);
+ });
+ it('names the monthly saving that reaches each target and projects the twelve-month trend to the deadline',()=>{
+  const history=Array.from({length:12},(_,i)=>({asOf:new Date(Date.UTC(2090,i+1,0)).toISOString().slice(0,10),bankMinor:String(1000*(i+1)),bankValuedCount:1}));
+  const latest=[...history,{asOf:'2091-01-15',bankMinor:'12500',bankValuedCount:1}],goals=[{id:'synthetic-goal',targetMonth:'2091-06',targetMinor:15000}];
+  const r=cashProjection(latest,goals,'2091-01-15')!;
+  expect(r.monthlyMinor).toBe('1000');expect(r.anchor).toEqual({date:'2091-01-15',minor:'12500'});
+  expect(r.points.map(p=>p.date)).toEqual(['2091-01-31','2091-02-28','2091-03-31','2091-04-30','2091-05-31','2091-06-30']);
+  expect(r.points.slice(2,4).map(p=>p.minor)).toEqual(['14964','15950']);expect(r.goals).toEqual([{id:'synthetic-goal',reachDate:'2091-04-30',atDeadlineMinor:'17954',months:5,requiredMonthlyMinor:'500'}]);
+  // Without six month-ends there is no trend, but the saving that reaches 100% stays exact and rounds up to whole euros.
+  const short=cashProjection(latest.slice(7),[{...goals[0]!,targetMinor:15001}],'2091-01-15')!;expect(short.points).toEqual([]);expect(short.monthlyMinor).toBeNull();expect(short.goals[0]).toMatchObject({months:5,requiredMonthlyMinor:'600',reachDate:null});
+  expect(cashProjection(latest,[{...goals[0]!,targetMinor:12000}],'2091-01-15')!.goals[0]).toMatchObject({reachDate:'2091-01-15',requiredMonthlyMinor:'0'});
+  expect(cashProjection(latest,[],'2091-01-15')).toBeNull();expect(cashProjection(latest,[{...goals[0]!,targetMonth:'2090-12'}],'2091-01-15')).toBeNull();
+  const falling=cashProjection(history.map((p,i)=>({...p,bankMinor:String(20000-1000*i)})),goals,'2090-12-31')!;expect(falling.goals[0]!.reachDate).toBeNull();
  });
  it('charges only the historical monthly opening exposure and preserves deflation',()=>{
   const history=[{asOf:'2090-01-31',bankMinor:'10000',bankAssetsMinor:'10000',bankValuedCount:1},{asOf:'2090-02-28',bankMinor:'30000',bankAssetsMinor:'30000',bankValuedCount:1},{asOf:'2090-03-31',bankMinor:'50000',bankAssetsMinor:'50000',bankValuedCount:1}],hicp=[{date:'2090-01',value:'100'},{date:'2090-02',value:'125'},{date:'2090-03',value:'100'}];

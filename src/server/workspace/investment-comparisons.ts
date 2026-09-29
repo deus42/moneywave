@@ -35,6 +35,10 @@ export function alternativeCurve(flows:AlternativeFlow[],dates:string[],referenc
  }
  return {points,flows:events,issue};
 }
+function cashComparison(history:CashHistoryPoint[],reference:InvestmentReferences,goals:Array<{id:string;targetMonth:string;targetMinor:number|string}>,asOf:string){
+ const inflation=cashInflation(history,reference.hicp,asOf);
+ return {...inflation,alternatives:cashAlternatives(history,inflation,reference,asOf),projection:cashProjection(history,goals,asOf)};
+}
 /** Sum monthly exposure losses; never discount today's entire balance back to inception. */
 export function cashInflation(history:CashHistoryPoint[],hicp:ReferencePoint[],asOf:string){
  const levels=new Map(hicp.map(p=>[p.date,p.value])),balances=new Map(history.filter(p=>p.asOf===endMonth(p.asOf.slice(0,7))&&(!p.bankObservedAt||p.bankObservedAt===p.asOf)).map(p=>[p.asOf.slice(0,7),p]));
@@ -55,6 +59,51 @@ export function cashInflation(history:CashHistoryPoint[],hicp:ReferencePoint[],a
  }
  return {points,through:points.at(-1)?.date??null,from:points[0]?.date??null,partial,staleRates,method:'monthly_positive_opening_cash',index:'HICP EA21 · 2025=100'};
 }
+const observedMonthEnds=(history:CashHistoryPoint[])=>history.filter(p=>p.bankValuedCount>0&&p.asOf===endMonth(p.asOf.slice(0,7))&&(!p.bankObservedAt||p.bankObservedAt===p.asOf));
+const monthIndex=(date:string)=>Number(date.slice(0,4))*12+Number(date.slice(5,7))-1;
+/** The cash chart's comparisons on every valued cash date (IPF-10/11), both applied to the displayed net cash:
+    `spxMinor` = cash + (the stored euros in CSPX − the same euros), funded by the first observed month-end balance and each
+    month's change in positive balances (debts excluded, as for inflation); `realMinor` = cash − the cumulative
+    purchasing-power estimate through the last published month. */
+export function cashAlternatives(history:CashHistoryPoint[],inflation:ReturnType<typeof cashInflation>,reference:Pick<InvestmentReferences,'etf'|'fx'>,asOf:string){
+ const valued=history.filter(p=>p.bankValuedCount>0&&p.asOf<=asOf),ends=observedMonthEnds(valued).filter(p=>p.bankAssetsMinor!=null&&BigInt(p.bankAssetsMinor)>=0n);
+ const flows:AlternativeFlow[]=ends.map((p,i)=>({id:`cash-${p.asOf}`,date:p.asOf,amountMinor:(BigInt(p.bankAssetsMinor!)-(i?BigInt(ends[i-1]!.bankAssetsMinor!):0n)).toString(),currency:'EUR' as const})).filter(f=>f.amountMinor!=='0');
+ const first=ends[0]?.asOf,days=first?valued.filter(p=>p.asOf>=first):[];
+ const alternative=flows.length&&days.length?alternativeCurve(flows,days.map(p=>p.asOf),reference):{points:[],flows:[],issue:'no_flows' as string|null};
+ const invested=new Map(alternative.points.map(p=>[p.date,p.eurMinor])),losses=inflation.points;
+ let stored:bigint|null=null,end=0,loss=0;
+ const points=days.map(p=>{
+  while(end<ends.length&&ends[end]!.asOf<=p.asOf)stored=BigInt(ends[end++]!.bankAssetsMinor!);
+  while(loss<losses.length&&losses[loss]!.date<=p.asOf)loss++;
+  const value=invested.get(p.asOf),lost=loss?losses[loss-1]!.lossMinor:null;
+  return {date:p.asOf,spxMinor:value!=null&&stored!==null?(BigInt(p.bankMinor)+BigInt(value)-stored).toString():null,realMinor:lost!==null?(BigInt(p.bankMinor)-BigInt(lost)).toString():null};
+ });
+ const last=points.findLast(p=>p.spxMinor!==null),bank=last?days.find(d=>d.asOf===last.date)!.bankMinor:null;
+ return {points,issue:alternative.issue,from:first??null,latest:last?{date:last.date,gainMinor:(BigInt(last.spxMinor!)-BigInt(bank!)).toString()}:null};
+}
+/** Per goal: the monthly saving that reaches 100% of the target by its deadline month — the remaining amount spread
+    over the whole months after the current one, rounded up to whole euros — plus, when at least six observed month-end
+    net balances exist, their twelve-month linear trend continued from the latest balance to the latest deadline. */
+export function cashProjection(history:CashHistoryPoint[],goals:Array<{id:string;targetMonth:string;targetMinor:number|string}>,asOf:string){
+ const valued=history.filter(p=>p.bankValuedCount>0&&p.asOf<=asOf),latest=valued.at(-1),ends=observedMonthEnds(valued).slice(-12),deadline=goals.map(g=>g.targetMonth).sort().at(-1);
+ if(!latest||!deadline||deadline<latest.asOf.slice(0,7))return null;
+ const trend=ends.length>=6,points:Array<{date:string;minor:string}>=[];let slope:Decimal|null=null;
+ if(trend){
+  const xs=ends.map(p=>monthIndex(p.asOf)),ys=ends.map(p=>new Exact(p.bankMinor)),xMean=new Exact(xs.reduce((a,b)=>a+b,0)).div(xs.length),yMean=ys.reduce((a,b)=>a.add(b),new Exact(0)).div(ys.length);
+  slope=xs.reduce((a,x,i)=>a.add(new Exact(x).minus(xMean).mul(ys[i]!.minus(yMean))),new Exact(0)).div(xs.reduce((a,x)=>a.add(new Exact(x).minus(xMean).pow(2)),new Exact(0)));
+  for(let m=monthIndex(latest.asOf);m<=monthIndex(deadline+'-01');m++){
+   const date=endMonth(`${Math.floor(m/12)}-${String(m%12+1).padStart(2,'0')}`);if(date<=latest.asOf)continue;
+   points.push({date,minor:new Exact(latest.bankMinor).add(slope.mul(new Exact(Date.parse(date)-Date.parse(latest.asOf)).div(dayMs).div('30.4375'))).toFixed(0)});
+  }
+ }
+ const current=BigInt(latest.bankMinor);
+ return {method:'linear_12_month_ends',from:trend?ends[0]!.asOf:null,through:trend?ends.at(-1)!.asOf:null,months:ends.length,monthlyMinor:slope?.toFixed(0)??null,anchor:{date:latest.asOf,minor:latest.bankMinor},points,
+  goals:goals.map(g=>{
+   const left=BigInt(g.targetMinor)-current,months=monthIndex(g.targetMonth+'-01')-monthIndex(latest.asOf),perMonth=left<=0n?0n:months>0?(left+BigInt(months)-1n)/BigInt(months):left;
+   return {id:g.id,reachDate:current>=BigInt(g.targetMinor)?latest.asOf:points.find(p=>BigInt(p.minor)>=BigInt(g.targetMinor))?.date??null,atDeadlineMinor:points.find(p=>p.date===endMonth(g.targetMonth))?.minor??null,
+    months:Math.max(0,months),requiredMonthlyMinor:((perMonth+99n)/100n*100n).toString()};
+  })};
+}
 export function investmentComparisons(report:WorkspaceReport,near:ReturnType<typeof nearPerformance>,history:CashHistoryPoint[],reference:InvestmentReferences|null,asOf:string){
  if(!reference)return {available:false,cash:null,broker:null,near:null};
  const b=report.brokerage,brokerEnd=b?[asOf,b.end].sort()[0]!:null;
@@ -69,7 +118,26 @@ export function investmentComparisons(report:WorkspaceReport,near:ReturnType<typ
   if(delta!=='0')nearFlows.push({id:`near-${p.date}`,date:p.date,amountMinor:delta,currency:'EUR'});
  }
  const nearAlternative=near&&previous!==null?alternativeCurve(nearFlows,near.points.map(p=>p.date),reference):null;
- return {available:true,capturedAt:reference.capturedAt,quoteThrough:reference.etf.at(-1)?.date??null,cash:cashInflation(history,reference.hicp,asOf),
+ return {available:true,capturedAt:reference.capturedAt,quoteThrough:reference.etf.at(-1)?.date??null,cash:cashComparison(history,reference,report.investments?.goals??[],asOf),
   broker:broker?{...broker,from:brokerFlows[0]?.date??null,through:brokerEnd,points:broker.points.map(p=>({...p,actualMinor:String(b!.observations.find(o=>o.date===p.date&&o.source==='statement')!.nav)}))}:null,
-  near:nearAlternative?{...nearAlternative,points:nearAlternative.points.map(p=>{const actual=near!.points.find(n=>n.date===p.date)!;const eurUsdt=report.nearLedger?.prices.find(q=>q.date===p.date)?.eurCloseUsdt;return {...p,actualMinor:actual.valueMinor,usdtMinor:p.eurMinor!==null&&eurUsdt?new Exact(p.eurMinor).mul(eurUsdt).toFixed(0):null};})}:null};
+  near:nearAlternative?nearParity(near!.points,nearAlternative,report.nearLedger?.prices??[]):null};
+}
+type NearDay={date:string;quantity:string;valueMinor:string|null;flowCount:number};
+/** Adds the USDT value of the same-flow CSPX alternative, the NEAR/USDT price at which the NEAR estimate would equal it,
+    and the days the two crossed. Crossings follow the break-even rules: an exact sample or a sign change between
+    consecutive days without a flow, dated at the later day; no intraday time is invented. */
+export function nearParity(days:NearDay[],alternative:ReturnType<typeof alternativeCurve>,prices:Array<{date:string;eurCloseUsdt?:string|null}>){
+ const byDate=new Map(days.map(d=>[d.date,d])),rates=new Map(prices.map(q=>[q.date,q.eurCloseUsdt??null]));
+ const crossings:Array<{from:string;to:string;kind:'sample'|'interval';priceQuote:string|null}>=[];
+ let prior:{date:string;diff:bigint|null}|null=null;
+ const points=alternative.points.map(p=>{
+  const actual=byDate.get(p.date)!,eurUsdt=rates.get(p.date),usdt=p.eurMinor!==null&&eurUsdt?new Exact(p.eurMinor).mul(eurUsdt):null;
+  const quantity=new Exact(actual.quantity),parityQuote=usdt&&quantity.gt(0)?usdt.div(100).div(quantity).toFixed(8):null;
+  const diff=actual.valueMinor===null||p.eurMinor===null?null:BigInt(actual.valueMinor)-BigInt(p.eurMinor);
+  if(diff===0n&&prior?.diff!==0n)crossings.push({from:p.date,to:p.date,kind:'sample',priceQuote:parityQuote});
+  else if(diff!==null&&prior?.diff!=null&&prior.diff*diff<0n&&actual.flowCount===0&&Date.parse(p.date)-Date.parse(prior.date)===dayMs)crossings.push({from:prior.date,to:p.date,kind:'interval',priceQuote:parityQuote});
+  prior={date:p.date,diff};
+  return {...p,actualMinor:actual.valueMinor,usdtMinor:usdt?.toFixed(0)??null,parityQuote};
+ });
+ return {...alternative,points,crossings};
 }
