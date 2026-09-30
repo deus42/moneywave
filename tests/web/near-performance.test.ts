@@ -21,7 +21,12 @@ describe('NEAR result charts',()=>{
   const o=api.nearChartOption(d.usdt,'value',options);expect(o.tooltip.formatter([{seriesId:'value',dataIndex:0}])).not.toContain('€');
  });
  it('shows separate purchase cost, result, staking and break-even with scoped estimate disclosure',()=>{
-  const html=api.nearPerformanceHtml(data,options);for(const text of ['<span>Куплено</span><strong data-private>120</strong><small data-private>100 NEAR</small>','<span>Результат</span><strong class="near-gain" data-private>+20</strong>','<span>Break-even</span><strong data-private>1,00</strong><small data-private>зараз 1,50</small>'])expect(html).toContain(text);for(const text of ['за курсом дня','Після всіх рухів','Курс:'])expect(html).not.toContain(text);expect(html).toContain('Ріст від стейкінгу');expect(html).toContain('Кількість NEAR');expect(html).toContain('Куплено, накопичено');expect(html).toContain('незвірену різницю');expect(html).toContain('Тільки NEAR');expect(html.match(/data-near-chart=/gu)).toHaveLength(4);expect(html.match(/<tr>/gu)).toHaveLength(3);
+  // Value − net invested = result: €120 − €100 = +€20; the gross purchases are shown separately.
+  const html=api.nearPerformanceHtml(data,options);for(const text of ['<span>Вкладено</span><strong data-private>€100</strong><small data-private>куплено €120</small>','<span>Результат</span><strong class="near-gain" data-private>+€20</strong>','<span>Break-even</span><strong data-private>€1,00</strong><small data-private>2090-01-02: €1,50</small>'])expect(html).toContain(text);
+  // «зараз» appears only with today's owner-refreshed quote, never for the last close.
+  expect(html).not.toContain('зараз');
+  expect(api.nearPerformanceHtml(data,{...options,quote:{nearUsdt:'2.5',eurPerNear:'2',capturedAt:'2090-01-03T09:05:00.000Z'}})).toContain('<small data-private title="Binance · 2090-01-03 09:05 UTC">зараз €2,00</small>');
+  expect(api.nearPerformanceHtml({...data,currency:'USDT'},{...options,quote:{nearUsdt:'2.5',eurPerNear:'2',capturedAt:'2090-01-03T09:05:00.000Z'}})).toContain('>зараз 2,50 USDT</small>');for(const text of ['за курсом дня','Після всіх рухів','Курс:'])expect(html).not.toContain(text);expect(html).toContain('Ріст від стейкінгу');expect(html).toContain('Кількість NEAR');expect(html).toContain('Куплено, накопичено');expect(html).toContain('незвірену різницю');expect(html).toContain('Тільки NEAR');expect(html.match(/data-near-chart=/gu)).toHaveLength(4);expect(html.match(/<tr>/gu)).toHaveLength(3);
  });
  it('lays the section out as one card of chart panels with swatch legends (IPF-06)',()=>{
   const usdt={...data,currency:'USDT'},benchmark={points:[{date:'2090-01-02',usdtMinor:'19400',parityQuote:'1.94'}],crossings:[]};
@@ -29,7 +34,7 @@ describe('NEAR result charts',()=>{
   expect(html).toContain('class="invest-card near-performance"');expect(html).toContain('id="near-performance-title">NEAR · результат');
   expect(html.match(/class="near-panel"/gu)).toHaveLength(4);expect(html.match(/class="near-pair"/gu)).toHaveLength(1);expect(html).toContain('Вартість і вкладення');
   for(const key of ['near-key-purchase','near-key-even','near-key-parity'])expect(html).toContain(key);expect(html).not.toContain('near-key-benchmark');
-  expect(html).toContain('<span>= S&P 500</span><strong data-private>1,94</strong>');expect(html).toContain('near-metrics-5');
+  expect(html).toContain('<span>= S&P 500</span><strong data-private>1,94 USDT</strong>');expect(html).toContain('near-metrics-5');expect(html).toContain('<span>Оцінка · 2090-01-02</span>');
   // EUR data never mixes in the USDT comparison.
   expect(api.nearPerformanceHtml(data,{...options,benchmark})).not.toContain('= S&P 500');
   expect(html).not.toMatch(/[●◇┄]/u);expect(html.indexOf('data-near-chart="profit"')).toBeLessThan(html.indexOf('data-near-chart="rewards"'));

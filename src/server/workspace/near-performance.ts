@@ -9,9 +9,15 @@ const Exact=Decimal.clone({precision:80});
 export type NearDailyAverage={date:string;nearUsdt:string;eurUsdt:string|null;eurPerNear:string|null};
 type QuoteArtifact={source:NearLedger['sources'][number];bytes:Buffer};
 
-/** Reuse immutable daily source bytes. Invalid evidence becomes a gap, never a fallback quote. */
+type Candle=[number,string,string,string,string,string,number,string,number,...unknown[]];
+/** A later capture of the same UTC candle, taken after an earlier capture that was still open: the same open time and
+    open price, more trades, and at least the volume and high and at most the low of the earlier one. */
+const supersedes=(later:Candle,earlier:Candle)=>later[0]===earlier[0]&&later[1]===earlier[1]&&later[8]>earlier[8]
+ &&new Exact(later[5]).gte(earlier[5])&&new Exact(later[7]).gte(earlier[7])&&new Exact(later[2]).gte(earlier[2])&&new Exact(later[3]).lte(earlier[3]);
+/** Reuse immutable daily source bytes. Invalid evidence becomes a gap, never a fallback quote; a refreshed capture of a
+    day replaces a capture taken while that day was still open. */
 export function nearDailyAverages(ledger:NearLedger,artifacts:QuoteArtifact[]):Map<string,NearDailyAverage>{
- const pairs=new Map<string,Map<string,string|null>>();
+ const pairs=new Map<string,Map<string,{price:string;row:Candle}|null>>();
  for(const {source,bytes} of artifacts){
   if(!['NEARUSDT','EURUSDT'].includes(source.kind)||!ledger.sources.some(s=>s.sha256===source.sha256&&s.url===source.url&&s.kind===source.kind))continue;
   const url=new URL(source.url);
@@ -19,20 +25,20 @@ export function nearDailyAverages(ledger:NearLedger,artifacts:QuoteArtifact[]):M
   if(bytes.length>2_000_000||createHash('sha256').update(bytes).digest('hex')!==source.sha256)continue;
   let rows:unknown;try{rows=JSON.parse(bytes.toString());}catch{continue;}
   if(!Array.isArray(rows)||rows.length>1000)continue;
-  const prices=pairs.get(source.kind)??new Map<string,string|null>();pairs.set(source.kind,prices);
+  const prices=pairs.get(source.kind)??new Map<string,{price:string;row:Candle}|null>();pairs.set(source.kind,prices);
   for(const row of rows){
    if(!Array.isArray(row)||row.length!==12||!Number.isSafeInteger(row[0])||row[0]%86400000!==0||row[6]!==row[0]+86400000-1||row[6]>=Date.parse(ledger.capturedAt))continue;
    const date=new Date(row[0]).toISOString().slice(0,10);
    if(date<ledger.from||date>ledger.through)continue;
-   if(![row[5],row[7]].every(v=>typeof v==='string'&&/^\d+(?:\.\d+)?$/u.test(v)&&new Exact(v).gt(0)))continue;
-   const price=new Exact(row[7]).div(row[5]).toFixed();
-   prices.set(date,prices.has(date)&&prices.get(date)!==price?null:price);
+   if(![row[1],row[2],row[3],row[5],row[7]].every(v=>typeof v==='string'&&/^\d+(?:\.\d+)?$/u.test(v))||!Number.isSafeInteger(row[8])||![row[5],row[7]].every(v=>new Exact(v).gt(0)))continue;
+   const candle=row as Candle,price=new Exact(candle[7]).div(candle[5]).toFixed(),prior=prices.get(date);
+   prices.set(date,prior===undefined?{price,row:candle}:prior===null||prior.price===price?prior:supersedes(candle,prior.row)?{price,row:candle}:supersedes(prior.row,candle)?prior:null);
   }
  }
  const result=new Map<string,NearDailyAverage>();
  for(const [date,near] of pairs.get('NEARUSDT')??[]){
-  const eur=pairs.get('EURUSDT')?.get(date);
-  if(near)result.set(date,{date,nearUsdt:near,eurUsdt:eur??null,eurPerNear:eur?new Exact(near).div(eur).toFixed():null});
+  const eur=pairs.get('EURUSDT')?.get(date)?.price;
+  if(near)result.set(date,{date,nearUsdt:near.price,eurUsdt:eur??null,eurPerNear:eur?new Exact(near.price).div(eur).toFixed():null});
  }
  return result;
 }

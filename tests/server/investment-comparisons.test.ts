@@ -40,7 +40,11 @@ describe('investment alternatives',()=>{
   const r=cashProjection(latest,goals,'2091-01-15')!;
   expect(r.monthlyMinor).toBe('1000');expect(r.anchor).toEqual({date:'2091-01-15',minor:'12500'});
   expect(r.points.map(p=>p.date)).toEqual(['2091-01-31','2091-02-28','2091-03-31','2091-04-30','2091-05-31','2091-06-30']);
-  expect(r.points.slice(2,4).map(p=>p.minor)).toEqual(['14964','15950']);expect(r.goals).toEqual([{id:'synthetic-goal',reachDate:'2091-04-30',atDeadlineMinor:'17954',months:5,requiredMonthlyMinor:'500'}]);
+  expect(r.points.slice(2,4).map(p=>p.minor)).toEqual(['14964','15950']);expect(r.goals).toEqual([{id:'synthetic-goal',reachDate:'2091-04-30',atDeadlineMinor:'17954',months:5,requiredMonthlyMinor:'500',monthlyMinor:null}]);expect(r.method).toBe('linear_12_month_ends');
+  // A planned monthly saving replaces the trend: the latest balance plus the plan at each following month end.
+  const planned=cashProjection(latest,[{...goals[0]!,monthlyMinor:1000}],'2091-01-15')!;expect(planned).toMatchObject({method:'monthly_plan',planMinor:'1000',monthlyMinor:null});
+  expect(planned.points).toEqual([{date:'2091-02-28',minor:'13500'},{date:'2091-03-31',minor:'14500'},{date:'2091-04-30',minor:'15500'},{date:'2091-05-31',minor:'16500'},{date:'2091-06-30',minor:'17500'}]);
+  expect(planned.goals[0]).toMatchObject({reachDate:'2091-04-30',atDeadlineMinor:'17500',monthlyMinor:'1000',requiredMonthlyMinor:'500'});
   // Without six month-ends there is no trend, but the saving that reaches 100% stays exact and rounds up to whole euros.
   const short=cashProjection(latest.slice(7),[{...goals[0]!,targetMinor:15001}],'2091-01-15')!;expect(short.points).toEqual([]);expect(short.monthlyMinor).toBeNull();expect(short.goals[0]).toMatchObject({months:5,requiredMonthlyMinor:'600',reachDate:null});
   expect(cashProjection(latest,[{...goals[0]!,targetMinor:12000}],'2091-01-15')!.goals[0]).toMatchObject({reachDate:'2091-01-15',requiredMonthlyMinor:'0'});

@@ -39,6 +39,19 @@ describe('NEAR investment daily averages',()=>{
   expect(nearDailyAverages(ledger,[artifact(ledger,'NEARUSDT','10','20',-100),eur]).size).toBe(0);
   expect(nearDailyAverages(ledger,[{...near,source:{...near.source,url:near.source.url.replace('1d','5m')}},eur]).size).toBe(0);
  });
+ it('lets a refreshed capture of a day replace one taken while the day was open, in either order, and keeps real conflicts a gap',()=>{
+  const {ledger}=fixture(),open=Date.parse(day(1)+'T00:00:00Z');
+  const candle=(high:string,low:string,volume:string,quoteVolume:string,trades:number)=>{
+   const bytes=Buffer.from(JSON.stringify([[open,'1',high,low,'3',volume,open+86399999,quoteVolume,trades,'5','10','0']]));
+   const source={kind:'NEARUSDT',sha256:createHash('sha256').update(bytes).digest('hex'),url:'https://data-api.binance.vision/api/v3/klines?symbol=NEARUSDT&interval=1d'};ledger.sources.push(source);return {source,bytes};
+  };
+  const early=candle('4','1','10','20',12),final=candle('5','0.9','30','90',40),eur=artifact(ledger,'EURUSDT','20','40');
+  expect(nearDailyAverages(ledger,[early,final,eur]).get(day(1))?.nearUsdt).toBe('3');
+  expect(nearDailyAverages(ledger,[final,early,eur]).get(day(1))?.nearUsdt).toBe('3');
+  // Neither capture contains the other (lower high with more trades): no price is chosen.
+  expect(nearDailyAverages(ledger,[early,candle('3','1','30','90',40),eur]).size).toBe(0);
+  expect(nearDailyAverages(ledger,[final,candle('5','0.9','30','60',40),eur]).size).toBe(0);
+ });
 });
 describe('NEAR investment result',()=>{
  it('values USDT independently from historical EUR while preserving token quantities',()=>{

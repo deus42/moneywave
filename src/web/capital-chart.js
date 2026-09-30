@@ -10,9 +10,9 @@ export const capitalComponents=[
 export const capitalNetWorth={field:'knownMinor',label:'Net Worth',tone:'net-worth',count:'valuedCount'};
 export const capitalInvestmentTotal={field:'knownMinor',label:'Усього',tone:'net-worth',count:'valuedCount'};
 export const capitalInvestments=[...capitalComponents,capitalInvestmentTotal];
-// Investments only: the same external flows in the S&P 500 (CSPX), one dashed twin per evidenced source scope in its
-// component's colour (IPF-11). One chip shows or hides both; a twin also follows its component's chip.
-export const capitalBenchmarks=[{field:'brokerSpxMinor',label:'IBKR у S&P 500',tone:'ibkr',of:'brokerMinor'},{field:'nearSpxMinor',label:'NEAR у S&P 500',tone:'crypto',of:'cryptoMinor'}];
+// Investments only: the same external flows (for cash, the same stored euros) in the S&P 500 (CSPX), one dashed twin per
+// evidenced source scope in its component's colour (IPF-11). One chip shows or hides all; a twin also follows its component's chip.
+export const capitalBenchmarks=[{field:'brokerSpxMinor',label:'IBKR у S&P 500',tone:'ibkr',of:'brokerMinor'},{field:'nearSpxMinor',label:'NEAR у S&P 500',tone:'crypto',of:'cryptoMinor'},{field:'bankSpxMinor',label:'Кеш у S&P 500',tone:'banks',of:'bankMinor'}];
 export const capitalBenchmarkToggle='spx';
 /** Visible rows with each shown twin right after its component, where the twin has a value on that date. */
 export function withTwins(series,point,hidden){
@@ -240,7 +240,7 @@ export function capitalOverviewCard(current=capitalMode){
 export function investmentHistoryHtml({hidden=hiddenInvestments,benchmark=false}={}){
  const allHidden=capitalInvestments.every(s=>hidden.has(s.field));
  const legend=capitalInvestments.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hidden.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('')
-  +(benchmark?`<button type="button" class="capital-legend-item capital-legend-twin" data-capital-toggle="${capitalBenchmarkToggle}" aria-pressed="${!hidden.has(capitalBenchmarkToggle)}" title="Ті самі внески в S&amp;P 500 (CSPX): пунктир біля IBKR і NEAR"><i aria-hidden="true"></i>S&amp;P 500</button>`:'');
+  +(benchmark?`<button type="button" class="capital-legend-item capital-legend-twin" data-capital-toggle="${capitalBenchmarkToggle}" aria-pressed="${!hidden.has(capitalBenchmarkToggle)}" title="Ті самі гроші в S&amp;P 500 (CSPX): пунктир біля IBKR, NEAR і кешу"><i aria-hidden="true"></i>S&amp;P 500</button>`:'');
  return `<figure class="capital-card capital-card-investments${allHidden?' is-empty':''}"><figcaption class="capital-card-head"><h3>Історія капіталу</h3></figcaption><div class="capital-legend invest-chart-legend" role="group" aria-label="Лінії інвестиційного графіка">${legend}</div><div class="capital-plot"><div class="capital-chart" data-capital-chart="investments" tabindex="0" role="img" aria-label="${investmentChartLabel()}"></div><p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p></div><p class="capital-live" aria-live="polite"></p></figure>`;
 }
 

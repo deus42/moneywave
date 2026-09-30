@@ -16,7 +16,7 @@ export function marketQuantity(value:string|null,asset:Asset):string|null {
  return parseCryptoQuantity(value,asset);
 }
 
-function identifiedAsset(p:CryptoPosition,part:CryptoPosition['parts'][number],history:CryptoHistory|undefined):Asset|null {
+export function identifiedAsset(p:CryptoPosition,part:CryptoPosition['parts'][number],history:CryptoHistory|undefined):Asset|null {
  const explicit=/ (NEAR|ETH|USDT)$/u.exec(part.quantity??'')?.[1] as Asset|undefined;
  const holding=history?.holdings.find(h=>h.observation.chain===p.chain&&h.observation.account.toLowerCase()===p.account.toLowerCase());
  const matches=holding?.observation.parts.map((v,i)=>({label:v.label,asset:holding.assets[i]})).filter(v=>v.label===part.label)??[];
@@ -25,9 +25,15 @@ function identifiedAsset(p:CryptoPosition,part:CryptoPosition['parts'][number],h
  return asset;
 }
 
+/** The owner-refreshed quotes, only when both they and the valuation date are today. */
+export function currentCryptoQuotes(quotes:CryptoQuotes|null,asOf:string,now=new Date()):CryptoQuotes|null{
+ return quotes&&asOf===now.toISOString().slice(0,10)&&quotes.capturedAt.slice(0,10)===asOf&&validCryptoQuotes(quotes,now)?quotes:null;
+}
+
 /** Current-day estimates only; captured wallet NAV and quantities remain immutable. */
-export function withCryptoMarket(observed:CryptoPosition[],history:CryptoHistory|undefined,quotes:CryptoQuotes|null,asOf:string,now=new Date()):CryptoPosition[]{
- if(!quotes||asOf!==now.toISOString().slice(0,10)||quotes.capturedAt.slice(0,10)!==asOf||!validCryptoQuotes(quotes,now))return observed;
+export function withCryptoMarket(observed:CryptoPosition[],history:CryptoHistory|undefined,input:CryptoQuotes|null,asOf:string,now=new Date()):CryptoPosition[]{
+ const quotes=currentCryptoQuotes(input,asOf,now);
+ if(!quotes)return observed;
  return observed.map(p=>{
   if(p.observedAt>quotes.capturedAt)return p;
   let refreshed=0,retained=0,unpriced=0,sum=new Exact(0);

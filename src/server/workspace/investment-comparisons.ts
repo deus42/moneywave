@@ -35,6 +35,11 @@ export function alternativeCurve(flows:AlternativeFlow[],dates:string[],referenc
  }
  return {points,flows:events,issue};
 }
+/** The last statement date on which the same flows in CSPX still existed, with IBKR's lead over them (USD minor units). */
+function brokerLead<T extends {points:Array<{date:string;usdMinor:string|null;actualMinor:string}>}>(comparison:T){
+ const last=comparison.points.findLast(p=>p.usdMinor!==null);
+ return {...comparison,lead:last?{date:last.date,actualMinor:last.actualMinor,alternativeMinor:last.usdMinor!,differenceMinor:(BigInt(last.actualMinor)-BigInt(last.usdMinor!)).toString()}:null};
+}
 function cashComparison(history:CashHistoryPoint[],reference:InvestmentReferences,goals:Array<{id:string;targetMonth:string;targetMinor:number|string}>,asOf:string){
  const inflation=cashInflation(history,reference.hicp,asOf);
  return {...inflation,alternatives:cashAlternatives(history,inflation,reference,asOf),projection:cashProjection(history,goals,asOf)};
@@ -82,12 +87,14 @@ export function cashAlternatives(history:CashHistoryPoint[],inflation:ReturnType
  return {points,issue:alternative.issue,from:first??null,latest:last?{date:last.date,gainMinor:(BigInt(last.spxMinor!)-BigInt(bank!)).toString()}:null};
 }
 /** Per goal: the monthly saving that reaches 100% of the target by its deadline month — the remaining amount spread
-    over the whole months after the current one, rounded up to whole euros — plus, when at least six observed month-end
-    net balances exist, their twelve-month linear trend continued from the latest balance to the latest deadline. */
-export function cashProjection(history:CashHistoryPoint[],goals:Array<{id:string;targetMonth:string;targetMinor:number|string}>,asOf:string){
+    over the whole months after the current one, rounded up to whole euros. The projection line to the latest deadline
+    follows that goal's planned monthly saving (the latest balance plus the plan at each following month end) or, without
+    a plan and with at least six observed month-end net balances, their twelve-month linear trend from the latest balance. */
+export function cashProjection(history:CashHistoryPoint[],goals:Array<{id:string;targetMonth:string;targetMinor:number|string;monthlyMinor?:number|string}>,asOf:string){
  const valued=history.filter(p=>p.bankValuedCount>0&&p.asOf<=asOf),latest=valued.at(-1),ends=observedMonthEnds(valued).slice(-12),deadline=goals.map(g=>g.targetMonth).sort().at(-1);
  if(!latest||!deadline||deadline<latest.asOf.slice(0,7))return null;
- const trend=ends.length>=6,points:Array<{date:string;minor:string}>=[];let slope:Decimal|null=null;
+ const plan=goals.filter(g=>g.targetMonth===deadline).find(g=>g.monthlyMinor!=null)?.monthlyMinor,trend=plan==null&&ends.length>=6,points:Array<{date:string;minor:string}>=[];let slope:Decimal|null=null;
+ if(plan!=null)for(let m=monthIndex(latest.asOf)+1;m<=monthIndex(deadline+'-01');m++)points.push({date:endMonth(`${Math.floor(m/12)}-${String(m%12+1).padStart(2,'0')}`),minor:(BigInt(latest.bankMinor)+BigInt(plan)*BigInt(m-monthIndex(latest.asOf))).toString()});
  if(trend){
   const xs=ends.map(p=>monthIndex(p.asOf)),ys=ends.map(p=>new Exact(p.bankMinor)),xMean=new Exact(xs.reduce((a,b)=>a+b,0)).div(xs.length),yMean=ys.reduce((a,b)=>a.add(b),new Exact(0)).div(ys.length);
   slope=xs.reduce((a,x,i)=>a.add(new Exact(x).minus(xMean).mul(ys[i]!.minus(yMean))),new Exact(0)).div(xs.reduce((a,x)=>a.add(new Exact(x).minus(xMean).pow(2)),new Exact(0)));
@@ -97,11 +104,11 @@ export function cashProjection(history:CashHistoryPoint[],goals:Array<{id:string
   }
  }
  const current=BigInt(latest.bankMinor);
- return {method:'linear_12_month_ends',from:trend?ends[0]!.asOf:null,through:trend?ends.at(-1)!.asOf:null,months:ends.length,monthlyMinor:slope?.toFixed(0)??null,anchor:{date:latest.asOf,minor:latest.bankMinor},points,
+ return {method:plan!=null?'monthly_plan':'linear_12_month_ends',planMinor:plan!=null?String(plan):null,from:trend?ends[0]!.asOf:null,through:trend?ends.at(-1)!.asOf:null,months:ends.length,monthlyMinor:slope?.toFixed(0)??null,anchor:{date:latest.asOf,minor:latest.bankMinor},points,
   goals:goals.map(g=>{
    const left=BigInt(g.targetMinor)-current,months=monthIndex(g.targetMonth+'-01')-monthIndex(latest.asOf),perMonth=left<=0n?0n:months>0?(left+BigInt(months)-1n)/BigInt(months):left;
    return {id:g.id,reachDate:current>=BigInt(g.targetMinor)?latest.asOf:points.find(p=>BigInt(p.minor)>=BigInt(g.targetMinor))?.date??null,atDeadlineMinor:points.find(p=>p.date===endMonth(g.targetMonth))?.minor??null,
-    months:Math.max(0,months),requiredMonthlyMinor:((perMonth+99n)/100n*100n).toString()};
+    months:Math.max(0,months),requiredMonthlyMinor:((perMonth+99n)/100n*100n).toString(),monthlyMinor:g.monthlyMinor!=null?String(g.monthlyMinor):null};
   })};
 }
 export function investmentComparisons(report:WorkspaceReport,near:ReturnType<typeof nearPerformance>,history:CashHistoryPoint[],reference:InvestmentReferences|null,asOf:string){
@@ -119,7 +126,7 @@ export function investmentComparisons(report:WorkspaceReport,near:ReturnType<typ
  }
  const nearAlternative=near&&previous!==null?alternativeCurve(nearFlows,near.points.map(p=>p.date),reference):null;
  return {available:true,capturedAt:reference.capturedAt,quoteThrough:reference.etf.at(-1)?.date??null,cash:cashComparison(history,reference,report.investments?.goals??[],asOf),
-  broker:broker?{...broker,from:brokerFlows[0]?.date??null,through:brokerEnd,points:broker.points.map(p=>({...p,actualMinor:String(b!.observations.find(o=>o.date===p.date&&o.source==='statement')!.nav)}))}:null,
+  broker:broker?brokerLead({...broker,from:brokerFlows[0]?.date??null,through:brokerEnd,points:broker.points.map(p=>({...p,actualMinor:String(b!.observations.find(o=>o.date===p.date&&o.source==='statement')!.nav)}))}):null,
   near:nearAlternative?nearParity(near!.points,nearAlternative,report.nearLedger?.prices??[]):null};
 }
 type NearDay={date:string;quantity:string;valueMinor:string|null;flowCount:number};

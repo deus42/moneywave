@@ -1,6 +1,7 @@
 import {parseNearExports} from '@/server/crypto/near-import';
 import {describe,it,expect} from 'vitest';
 import {nearQuantities,nearLedgerSchema,nearMarketValue,withNearLedger,type NearEvent,type NearLedger} from '@/server/workspace/near-ledger';
+import type {CryptoPosition} from '@/server/workspace/crypto';
 const at='2090-02-01T00:00:00.000Z',account='synthetic.near';
 const event=(id:string,kind:NearEvent['kind'],from:string,to:string,quantity:string,method='TRANSFER',extra:Partial<NearEvent>={}):NearEvent=>({id:id.padEnd(12,'x'),transaction:'syntheticTransaction',kind,at,block:'1234',from,to,quantity,method,status:'success',asset:'NEAR',...extra});
 const ledger=(events:NearEvent[]):NearLedger=>({version:1,account,capturedAt:at,from:'2090-02-01',through:'2090-02-02',precision:'nearblocks_export',events,sources:[{kind:'receipt',sha256:'a'.repeat(64),url:'https://nearblocks.io/address/synthetic.near'}],prices:[{date:'2090-02-01',nearUsdt:'5',eurUsdt:'2',sourceUrl:'https://data-api.binance.vision/api/v3/klines?symbol=NEARUSDT&interval=1d',evidenceSha256:'b'.repeat(64)}],reconciliation:{observedAt:at,nativeQuantity:'0',reconstructedQuantity:'0',residual:'0',status:'matched',evidenceSha256:'c'.repeat(64)}});
@@ -27,8 +28,26 @@ describe('NEAR evidence ledger',()=>{
   const data=ledger([event('r','receipt','other.near',account,'4')]),result=withNearLedger([],data,'2090-02-01');
   expect(result).toHaveLength(1);expect(result[0].eurMinor).toBe('1000');expect('historical' in result[0]&&result[0].historical.quantityBasis).toBe('ledger');
   expect(withNearLedger(result,data,'2090-02-01')).toHaveLength(1);expect(withNearLedger(result,data,'2090-01-31')).toHaveLength(0);
-  const observed={...result[0],historical:undefined,source:'Pikespeak' as const,usdMinor:400};delete observed.historical;
+  const observed={...result[0],historical:undefined,source:'Pikespeak' as const,usdMinor:400,observedAt:'2090-02-01T06:00:00.000Z'};delete observed.historical;
   expect(withNearLedger([observed],data,'2090-02-01')[0]).toBe(observed);
+ });
+ it('takes NEAR in an older explorer capture from the ledger at each day\'s close, keeps its other parts, and uses today\'s quote',()=>{
+  const data=ledger([event('r','receipt','other.near',account,'4')]);data.capturedAt='2090-02-02T18:00:00.000Z';data.prices=[{...data.prices[0]!,nearCloseUsdt:'6',eurCloseUsdt:'2'},{...data.prices[0]!,date:'2090-02-02',nearUsdt:'7',eurUsdt:'2'}];
+  const capture:CryptoPosition={chain:'near',account,observedAt:'2090-01-31T12:00:00.000Z',source:'Pikespeak',sourceUrl:'https://pikespeak.ai/account/synthetic.near',usdMinor:9000,evidenceSha256:'d'.repeat(64),note:'',
+   parts:[{label:'NEAR · баланс',quantity:'3 NEAR + 0.5 storage',usdMinor:1500},{label:'NEAR · стейкінг',quantity:'1 NEAR',usdMinor:500},{label:'DEX · LP',quantity:null,usdMinor:7000},{label:'Токени без ціни',quantity:null,usdMinor:null}],
+   eurMinor:'4500',fx:{rate:'0.5',source:'ECB',publicationDate:'2090-01-31',stale:false}};
+  const day1=withNearLedger([capture],data,'2090-02-01')[0] as CryptoPosition;
+  // 4 NEAR × 6 USDT ÷ 2 USDT/EUR = €12; the LP keeps its captured $70 at 0.5 EUR/USD; unpriced tokens stay unpriced.
+  expect(day1.parts.map(p=>[p.label,p.quantity,p.eurMinor])).toEqual([['NEAR у гаманці','4','1200'],['NEAR у стейкінгу','0','0'],['Wrapped NEAR','0','0'],['DEX · LP',null,'3500'],['Токени без ціни',null,null]]);
+  expect(day1).toMatchObject({eurMinor:'4700',ledgerNear:{day:'2090-02-01',priceAt:'2090-02-01'},unpricedCount:1,observedAt:capture.observedAt,usdMinor:9000});
+  // An incomplete day uses its open; later days wait for the next ledger capture unless today's quote exists.
+  expect((withNearLedger([capture],data,'2090-02-02')[0] as CryptoPosition).parts[0]?.eurMinor).toBe('1400');
+  expect(withNearLedger([capture],data,'2090-02-03')[0]).toBe(capture);
+  const live={capturedAt:'2090-02-03T09:00:00.000Z',sourceUrl:'https://data-api.binance.vision/api/v3/ticker/price',evidenceSha256:'e'.repeat(64),prices:{NEARUSDT:'10',ETHUSDT:'1',EURUSDT:'2'}};
+  const today=withNearLedger([{...capture,market:{capturedAt:live.capturedAt,sourceUrl:live.sourceUrl,refreshed:2,retained:1,unpriced:1,observedEurMinor:'4500'}}],data,'2090-02-03',{live})[0] as CryptoPosition;
+  expect(today).toMatchObject({eurMinor:'5500',ledgerNear:{day:'2090-02-02',priceAt:live.capturedAt},market:{refreshed:3,retained:1,unpriced:1}});
+  // A capture newer than the ledger stays authoritative.
+  expect(withNearLedger([{...capture,observedAt:'2090-02-02T19:00:00.000Z'}],data,'2090-02-02')[0]?.eurMinor).toBe('4500');
  });
 });
 
@@ -53,7 +72,7 @@ it('uses an archival intraday checkpoint only on its date and preserves the comp
 });
 
 import {nearStakingAt,presentNearLedger} from '@/server/workspace/near-ledger';
-import {parseStakingPages,stakingSourceTime} from '@/server/crypto/near-staking-import';
+import {mergeStakingObservations,parseStakingPages,stakingSourceTime} from '@/server/crypto/near-staking-import';
 it('replaces staking principal with earned rewards, applies later movements once and keeps unstaked funds owned',()=>{
  const data=ledger([event('deposit','staking',account,'pool.near','20','DEPOSIT',{block:'10'}),event('withdraw','staking',account,'pool.near','4','WITHDRAW',{block:'30',at:'2090-02-01T18:00:00.000Z'}),event('received','receipt','pool.near',account,'4','TRANSFER',{block:'31',at:'2090-02-01T18:00:01.000Z'})]);
  data.stakingHistory={precision:2,source:'near-staking.com',observations:[{pool:'pool.near',epoch:'1',endBlock:'20',at:'2090-02-01T12:00:00.000Z',staked:'21.00',unstaked:'4.00',reward:'5.00',evidenceSha256:'a'.repeat(64)}]};
@@ -70,6 +89,18 @@ it('requires complete source pagination, preserves epoch-end semantics and conve
  expect(parsed[0]).toMatchObject({epoch:'10',endBlock:'43210',at:'2090-06-01T13:00:00.000Z',staked:'25.12',unstaked:'1.01'});
  expect(stakingSourceTime('2090-01-02 15:00','Europe/Zagreb')).toBe('2090-01-02T14:00:00.000Z');
  capture.pages[0].page='1-2 of 3';expect(()=>parseStakingPages(Buffer.from(JSON.stringify(capture)),account,'Europe/Zagreb')).toThrow('NEAR_STAKING_PAGE_GAP');
+});
+it('merges a later capture of recent epochs once and rejects a repeated epoch with different values',()=>{
+ const row=(epoch:string,epochDate:string,staked:string,rewards:string)=>({epoch,epochDate,stakedBalance:staked,unstakedBalance:'0.00',rewards});
+ const capture=(capturedAt:string,rows:ReturnType<typeof row>[])=>Buffer.from(JSON.stringify({sourceUrl:'https://near-staking.com/user/synthetic.near',pool:'pool.near',capturedAt,precision:2,pages:[{page:`1-${rows.length} of ${rows.length}`,rows}]}));
+ const earlier=parseStakingPages(capture('2090-06-02T12:00:00.000Z',[row('43210','2090-06-02 03:00','25.10','0.10'),row('10','2090-06-01 15:00','25.00','0.12')]),account,'Europe/Zagreb');
+ const later=parseStakingPages(capture('2090-06-03T12:00:00.000Z',[row('86410','2090-06-02 15:00','25.21','0.11'),row('43210','2090-06-02 03:00','25.10','0.10')]),account,'Europe/Zagreb');
+ const merged=mergeStakingObservations([earlier,later]);
+ expect(merged.map(p=>p.epoch)).toEqual(['10','43210','86410']);
+ expect(merged.find(p=>p.epoch==='43210')?.evidenceSha256).toBe(earlier[1]!.evidenceSha256);
+ expect(merged.reduce((n,p)=>n+Number(p.reward),0).toFixed(2)).toBe('0.33');
+ const revised=parseStakingPages(capture('2090-06-03T12:00:00.000Z',[row('86410','2090-06-02 15:00','25.21','0.11'),row('43210','2090-06-02 03:00','25.10','0.09')]),account,'Europe/Zagreb');
+ expect(()=>mergeStakingObservations([earlier,revised])).toThrow('NEAR_STAKING_SOURCE_CONFLICT');
 });
 it('uses daily closing prices for end-of-day holdings without changing transaction market estimates',()=>{
  const data=ledger([event('one','receipt','sender.near',account,'4')]);data.prices[0].nearCloseUsdt='8';data.prices[0].eurCloseUsdt='2';

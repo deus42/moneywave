@@ -6,7 +6,7 @@ import {join,relative,resolve,dirname} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {z} from 'zod';
 import {parseNearExports} from '../src/server/crypto/near-import';
-import {parseStakingPages} from '../src/server/crypto/near-staking-import';
+import {mergeStakingObservations,parseStakingPages} from '../src/server/crypto/near-staking-import';
 import {WorkspaceStore,ledgerFingerprint} from '../src/server/workspace/store';
 import {getDatabase,getSecretStore} from '../src/server/runtime/services';
 import {resolveMoneyWavePaths} from '../src/server/runtime/paths';
@@ -30,12 +30,14 @@ async function run(){
  }
  const checkpoint=await local(config.checkpoint);artifacts.push({bytes:checkpoint.bytes,kind:'near_account_checkpoint'});
  const data=parseNearExports({...config,csvs,systemCredits,quotes,checkpoint:{bytes:checkpoint.bytes,observedAt:config.capturedAt}});
+ const captures=[];
  for(const input of config.stakingPages??[]){
-  const {bytes}=await local(input.path),observations=parseStakingPages(bytes,config.account,input.timeZone);
-  (data.stakingHistory??={precision:2,source:'near-staking.com',observations:[]}).observations.push(...observations);
+  const {bytes}=await local(input.path);captures.push(parseStakingPages(bytes,config.account,input.timeZone));
   data.sources.push({kind:'staking_epochs',sha256:sha(bytes),url:`https://near-staking.com/user/${config.account}`});
   artifacts.push({bytes,kind:'near_staking_epochs'});
  }
+ // A refresh lists the earlier captures first and a capture of the recent period last; repeated epochs count once.
+ if(captures.length)data.stakingHistory={precision:2,source:'near-staking.com',observations:mergeStakingObservations(captures)};
  const Exact=Decimal.clone({precision:80});
  for(const input of config.historicalCheckpoints??[]){
   const files=await Promise.all([input.block,input.account,...input.pools,input.nearPrice,input.eurPrice,input.usdPrice].map(local));

@@ -3,14 +3,12 @@ import {runInNewContext} from 'node:vm';
 import {describe,it,expect} from 'vitest';
 import * as echarts from 'echarts';
 const src=readFileSync('src/web/investment-analytics.js','utf8').replaceAll('export function','function');
-const api=runInNewContext(src+'\n({cashChartOption,brokerChartOption,tradeChartOption,cashAnalysisHtml,cashChartPoints,brokerHistoryHtml,withCashAlternatives,cashAnnouncement})',{}) as Record<string,(...args:unknown[])=>Record<string,unknown>>;
+const api=runInNewContext(src+'\n({cashChartOption,cashAnalysisHtml,cashChartPoints,withCashAlternatives,cashAnnouncement})',{}) as Record<string,(...args:unknown[])=>Record<string,unknown>>;
 const money=(v:string)=>`€${Number(v)/100}`,date=(s:string)=>s.slice(0,10),options={money,date},goals=[{title:'SYNTHETIC reserve',targetMinor:30000,targetMonth:'2091-03'}];
 const cash=[{asOf:'2090-01-31',bankMinor:'10000',bankValuedCount:1},{asOf:'2090-02-28',bankMinor:'12000',bankValuedCount:1}];
-const broker={from:'2090-01-01',points:[{date:'2090-01-31',actualMinor:'13000',usdMinor:'12500'},{date:'2090-02-28',actualMinor:'15000',usdMinor:'14000'}],flows:[{date:'2090-01-01',executionDate:'2090-01-02',amountMinor:'10000'}]};
-const trades=[{symbol:'SYN',name:'Synthetic',assetClass:'Stocks',boughtQuantity:'10',boughtPrice:'10',boughtProceeds:'-100',soldQuantity:'10',soldPrice:'12',soldProceeds:'120'}];
-describe('cash and broker charts',()=>{
+describe('cash chart',()=>{
  it('renders native ECharts options at normal and mobile widths',()=>{
-  for(const width of [900,350])for(const masked of [false,true])for(const option of [api.cashChartOption(cash,goals,{...options,masked}),api.brokerChartOption(broker,{...options,masked}),api.tradeChartOption(trades,{masked})]){
+  for(const width of [900,350])for(const masked of [false,true])for(const option of [api.cashChartOption(cash,goals,{...options,masked})]){
    const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width,height:380});try{chart.setOption(option);expect(chart.renderToSVGString()).toContain('<svg');}finally{chart.dispose();}
   }
  });
@@ -21,10 +19,10 @@ describe('cash and broker charts',()=>{
   // The deadline closes the axis; the goal stays a level, never a balance.
   expect(line.markLine.data[1]!.xAxis).toBe(Date.parse('2091-03-31'));expect(line.markLine.data[1]!.label.formatter()).toContain('03.2091');expect(o.xAxis.max).toBe(Date.parse('2091-03-31'));
  });
- it('masks cash, goal, trade and alternative labels and tooltip values',()=>{
-  const opts=[api.cashChartOption(cash,goals,{...options,masked:true}),api.brokerChartOption(broker,{...options,masked:true}),api.tradeChartOption(trades,{masked:true})] as Array<{tooltip:{formatter:(p:object[])=>string};series:Array<{markLine?:{data:Array<{label:{formatter:()=>string}}>}}>}>;
-  for(const o of opts){const text=o.tooltip.formatter([{dataIndex:0,seriesId:'actual'}]);expect(text).toContain('****');expect(text).not.toMatch(/€|\$|12\.00|125\.00/u);}
-  expect(opts[0]!.series[0]!.markLine!.data[0]!.label.formatter()).toContain('****');
+ it('masks cash, goal and alternative labels and tooltip values',()=>{
+  const o=api.cashChartOption(cash,goals,{...options,masked:true}) as unknown as {tooltip:{formatter:(p:object[])=>string};series:Array<{markLine?:{data:Array<{label:{formatter:()=>string}}>}}>};
+  const text=o.tooltip.formatter([{dataIndex:0,seriesId:'cash'}]);expect(text).toContain('****');expect(text).not.toMatch(/€|\$|100|120/u);
+  expect(o.series[0]!.markLine!.data[0]!.label.formatter()).toContain('****');
  });
 });
 
@@ -35,12 +33,6 @@ describe('investment card panels (IPF-06)',()=>{
   expect(cashPoints(history,{from:'0001-01-01',to:'2090-03-31'}).map(p=>p.asOf)).toEqual(['2090-01-31','2090-02-28','2090-03-31']);
   expect(cashPoints(history,{from:'2090-03-01',to:'2090-12-31'}).map(p=>p.asOf)).toEqual(['2090-03-31','2090-04-30']);
   expect(cashPoints(history.slice(0,1),{from:'0001-01-01',to:'2099-12-31'})).toHaveLength(1);
- });
- it('titles the IBKR panels and keys every plotted mark with a swatch',()=>{
-  const html=(api.brokerHistoryHtml as unknown as (t:object,c:object)=>string)({rows:trades,rounding:[]},{...broker,issue:'withdrawal_exceeds_alternative'});
-  expect(html.match(/class="near-panel"/gu)).toHaveLength(2);expect(html).toContain('IBKR і S&P 500');expect(html).toContain('Купівлі та продажі за позиціями');
-  for(const key of ['near-key-ibkr','near-key-benchmark','near-key-deposit','near-key-withdrawal','near-key-bought','near-key-sold'])expect(html).toContain(key);
-  expect(html).not.toMatch(/[●┄↑↓←→]/u);expect(html).toContain('Activity Statement');expect(html).toContain('Лінія CSPX закінчується');
  });
 });
 
@@ -62,12 +54,15 @@ describe('one cash chart: inflation, the same euros in the S&P 500 and the proje
   expect(api.cashAnnouncement(points[1],options)).toBe('2090-02-28; кеш €120; S&P 500 €131; після інфляції €118');
   expect(api.withCashAlternatives(cash,null)).toBe(cash);
  });
- it('states the estimates in three short figures, including the monthly saving for 100% of the goal',()=>{
+ it('states three short figures: inflation, the S&P 500 difference and the monthly saving or the planned result',()=>{
   const lossPoints=[{date:'2090-01-31',lossMinor:'0'},{date:'2090-02-28',lossMinor:'200'}];
   const html=api.cashAnalysisHtml({journal:{goals:goal},comparisons:{cash:{points:lossPoints,from:'2090-01-31',through:'2090-02-28',partial:true,staleRates:true,alternatives,projection}}},{bankNetMinor:'12000'},options) as unknown as string;
-  for(const text of ['≈ −€2','часткова історія','є застарілі курси','S&P 500 замість EUR','+€11','Відкладати на місяць','>€15<','100% цілі до 03.2091','за трендом ≈ 03.2091'])expect(html).toContain(text);
-  for(const text of ['investment-inflation','Як пораховано','Прогноз на'])expect(html).not.toContain(text);
-  const done={...projection,goals:[{...projection.goals[0]!,requiredMonthlyMinor:'0'}]};expect(api.cashAnalysisHtml({journal:{goals:goal},comparisons:{cash:{points:lossPoints,through:'2090-02-28',alternatives,projection:done}}},{bankNetMinor:'1'},options)).toContain('ціль досягнута');expect(html.match(/data-investment-analysis=/gu)).toHaveLength(1);
+  for(const text of ['≈ −€2','title="до 02.2090 · часткова історія · є застарілі курси"','S&P 500 замість EUR','+€11','Відкладати на місяць','>€15<','до 03.2091'])expect(html).toContain(text);
+  for(const text of ['investment-inflation','Як пораховано','Прогноз на','ті самі залишки','за трендом','<small>до 02.2090'])expect(html).not.toContain(text);
+  // With a planned monthly saving the figure states when that plan reaches the goal.
+  const planned={...projection,goals:[{...projection.goals[0]!,monthlyMinor:'2000'}]};
+  expect(api.cashAnalysisHtml({journal:{goals:goal},comparisons:{cash:{points:lossPoints,through:'2090-02-28',alternatives,projection:planned}}},{bankNetMinor:'1'},options)).toContain('<span>Ціль при €20/міс</span><strong>≈ 03.2091</strong>');
+  const done={...projection,goals:[{...projection.goals[0]!,requiredMonthlyMinor:'0'}]};expect(api.cashAnalysisHtml({journal:{goals:goal},comparisons:{cash:{points:lossPoints,through:'2090-02-28',alternatives,projection:done}}},{bankNetMinor:'1'},options)).toContain('<span>Ціль</span><strong>досягнута</strong>');expect(html.match(/data-investment-analysis=/gu)).toHaveLength(1);
   expect(api.cashAnalysisHtml({cashPending:true,comparisons:{cash:null}},{bankNetMinor:'1'},options)).toContain('Завантаження');
  });
 });

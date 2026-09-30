@@ -1,6 +1,9 @@
 import Decimal from 'decimal.js';
 import {z} from 'zod';
-import type {CapitalCryptoPosition} from './crypto-history';
+import type {CryptoQuotes} from '../../../scripts/crypto-market-quotes';
+import type {CryptoPosition} from './crypto';
+import type {CapitalCryptoPosition,CryptoHistory} from './crypto-history';
+import {identifiedAsset,marketQuantity} from './crypto-market';
 
 const Exact=Decimal.clone({precision:80});
 const quantity=z.string().regex(/^-?\d+(?:\.\d{1,24})?$/u).max(100);
@@ -83,12 +86,35 @@ export function nearStakingAt(ledger:NearLedger,asOf:string){
 export function nearMarketValue(ledger:NearLedger,date:string,quantity:string){
  const p=ledger.prices.find(p=>p.date===date);return p?{price:p.nearUsdt,eurMinor:new Exact(quantity).mul(p.nearUsdt).div(p.eurUsdt).mul(100).toFixed(0),quote:p}:null;
 }
-/** A reconstructed lower coverage estimate replaces the former constant balance, never an observed NAV. */
-export function withNearLedger(positions:CapitalCryptoPosition[],ledger:NearLedger|undefined,asOf:string):CapitalCryptoPosition[]{
+/** An explorer capture keeps what the ledger does not cover (LP, other tokens and their captured values). Once the ledger
+    was captured no earlier than the explorer, NEAR in the wallet, staking and wrapped NEAR come from the ledger instead:
+    that day's quantity at that day's close (its open while the day is incomplete) or, today, the latest ledger
+    quantity at the owner-refreshed quote. Without a dated price, or with a staking gap, the capture stays as it is. */
+function withLedgerNear(p:CryptoPosition,ledger:NearLedger,asOf:string,live:CryptoQuotes|null,history:CryptoHistory|undefined):CryptoPosition{
+ if(p.observedAt>ledger.capturedAt||asOf<ledger.from||(!live&&asOf>ledger.through))return p;
+ const isNear=(part:CryptoPosition['parts'][number])=>(part.asset??identifiedAsset(p,part,history))==='NEAR'||(/\bNEAR\b/u.test(part.quantity??'')&&marketQuantity(part.quantity,'NEAR')!==null);
+ if(!p.parts.some(isNear))return p;
+ const daily=ledger.prices.find(q=>q.date===asOf),day=[asOf,ledger.through].sort()[0]!;
+ const price=live?{nearUsdt:live.prices.NEARUSDT,eurUsdt:live.prices.EURUSDT,at:live.capturedAt}:daily?{nearUsdt:daily.nearCloseUsdt??daily.nearUsdt,eurUsdt:daily.eurCloseUsdt??daily.eurUsdt,at:daily.date}:null;
+ const staking=ledger.stakingHistory?nearStakingAt(ledger,day):null;
+ const quantities={...nearQuantities(ledger,day),...(staking?{staking:staking.quantity}:{})};
+ if(!price||staking?.complete===false||Object.values(quantities).some(q=>new Exact(q).lt(0)))return p;
+ const near=Object.entries(quantities).map(([kind,quantity])=>({label:kind==='native'?'NEAR у гаманці':kind==='staking'?'NEAR у стейкінгу':'Wrapped NEAR',quantity,usdMinor:null,asset:'NEAR',
+  eurMinor:new Exact(quantity).mul(price.nearUsdt).div(price.eurUsdt).mul(100).toFixed(0),quoteStatus:live?'market' as const:'ledger' as const}));
+ const kept=p.parts.filter(part=>!isNear(part)).map(part=>({...part,eurMinor:part.eurMinor!==undefined?part.eurMinor:part.usdMinor!==null&&p.fx?new Exact(part.usdMinor).mul(p.fx.rate).toFixed(0):null}));
+ const parts=[...near,...kept],unpriced=kept.filter(part=>part.eurMinor===null).length;
+ return {...p,parts,eurMinor:parts.reduce((n,part)=>n.add(part.eurMinor??0),new Exact(0)).toFixed(0),ledgerNear:{day,priceAt:price.at},unpricedCount:unpriced,
+  ...(p.market?{market:{...p.market,refreshed:near.length,retained:kept.length-unpriced,unpriced}}:{})};
+}
+
+/** A reconstructed lower coverage estimate replaces the former constant balance; an explorer capture keeps its
+    uncovered parts (see withLedgerNear). */
+export function withNearLedger(positions:CapitalCryptoPosition[],ledger:NearLedger|undefined,asOf:string,{live=null,history}:{live?:CryptoQuotes|null;history?:CryptoHistory}={}):CapitalCryptoPosition[]{
  if(!ledger)return positions;
  const same=(p:CapitalCryptoPosition)=>p.chain==='near'&&p.account===ledger.account;
  const result=positions.filter(p=>!same(p)||!('historical' in p));
- if(result.some(same)||asOf<ledger.from)return result;
+ if(result.some(same))return result.map(p=>same(p)&&!('historical' in p)?withLedgerNear(p,ledger,asOf,live,history):p);
+ if(asOf<ledger.from)return result;
  const point=ledger.checkpoints?.find(p=>p.quoteAt.slice(0,10)===asOf);
  const staking=ledger.stakingHistory?nearStakingAt(ledger,asOf):null;
  const quantities=point?{native:point.nativeQuantity,staking:point.stakingQuantity,wrapped:point.wrappedQuantity}:{...nearQuantities(ledger,asOf),...(staking?{staking:staking.quantity}:{})},q=Object.values(quantities).reduce((n,q)=>n.add(q),new Exact(0));

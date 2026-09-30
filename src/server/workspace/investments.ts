@@ -21,7 +21,7 @@ export const investmentJournalSchema=z.object({
  cases:z.array(z.object({id:z.string().regex(/^[a-z0-9-]+$/u).max(60),name:short,symbol:short,status:z.enum(['active','closed','planned']),period:short,summary:text,originalThesis:text,currentThesis:text.optional(),outcome:text,source:z.literal('owner')})).max(30),
  insights:z.array(z.object({kind:z.enum(['strength','lesson']),title:short,body:text})).max(20),
  incomePlan:z.object({symbol:z.literal('NEAR'),annualPercent:z.string().regex(/^\d{1,3}(?:\.\d{1,2})?$/u).refine(v=>new Exact(v).gt(0)&&new Exact(v).lte(100)),withdrawal:z.literal('monthly_rewards'),principal:z.literal('keep_token_quantity'),note:text}).optional(),
- goals:z.array(z.object({id:z.string().regex(/^[a-z0-9-]+$/u).max(60),title:short,targetMonth:z.string().regex(/^[1-9]\d{3}-(?:0[1-9]|1[0-2])$/u),currency:z.literal('EUR'),targetMinor:minor.positive(),note:short})).max(8).refine(goals=>new Set(goals.map(goal=>goal.id)).size===goals.length,'INVESTMENT_GOAL_DUPLICATE').optional(),
+ goals:z.array(z.object({id:z.string().regex(/^[a-z0-9-]+$/u).max(60),title:short,targetMonth:z.string().regex(/^[1-9]\d{3}-(?:0[1-9]|1[0-2])$/u),currency:z.literal('EUR'),targetMinor:minor.positive(),monthlyMinor:minor.positive().optional(),note:short})).max(8).refine(goals=>new Set(goals.map(goal=>goal.id)).size===goals.length,'INVESTMENT_GOAL_DUPLICATE').optional(),
  attribution:investmentAttributionSchema.optional(),
 });
 export type InvestmentJournal=z.infer<typeof investmentJournalSchema>;

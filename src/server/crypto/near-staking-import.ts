@@ -39,3 +39,16 @@ export function parseStakingPages(bytes:Buffer,account:string,timeZone:string):N
   return {pool:data.pool,epoch:r.epoch,endBlock:String(end),at,staked:r.stakedBalance,unstaked:r.unstakedBalance,reward:r.rewards,evidenceSha256};
  });
 }
+
+type StakingObservation=NonNullable<NearLedger['stakingHistory']>['observations'][number];
+/** A later capture may repeat recent epochs of an earlier one. A repeated epoch must match in time, end block,
+    balances and reward; it is kept once, with the evidence of the capture listed first. Any difference fails closed. */
+export function mergeStakingObservations(captures:StakingObservation[][]):StakingObservation[]{
+ const merged=new Map<string,StakingObservation>();
+ for(const observation of captures.flat()){
+  const key=observation.pool+':'+observation.epoch,prior=merged.get(key);
+  if(!prior){merged.set(key,observation);continue;}
+  if((['at','endBlock','staked','unstaked','reward'] as const).some(field=>prior[field]!==observation[field]))throw new Error('NEAR_STAKING_SOURCE_CONFLICT');
+ }
+ return [...merged.values()];
+}
