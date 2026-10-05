@@ -4,7 +4,7 @@
 
 - **Date/authorization:** 2026-09-25; owner requested top scrolling rates plus S&P and popular indices.
 - **Architecture/privacy review:** admit Yahoo Finance public chart reads for six fixed index symbols on the macOS host. No credentials, private payloads, browser embeds, telemetry, container egress or SQL changes. Use a bounded public-only atomic cache, validate identity and timestamps, retain prior evidence on partial failures and expose delayed/as-of status. The previous image remains the rollback path.
-- **Presentation:** ticker across chapters above the header, hover/focus pause, keyboard/manual scrolling and reduced-motion/print treatment. Owner update 2026-10-05 removes the visible “Ринки” label and pause button; refresh remains the only action. Retrieval remains owner-triggered; motion does not imply automatic fetch. See [OVR-04 acceptance](specs/market-ticker.md). Supersedes MW-038 placement and no-new-provider boundary only.
+- **Presentation:** ticker across chapters above the header, hover/focus pause, keyboard/manual scrolling and reduced-motion/print treatment. Owner update 2026-10-05 removes the visible “Ринки” label, standalone date and pause button; refresh remains the only action. Retrieval remains owner-triggered; motion does not imply automatic fetch. See [OVR-04 acceptance](specs/market-ticker.md). Supersedes MW-038 placement and no-new-provider boundary only.
 
 ## MW-038: Public FX and NEAR on the overview
 

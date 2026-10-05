@@ -11,7 +11,7 @@ function strip(items:unknown[],busy=false){return runInNewContext(render+';marke
 describe('public market ticker',()=>{
  it('duplicates only inaccessible motion content and presents index points with signed change',()=>{
   const html=strip([{...item,base:'S&P 500',quote:null,changePercent:'-0.5',delayed:true}]);
-  expect(html).toContain('aria-hidden="true" inert');expect(html).not.toContain('pauseMarket');expect(html).not.toContain('Ринки');expect(html.match(/<button\b/g)).toHaveLength(1);expect(html).toContain('data-action="refreshMarketRates"');
+  expect(html).toContain('aria-hidden="true" inert');expect(html).not.toContain('pauseMarket');expect(html).not.toContain('Ринки');expect(html).not.toContain('market-day');expect(html).not.toContain('market-strip-heading');expect(html.match(/<button\b/g)).toHaveLength(1);expect(html).toContain('data-action="refreshMarketRates"');
   expect(html).toContain('−0,50%');expect(html).toContain('із затримкою');expect(html).not.toContain(' / null');
  });
  it('keeps pair units, source/date and decimals separate from financial amounts',()=>{
