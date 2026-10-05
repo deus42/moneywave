@@ -51,5 +51,9 @@ describe('workspace savings',()=>{
     expect(new Set(requested)).toEqual(new Set(['2089-12-31','2090-01-31','2090-02-28']));
     expect(result.bridge).toMatchObject({ remainder: 87160, saved: 70000, fx: 40 });
     expect(result.months.map(m=>[m.month,m.saved,m.remainder])).toEqual([['2090-01',30000,38980],['2090-02',40000,48180]]);
+    // UIN-08: the overview line reads the period's two balances only; the bridge is the same.
+    requested.length=0;
+    const light = await savingsView(centers, report, initialState(report), '2090', '2090-03-05', { months: false });
+    expect(requested).toEqual(['2089-12-31','2090-02-28']);expect(light.months).toEqual([]);expect(light.bridge).toEqual(result.bridge);
   });
 });

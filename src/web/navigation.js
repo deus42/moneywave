@@ -1,5 +1,11 @@
 // Waves live on the overview (owner, 2026-09-27); a legacy /waves link opens it.
-const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash'};
+const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash',accounts:'/accounts'};
+// Поїздки and Покупки are tabs of Бюджет (owner, 2026-09-29, UIV-01); each tab keeps its own path.
+const budgetTabPages=['budget','events','purchases'];
+/** A header chapter's aria-current for the open page: Бюджет stays current on its other tabs. */
+export function chapterCurrent(chapter,page) {
+ return chapter===page?'page':chapter==='budget'&&budgetTabPages.includes(page)?'true':null;
+}
 /** Chapter paths and safe query selections are shareable; private filters stay in memory. */
 export function navigationUrl(state) {
  const path=Object.hasOwn(pagePaths,state.page)?pagePaths[state.page]:pagePaths.overview;

@@ -78,3 +78,43 @@ describe('trip costs, manual evidence and coverage',()=>{
   expect(collectionTotals(state.collections[0],effectiveRows(report,state)).net).toBe(2500);
  });
 });
+
+
+describe('COL-07 operation trip assignment',()=>{
+ const edit=(tripId:string|null)=>({action:'row' as const,revision:0,id:'synthetic-history',category:'Їжа',name:'SYNTHETIC edited meal',note:'SYNTHETIC note',excluded:false,tripId});
+ it('links outside dates, reassigns and removes atomically while preserving purchases and source money',()=>{
+  const report=fixture(),before=structuredClone(report),state=initialState(report);
+  state.collections.push(collectionSchema.parse({id:'synthetic-purchase',kind:'purchase',name:'SYNTHETIC purchase',start:'2089-06-11',end:'2089-06-11',budget:null,rowIds:['synthetic-history']}));
+  state.collections.push(collectionSchema.parse({id:'synthetic-event',kind:'event',name:'SYNTHETIC event',start:'2090-12-01',end:'2090-12-02',budget:null,rowIds:[]}));
+  const linked=changeState(report,state,edit('synthetic-trip'));
+  expect(linked.collections[0].rowIds).toContain('synthetic-history');
+  expect(linked.overrides['synthetic-history'].name).toBe('SYNTHETIC edited meal');
+  const moved=changeState(report,linked,edit('synthetic-event'));
+  expect(moved.collections.find(c=>c.id==='synthetic-trip')?.rowIds).not.toContain('synthetic-history');
+  expect(moved.collections.find(c=>c.id==='synthetic-event')?.rowIds).toEqual(['synthetic-history']);
+  expect(moved.collections.find(c=>c.id==='synthetic-purchase')?.rowIds).toEqual(['synthetic-history']);
+  const removed=changeState(report,moved,edit(null));
+  expect(removed.collections.filter(c=>c.kind!=='purchase').some(c=>c.rowIds.includes('synthetic-history'))).toBe(false);
+  expect(summary(report,linked,'2090').net).toBe(summary(report,state,'2090').net);
+  expect(report).toEqual(before);expect(state.overrides).toEqual({});
+ });
+ it('rejects missing, purchase, excluded and duplicate manual assignments without mutating input',()=>{
+  const report=fixture(),state=initialState(report),before=structuredClone(state);
+  expect(()=>changeState(report,state,edit('missing'))).toThrow('COLLECTION_NOT_FOUND');
+  expect(()=>changeState(report,state,{...edit('synthetic-trip'),excluded:true})).toThrow('LINK_INELIGIBLE');
+  state.collections.push(collectionSchema.parse({id:'synthetic-purchase-target',kind:'purchase',name:'SYNTHETIC purchase',start:'2090-01-01',end:'2090-01-01',budget:null,rowIds:[]}));
+  expect(()=>changeState(report,state,edit('synthetic-purchase-target'))).toThrow('COLLECTION_NOT_FOUND');
+  report.rows.find(r=>r.id==='synthetic-history')!.unresolved=true;
+  expect(()=>changeState(report,state,edit('synthetic-trip'))).toThrow('LINK_INELIGIBLE');
+  report.rows.find(r=>r.id==='synthetic-history')!.unresolved=false;
+  state.collections.push(collectionSchema.parse({id:'manual',kind:'trip',name:'SYNTHETIC manual',start:'2090-01-01',end:'2090-01-01',budget:null,rowIds:[],manualPayment:{date:'2090-01-01',eur:100}}));
+  expect(()=>changeState(report,state,edit('manual'))).toThrow('MANUAL_PAYMENT_WITH_BANK_DEBIT');
+  expect(state.overrides).toEqual(before.overrides);
+ });
+ it('keeps linked worksheet evidence pinned and preserves trip links for old row edits',()=>{
+  const report=fixture(),state=initialState(report);
+  expect(()=>changeState(report,state,{...edit(null),id:'synthetic-flight'})).toThrow('PAYMENT_LINK_LOCKED');
+  const unchanged=changeState(report,state,{action:'row',revision:0,id:'synthetic-flight',category:'Транспорт',note:'',excluded:false});
+  expect(unchanged.collections).toEqual(state.collections);
+ });
+});

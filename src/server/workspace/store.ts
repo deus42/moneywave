@@ -16,7 +16,7 @@ export async function ledgerFingerprint(db: EncryptedDatabase): Promise<string> 
   for (const table of ['ledger_entries','source_records','import_artifacts','balance_snapshots','category_assignments','movement_groups','movement_legs','cost_components','manual_position_facts']) {
     hash.update(table);
     // Hash the entire original evidence locally, including bytes, without logging it.
-    for (const row of await db.all<Record<string, unknown>>(`SELECT * FROM ${table} ORDER BY rowid`)) hash.update(JSON.stringify(row));
+    for (const row of await db.all<Record<string, unknown>>(`SELECT * FROM ${table}${table==='import_artifacts'?" WHERE parser_kind<>'statement_upload'":''} ORDER BY rowid`)) hash.update(JSON.stringify(row));
   }
   return hash.digest('hex');
 }
@@ -24,12 +24,19 @@ export async function ledgerFingerprint(db: EncryptedDatabase): Promise<string> 
 export class WorkspaceStore {
   #queue: Promise<unknown> = Promise.resolve();
   constructor(private readonly db: EncryptedDatabase, private readonly now = () => new Date()) {}
+  serialize<T>(operation:()=>Promise<T>):Promise<T>{const pending=this.#queue.then(operation);this.#queue=pending.catch(()=>undefined);return pending;}
   cashAccounts(){return cashAccounts(this.db);}
   cashHistory(state:WorkspaceState){const today=this.now().toISOString().slice(0,10);return cashHistory(this.db,today,cashFacts(state,today));}
   async nearPerformance(report:WorkspaceReport,asOf:string){
     if(!report.nearLedger)return null;
     const evidence=await readNearPerformanceEvidence(this.db,report.nearLedger),eur=nearPerformance(report,asOf,evidence);
     return eur?{...eur,usdt:nearPerformance(report,asOf,evidence,'USDT')}:null;
+  }
+  /** The workspace revision alone: chapter switches reuse loaded data while it is unchanged (UIN-08). */
+  async revision():Promise<number> {
+    const row = await this.db.get<{revision:number}>('SELECT revision FROM workspace_state WHERE id=1');
+    if (!row) throw new Error('WORKSPACE_NOT_INITIALIZED');
+    return row.revision;
   }
   /** Cheap change stamp for read caches: the workspace revision and report, commits by other database connections
       (data_version) and every change made through this connection (total_changes). */
@@ -173,7 +180,7 @@ export class WorkspaceStore {
       let next;
       if (mutation.action === 'undo') {
         const previous = await this.db.get<{before_json:string;action:string}>('SELECT before_json,action FROM workspace_history WHERE revision=?',[current.revision]);
-        if (!previous || ['undo','report_refresh'].includes(previous.action)) throw new Error('NOTHING_TO_UNDO');
+        if (!previous || ['undo','report_refresh','statementUpload','statementProcess'].includes(previous.action)) throw new Error('NOTHING_TO_UNDO');
         next = stateSchema.parse(JSON.parse(previous.before_json));
         if(!CASH_ACTIONS.includes(previous.action))for(const field of CASH_FIELDS)Object.assign(next,{[field]:current.state[field]});
       } else if(mutation.action==='cashExpense'){

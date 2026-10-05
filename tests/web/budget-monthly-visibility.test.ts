@@ -27,7 +27,8 @@ describe('monthly budget visibility',()=>{
  it.each(['all','2090','2090-01..2090-03'])('labels the average for %s using only months included in the protected plan',period=>{
   const html=render(period);
   expect(html).toContain('Середній бюджет / місяць');
-  expect(html).toContain('<strong>€200</strong>');
+  // UIN-05: the monthly plan is the second card's headline, with the € small before the number.
+  expect(html).toContain('<strong class="mw-hero" data-private><span class="ov-currency">€</span>200</strong>');
   expect(html).toContain('План за 2 міс. із даними ÷ 2');
   const cell=render(period,true);
   expect(cell).toContain('Середній / міс.');

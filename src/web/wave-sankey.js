@@ -13,6 +13,7 @@ const payerOf=r=>'payer:'+(r.label||'Зарплата');
 // WAV-23 (owner, 2026-09-27): three separate Sankeys by route — funding into crypto, proceeds out of crypto, and the Privat flow.
 const walletProviders=new Set(['near','ethereum']),exchangeProviders=new Set(['binance']),brokerProviders=new Set(['ibkr']);
 export const waveFlows=[['in','Заведено в крипту'],['out','Виведено з крипти'],['privat','Приват']];
+const cashFlow=['cash','Готівка'];
 const displayCache=new WeakMap();
 /** One displayed principal, with separate analytical attribution and canonical balances. */
 const displayData=data=>{
@@ -22,6 +23,44 @@ const displayData=data=>{
  displayCache.set(data,result);return result;
 };
 const intermediaryGroup=(data,label)=>data.intermediaryGroups?.find(g=>g.names.includes(label));
+/** WAV-28 is a cash lens, not another partition: include every leg of a cash route, never an unrelated route sharing its source. */
+export function waveCashLinks(data){
+ const accounts=new Map(data.accounts.map(a=>[a.id,a])),entries=new Map(data.entries.map(e=>[e.id,e]));
+ const cash=id=>accounts.get(id)?.type==='cash'||id==='boundary:cash';
+ const relevant=e=>e&&(cash(e.accountId)||e.cashSignal||e.cashIntent==='exchange'||e.declaredDestination==='cash'||e.purpose==='cash_fx');
+ const routeIds=new Set(data.flow.links.filter(l=>cash(l.from)||cash(l.to)||l.entryIds.some(id=>relevant(entries.get(id)))).map(l=>l.routeId));
+ return data.flow.links.filter(l=>routeIds.has(l.routeId));
+}
+/** Canonical gaps stay canonical even when an estimated receipt supplies a displayed path. */
+export function waveCashEvidence(data){
+ const displayed=displayData(data),canonical=data.canonicalFlow??data.flow,cashIds=new Set(data.accounts.filter(a=>a.type==='cash').map(a=>a.id));
+ const inRange=date=>!!date&&date>=data.range.from&&date<=data.range.to;
+ const relevant=e=>cashIds.has(e.accountId)||e.cashSignal||e.cashIntent==='exchange'||e.declaredDestination==='cash'||e.purpose==='cash_fx';
+ const entries=data.entries.filter(e=>!e.id.startsWith('estimated-cash:')&&relevant(e));
+ const allLinks=waveCashLinks(displayed),visibleRoutes=new Set(allLinks.filter(l=>l.inPeriod).map(l=>l.routeId));
+ const links=allLinks.filter(l=>visibleRoutes.has(l.routeId)),entryIds=new Set(links.flatMap(l=>l.entryIds));
+ const unrepresented=entries.filter(e=>inRange(e.date)&&!entryIds.has(e.id)&&e.kind!=='terminal_personal_expense');
+ const missing=entries.filter(e=>inRange(e.date)&&(e.missing||e.sourceConflict||(e.declaredDestination==='cash'||e.cashIntent==='exchange')&&!e.groupId));
+ const funding=canonical.roots.filter(r=>r.kind==='unknown'&&cashIds.has(r.accountId)&&inRange(r.date));
+ const observations=(data.cash??[]).filter(c=>c.to>=data.range.from&&c.to<=data.range.to);
+ const gaps=observations.filter(c=>c.residualMinor===null||BigInt(c.residualMinor)!==0n);
+ const latest=data.accounts.filter(a=>a.type==='cash').map(a=>({account:a,observation:[...(data.cash??[]),...(data.contextCash??[])].filter(c=>c.accountId===a.id&&c.to<=data.range.to).sort((a,b)=>b.to.localeCompare(a.to))[0]??null}));
+ return {links,missing,funding,observations,gaps,latest,unrepresented,undated:entries.filter(e=>!e.date),estimated:data.estimatedFlow?.estimates.filter(e=>inRange(e.conditionalDate))??[]};
+}
+export function renderCashWaveEvidence(data){
+ const model=waveCashEvidence(data),month=date=>date?`${date.slice(5,7)}.${date.slice(0,4)}`:'невідомо';
+ const row=(label,note,amount)=>`<div class="wave-flow-row"><span>${label}<small>${note}</small></span>${amount?`<b data-private>${amount}</b>`:''}</div>`;
+ const entry=e=>row(`${day(e.date)} · ${esc(accountName(data,e.accountId))}`,`<span data-private>${esc(e.missing??(e.sourceConflict?'Суперечливі суми джерела':'Сума й дата передачі готівки не підтверджені'))}</span>`,esc(nativeMoney(e.amountMinor,e.currency,e.assetDecimals)));
+ const block=(title,rows,empty)=>`<details class="wv-cash-gap-group"${rows.length?' open':''}><summary>${title} · ${rows.length}</summary>${rows.join('')||`<p>${empty}</p>`}</details>`;
+ const funding=model.funding.map(r=>{
+  const estimate=data.estimatedFlow?.coverage.find(c=>c.rootId===r.id);
+  return row(`${day(r.date)} · ${esc(accountName(data,r.accountId))}`,`Бракує підтверджених попередніх надходжень${estimate&&BigInt(estimate.estimatedMinor)>0n?` · приблизно пояснює <span data-private>≈ ${esc(nativeMoney(estimate.estimatedMinor,estimate.currency))}</span>`:''}.`,esc(nativeMoney(r.amountMinor,r.currency)));
+ });
+ const gaps=model.gaps.map(c=>row(`${esc(c.currency)} · ${c.from?`${month(c.from)} — ${month(c.to)}`:month(c.to)}${c.approximate?' · приблизні залишки':''}`,c.residualMinor===null?(c.conflict?'Суперечливі спостереження':!c.accountId?'Залишок не прив’язаний до рахунку':'Немає попереднього залишку для порівняння'):`${BigInt(c.residualMinor)>0n?'Залишок більший, ніж пояснюють записи':'Залишок менший, ніж пояснюють записи'}${c.spansMonths?' · між спостереженнями є пропущені місяці':''}`,c.residualMinor===null?'—':(c.approximate?'≈ ':'')+esc(nativeMoney(c.residualMinor,c.currency))));
+ const paths=model.links.length?renderWaveExpansion(data,{kind:'links',ids:model.links.map(l=>l.id),unfiltered:true}).replace('<details class="wave-operation-list">','<details class="wave-operation-list" open>').replace('Операції ·','Рухи готівки ·'):'<p>За цей період немає записаних маршрутів готівки.</p>';
+ const unmapped=model.unrepresented.map(e=>row(`${day(e.date)} · ${esc(accountName(data,e.accountId))}`,`<span data-private>${esc(e.description)}</span> · Немає повного маршруту${e.reportMinor===null?' або EUR-оцінки':''}.`,esc(nativeMoney(e.amountMinor,e.currency,e.assetDecimals))));
+ return `<div class="wv-cash-evidence"><p class="wv-cash-note">${model.estimated.length?'≈ Частина отримань приблизна: дата списання умовно використана як дата передачі готівки. ':''}Стрічки показують записані маршрути; прогалини нижче не є витратами чи комісіями.</p><div class="wv-detail wv-cash-paths">${paths}</div>${unmapped.length?block('Рухи без повного маршруту',unmapped,''):''}<section class="wv-cash-gaps" aria-label="Прогалини готівки"><h4>Де бракує пояснення</h4><p>Походження списань і різниці залишків можуть описувати ті самі гроші. Їх не додаємо; приблизне отримання не закриває прогалину в записах.</p>${block('Передача готівки не підтверджена',model.missing.map(entry),'Таких записів у вибраному періоді немає.')}${block('Непокрите походження списань',funding,'Непокритих списань у записаних рухах цього періоду немає. Це не підтверджує повноту історії.')}${block('Різниці залишків і брак даних',gaps,model.observations.length?'Порівнювані залишки збігаються із записаними рухами. Це не перевірка походження кожного надходження.':'Немає спостережень залишку для порівняння в цьому періоді.')}${model.undated.length?block('Готівкові записи без дати',model.undated.map(entry),''):''}<p class="wv-cash-note">${model.latest.map(({account,observation})=>`${esc(account.currency)}: ${observation?`останнє спостереження ${month(observation.to)}${observation.conflict?' · суперечливе':''}`:'немає спостережень залишку'}`).join(' · ')||'Немає спостережень залишку'}. Подальші рухи не підтверджують фактичну наявність готівки.</p></section></div>`;
+}
 const flowCache=new WeakMap();
 /** Route membership partitions displayed links only; FIFO shares, dates and amounts are unchanged. */
 export function waveFlowOf(data){
@@ -96,12 +135,12 @@ export function renderWaveMappingAudit(data){
  return `<details id="wave-mapping-audit" class="wave-mapping-audit"><summary>Не замаплено · ${m.unresolvedTransfers.length} записів</summary><p>За всю історію, незалежно від вибраного періоду. Клік на операцію з потоком розгортає її в графі.</p>${section('material','Банківські рухи від €100 без пари',groups.material,'Записи без EUR-оцінки також залишаються тут.')}${section('investment','Інвестиційні сторони без пари',groups.investment)}${section('minor','Дрібні банківські рухи',groups.minor,'Менше €100. Збережені в обліку та деталях; не відображаються в загальному графі.')}${groups.other.length?section('other','Інші рухи без пари',groups.other):''}<h3>Окремі прогалини доказів</h3><p>Ці показники можуть перетинатися з переліком вище. Вони не додаються до кількості незамаплених операцій.</p>${section('known','Відомі маршрути без повних документів',known,'Маршрут відомий; бракує конкретної другої сторони, дати, суми або виконання обміну. Це не нове невідоме джерело.')}
  <details class="wave-audit-group" data-wave-audit-group="fifo"><summary>Непокриті джерела списань FIFO · ${roots.length}</summary><p>Попередніх надходжень або початкового залишку недостатньо для розподілу. Це не комісія і не додатковий переказ.</p>${roots.map(r=>{const e=r.entryIds.map(id=>entries.get(id)).find(e=>e?.currency===r.currency),actionable=waveAuditSelection(data,{rootId:r.id}),tag=actionable?'button':'div';return `<${tag} class="wave-flow-row" data-wave-audit-gap="${esc(r.id)}" ${actionable?`type="button" data-wave-audit-root="${esc(r.id)}"`:''}><span>${day(r.date)} · ${esc(accountName(data,r.accountId))}<small data-private>${esc(e?.description??'Операція готівки')}</small><small data-private>${esc(r.missing)}</small></span><b data-private>${esc(nativeMoney(r.amountMinor,r.currency,e?.assetDecimals))}</b></${tag}>`;}).join('')||'<p>Немає таких записів.</p>'}</details>${creditHtml}${estimateHtml}</details>`;
 }
-/** The three route Sankeys without a page heading; the overview's «Хвилі» card holds them (owner, 2026-09-27). */
+/** Route Sankeys and the cash lens without a page heading; the overview's «Хвилі» card holds them (owner, 2026-09-27). */
 export function renderFlowWaves(data){
  const stats=waveFlowStats(data),figure=(label,value,cls='')=>`<div${cls?` class="${cls}"`:''}><dt>${label}</dt><dd data-private>${value}</dd></div>`;
- const figures=id=>{const s=stats[id];if(!s.links&&!s.fees.size)return '';const fees=[...s.fees].filter(([,n])=>n>0n).map(([currency,n])=>feeMoney(n.toString(),currency));return `<dl class="wv-figures">${id==='privat'?figure('Дохід',euro0(s.income.toString())):figure(id==='in'?'Дійшло в гаманці':'Повернулось у фіат',euro0(s.moved.toString()))}${figure('Комісії',fees.length?esc(fees.join(' · ')):'—','wv-fees')}</dl>`;};
- // Three Sankeys, never mixed (WAV-23); each has its own zoom, expansion and details.
- const flows=waveFlows.map(([id,title])=>`<section class="wv-flow" data-wave-flow="${id}" aria-labelledby="wave-title-${id}"><div class="wv-flow-head"><h3 id="wave-title-${id}" class="wv-flow-title">${title}</h3>${figures(id)}</div><div class="wv-canvas"><div class="wv-bar"><div class="wv-crumbs" data-wave-part="crumbs"></div><div class="wv-zoom" role="group" aria-label="Масштаб графіка"><button type="button" data-wave-zoom="out" aria-label="Зменшити">−</button><button type="button" data-wave-zoom="in" aria-label="Збільшити">+</button><button type="button" data-wave-zoom="reset" aria-label="Показати весь графік">Усе</button></div></div><div class="wv-keys" data-wave-part="keys" role="group" aria-label="Банки на графіку"></div><div class="wv-stage"><div id="wave-sankey-${id}" class="wave-sankey" role="img" aria-label="${title}: рух грошей між банками. Клік по банку розгортає його рахунки на цьому ж графіку."></div><svg class="wv-returns" data-wave-part="returns" aria-hidden="true"></svg></div><p class="wave-chart-empty" hidden>За цей період руху немає.</p></div><section class="wv-detail" data-wave-part="detail" aria-live="polite" hidden></section></section>`).join('');
+ const figures=id=>{const s=stats[id];if(!s||!s.links&&!s.fees.size)return '';const fees=[...s.fees].filter(([,n])=>n>0n).map(([currency,n])=>feeMoney(n.toString(),currency));return `<dl class="wv-figures">${id==='privat'?figure('Дохід',euro0(s.income.toString())):figure(id==='in'?'Дійшло в гаманці':'Повернулось у фіат',euro0(s.moved.toString()))}${figure('Комісії',fees.length?esc(fees.join(' · ')):'—','wv-fees')}</dl>`;};
+ // The three partitions (WAV-23) and overlapping cash lens (WAV-28) each keep their own interactions.
+ const flows=[...waveFlows,cashFlow].map(([id,title])=>`<section class="wv-flow" data-wave-flow="${id}" aria-labelledby="wave-title-${id}"><div class="wv-flow-head"><h3 id="wave-title-${id}" class="wv-flow-title">${title}</h3>${figures(id)}</div><div class="wv-canvas"><div class="wv-bar"><div class="wv-crumbs" data-wave-part="crumbs"></div><div class="wv-zoom" role="group" aria-label="Масштаб графіка"><button type="button" data-wave-zoom="out" aria-label="Зменшити">−</button><button type="button" data-wave-zoom="in" aria-label="Збільшити">+</button><button type="button" data-wave-zoom="reset" aria-label="Показати весь графік">Усе</button></div></div><div class="wv-keys" data-wave-part="keys" role="group" aria-label="Банки на графіку"></div><div class="wv-stage"><div id="wave-sankey-${id}" class="wave-sankey" role="img" aria-label="${title}: рух грошей між банками. Клік по банку розгортає його рахунки на цьому ж графіку."></div><svg class="wv-returns" data-wave-part="returns" aria-hidden="true"></svg></div><p class="wave-chart-empty" hidden>${id==='cash'?'Немає рухів із EUR-оцінкою для графіка. Наявні записи — нижче.':'За цей період руху немає.'}</p></div><section class="wv-detail" data-wave-part="detail" aria-live="polite" hidden></section>${id==='cash'?renderCashWaveEvidence(data):''}</section>`).join('');
  return `<div class="wv">${flows}</div>`;
 }
 /** Main view is institution-level; account identities remain intact in member links. */
@@ -135,8 +174,9 @@ export function waveSankeyOption(data,{root='',account='',query='',hidden=false,
  // A multi-leg transfer's junction joins its single receiving (or else single sending) account, so no technical «Розподіл» node appears.
  const junctionSide=new Map();{const sides=new Map();for(const l of f.links)for(const [end,other,side] of [[l.from,l.to,'to'],[l.to,l.from,'from']])if(end.startsWith('junction:')){const s=sides.get(end)??{from:new Set(),to:new Set()};s[side].add(other);sides.set(end,s);}for(const [j,s] of sides){const one=s.to.size===1?[...s.to][0]:s.from.size===1?[...s.from][0]:null;if(one)junctionSide.set(j,one);}}
  const normalize=id=>{if(id.startsWith('junction:')&&!detailLinks&&junctionSide.has(id))return normalize(junctionSide.get(id));if(id.startsWith('declared-bank:'))return detailLinks?id:within(id.slice(14));if(id.startsWith('boundary:')&&!accountMap.has(id)){const edgeBank=boundaryOf(id);return detailLinks?id:edgeBank?within(edgeBank):'unspecified:'+visualProvider(id.slice(9));}if(id.startsWith('source:root:')){const r=rs.get(id.slice(7));if(r)return r.kind==='salary'?detailLinks||r.id===root||open.has(payerOf(r))?`salary:${r.id}`:payerOf(r):`origin:${r.kind}:${['salary','external','investment'].includes(r.kind)?r.label:''}`;}if(id.startsWith('unknown:'))return detailLinks&&id.startsWith('unknown:entry:')?id:'unknown:recipient';if(id.startsWith('source:'))return 'unknown:source';return detailLinks||expandedAccount(id)?id:waveGraphIdentity(data,id);};
- const historical=new Set(data.graphScope?.historicalLinkIds??[]),inScope=l=>!scope||!data.graphScope||(scope==='history')===historical.has(l.id),flowOf=flow&&!detailLinks?waveFlowOf(data):null;
- const selected=(detailLinks??f.links.filter(l=>(l.inPeriod||root&&l.allocations.some(a=>a.rootId===root))&&inScope(l))).filter(l=>(!root||l.allocations.some(a=>a.rootId===root))&&(!account||l.from===account||l.to===account)&&(!needle||`${accountName(data,l.from)} ${accountName(data,l.to)}`.toLocaleLowerCase('uk-UA').includes(needle))&&(detailLinks||root||!l.entryIds.every(id=>minorIds.has(id)))&&(l.eurMinor!==null||hidden)&&(!flowOf||flowOf.get(l.id)===flow));
+ const historical=new Set(data.graphScope?.historicalLinkIds??[]),inScope=l=>!scope||!data.graphScope||(scope==='history')===historical.has(l.id),flowOf=flow&&flow!=='cash'&&!detailLinks?waveFlowOf(data):null,cashLinks=flow==='cash'&&!detailLinks?new Set(waveCashLinks(data).map(l=>l.id)):null;
+ const cashRoutes=cashLinks?new Set(f.links.filter(l=>cashLinks.has(l.id)&&l.inPeriod).map(l=>l.routeId)):null;
+ const selected=(detailLinks??f.links.filter(l=>(l.inPeriod||cashRoutes?.has(l.routeId)||root&&l.allocations.some(a=>a.rootId===root))&&(flow==='cash'||inScope(l)))).filter(l=>(!root||l.allocations.some(a=>a.rootId===root))&&(!account||l.from===account||l.to===account)&&(!needle||`${accountName(data,l.from)} ${accountName(data,l.to)}`.toLocaleLowerCase('uk-UA').includes(needle))&&(!cashLinks||cashLinks.has(l.id))&&(cashLinks||detailLinks||root||!l.entryIds.every(id=>minorIds.has(id)))&&(l.eurMinor!==null||hidden)&&(!flowOf||flowOf.get(l.id)===flow));
  const projected=selected.flatMap(l=>{
   const route=routeMap.get(l.routeId),es=l.entryIds.map(id=>entryMap.get(id)).filter(Boolean),source=es.find(e=>e.sourceRoute?.length>2),via=route?.intermediaries?.length===1?route.intermediaries[0]:null;
   let path=[l.from,l.to];
@@ -263,7 +303,7 @@ export function renderWaveExpansion(data,selection,{root=''}={}){
   const estimate=data.estimatedFlow?.estimates.find(c=>es.some(e=>e.id===c.receiptId));
   const tags=[kind?esc(kind):'',ls.some(l=>l.status==='owner_estimate')?'≈ Оціночний шлях':'',route?.intermediaries?.length?`через ${esc(route.intermediaries.join(' · '))}`:'',...(route?.costs??ls[0]?.costs??[]).map(c=>`${esc(costName[c.method]??c.method)} <span data-private>${esc(nativeMoney(c.minor,c.currency))}</span>`),ls.every(l=>!l.inPeriod)?'поза періодом':'',estimate?`Умовне отримання: ${day(estimate.conditionalDate)}${estimate.provenance==='owner_estimate'?' · сума приблизна зі слів власника':` · ${esc(estimate.rateSource??'довідковий курс')} від ${day(estimate.publicationDate)}`}`:''].filter(Boolean);
   const evidence=es.map(e=>`<p><time>${day(e.date)}</time> ${esc(accountName(data,e.accountId))} <span data-private>${esc(nativeMoney(e.amountMinor,e.currency,e.assetDecimals))}</span><small data-private>${esc(e.description)}${e.missing?' · '+esc(e.missing):''}</small>${e.sourceMoney&&(e.sourceMoney.currency!==e.currency||BigInt(e.sourceMoney.minor)!==(BigInt(e.amountMinor)<0n?-BigInt(e.amountMinor):BigInt(e.amountMinor)))?`<small>Сума операції у виписці: <span data-private>${esc(nativeMoney(e.sourceMoney.minor,e.sourceMoney.currency))}</span></small>`:''}<small>${e.sources.map(s=>`${esc(s.parser)} · рядок ${s.row}`).join(' · ')}</small></p>`).join('');
-  return {date,html:`<details class="wave-operation-path" data-wave-member="${esc(id)}"><summary><time>${day(date)}</time><span class="wv-op-route">${esc(sideName(debits,credits[0]?.origin??'Відправник не вказаний'))} → ${esc(sideName(credits,debits[0]?.counterpartyName??'Отримувача ще не зіставлено'))}${tags.map(t=>`<em>${t}</em>`).join('')}</span><b data-private>${esc(amount)}</b></summary><div class="wv-op-evidence">${evidence}</div></details>`};
+  return {date,html:`<details class="wave-operation-path" data-wave-member="${esc(id)}"><summary><time>${day(date)}</time><span class="wv-op-route">${esc(sideName(debits,credits.some(e=>e.cashSignal==='deposit')?'Готівка · джерело не підтверджене':credits[0]?.origin??'Відправник не вказаний'))} → ${esc(sideName(credits,debits.some(e=>e.declaredDestination==='cash'||e.cashIntent==='exchange'||e.cashSignal==='withdrawal')?'Готівка · отримання не підтверджене':debits[0]?.counterpartyName??'Отримувача ще не зіставлено'))}${tags.map(t=>`<em>${t}</em>`).join('')}</span><b data-private>${esc(amount)}</b></summary><div class="wv-op-evidence">${evidence}</div></details>`};
  }).sort((a,b)=>(b.date??'').localeCompare(a.date??''));
  const cards=rows.map(r=>r.html).join('');
  const adjustments=selection.kind==='bank'||selection.kind==='account'?data.entries.filter(e=>e.inPeriod&&e.presentation==='account_detail'&&(selection.kind==='account'?e.accountId===selection.id:data.accounts.some(a=>a.id===e.accountId&&institution(a)===selection.id))):[];
@@ -420,7 +460,7 @@ export function mountWaveSankey(data,options={}){
  const scope=data.graphScope?'current':'';
  const income=root?data.flow.links.find(l=>l.from===`source:${root}`)??data.flow.links.find(l=>l.allocations.some(a=>a.rootId===root)):null;
  let privacy=document.body.classList.contains('amounts-hidden');
- const flows=sections.map(section=>{const flow=section.dataset.waveFlow;return mountFlow(section,data,{root,flow,scope:()=>scope,hidden:()=>privacy,expanded:memory.expanded[flow]??[],remember:expanded=>{memory.expanded[flow]=expanded;},rootFlow:income?flowOf.get(income.id):''});});
+ const flows=sections.map(section=>{const flow=section.dataset.waveFlow,shown=flow==='cash'?{...data,flow:{...data.flow,links:waveCashLinks(data)}}:data;return mountFlow(section,shown,{root,flow,scope:()=>scope,hidden:()=>privacy,expanded:memory.expanded[flow]??[],remember:expanded=>{memory.expanded[flow]=expanded;},rootFlow:flow==='cash'&&root?'cash':income?flowOf.get(income.id):''});});
  const click=e=>{
   const b=e.target.closest?.('[data-wave-zoom],[data-wave-crumb],[data-wave-close],[data-wave-key],[data-wave-return],[data-wave-route],[data-wave-audit-open],[data-wave-audit-entry],[data-wave-audit-root],[data-wave-expand]');if(!b)return;
   if(b.hasAttribute('data-wave-audit-open')){const a=document.querySelector('#wave-mapping-audit');if(a){a.open=true;a.querySelector('summary')?.focus();}return;}
@@ -453,7 +493,7 @@ const euroCents=v=>{const n=BigInt(v),a=n<0n?-n:n;return (n<0n?'−':'')+'€'+(
  * reimbursement never reduces the bank it reached, even when it repays a purchase from another bank: with the unallocated
  * refunds it forms «Повернення», and paid − refunds equals the budget total. Each category keeps its own refunds for its details.
  */
-export function spendingFlow(rows,{refunds=0,category=c=>c,key=''}={}){
+export function spendingFlow(rows,{refunds=0,category=c=>c,color=()=>null,key=''}={}){
  const pairs=new Map(),byId=new Map(),returned=new Map();let refundMinor=BigInt(refunds??0);
  for(const r of rows??[]){
   const minor=BigInt(r.eur);byId.set(r.id,r);
@@ -465,7 +505,7 @@ export function spendingFlow(rows,{refunds=0,category=c=>c,key=''}={}){
  const links=[...pairs.values()];
  const sums=pick=>{const m=new Map();for(const l of links)m.set(pick(l),(m.get(pick(l))??0n)+l.minor);return [...m];};
  const order=(a,b)=>a.minor===b.minor?a.label.localeCompare(b.label,'uk'):a.minor>b.minor?-1:1;
- const categories=sums(l=>l.category).map(([id,minor])=>({id,label:String(category(id)??id),minor,refundMinor:returned.get(id)?.minor??0n,refundIds:returned.get(id)?.rowIds??[]})).sort(order);
+ const categories=sums(l=>l.category).map(([id,minor])=>({id,label:String(category(id)??id),color:color(id)??null,minor,refundMinor:returned.get(id)?.minor??0n,refundIds:returned.get(id)?.rowIds??[]})).sort(order);
  // Each source faces the categories it pays: the payment-weighted mean position of its categories, so the payer of the top category (rent) sits at the top.
  const position=new Map(categories.map((c,i)=>[c.id,BigInt(i)])),weight=new Map();
  for(const l of links)weight.set(l.source,(weight.get(l.source)??0n)+l.minor*position.get(l.category));
@@ -493,9 +533,10 @@ export function spendingSankeyOption(model,{hidden=false,viewportWidth=950,focus
   return {show:true,position:left?'left':'right',distance:8,formatter,width:box,overflow:'truncate',...(left?{align:'right'}:{}),rich};
  };
  // ECharts takes a node `id` as its identity, so the source or category key travels as `ref`.
- const nodes=[...model.sources.map(s=>({name:'s:'+s.id,kind:'source',ref:s.id,label:label(s,true),itemStyle:{color:s.color,borderWidth:0,borderRadius:3}})),...model.categories.map(c=>({name:'c:'+c.id,kind:'category',ref:c.id,label:label(c,false),itemStyle:{color:'#3f5a67',borderWidth:0,borderRadius:3}}))];
+ const nodes=[...model.sources.map(s=>({name:'s:'+s.id,kind:'source',ref:s.id,label:label(s,true),itemStyle:{color:s.color,borderWidth:0,borderRadius:3}})),...model.categories.map(c=>({name:'c:'+c.id,kind:'category',ref:c.id,label:label(c,false),itemStyle:{color:c.color??'#3f5a67',borderWidth:0,borderRadius:3}}))];
  // Hidden amounts give every ribbon the same width, so geometry keeps no monetary size.
- const links=model.links.map(l=>({source:'s:'+l.source,target:'c:'+l.category,value:hidden?1:Number(l.minor)/100,key:l.key,lineStyle:{color:sourceMap.get(l.source).color,opacity:lit?lit.has(l.key)?.82:.1:.46}}));
+ // UIN-04: with category colours a ribbon runs from its source's colour to its category's.
+ const links=model.links.map(l=>({source:'s:'+l.source,target:'c:'+l.category,value:hidden?1:Number(l.minor)/100,key:l.key,lineStyle:{color:categoryMap.get(l.category)?.color?'gradient':sourceMap.get(l.source).color,opacity:lit?lit.has(l.key)?.82:.1:.46}}));
  const tooltip=p=>{
   const d=p.data??{};
   if(p.dataType==='edge'){const l=linkMap.get(d.key);return l?clean(`${sourceMap.get(l.source).label} → ${categoryMap.get(l.category).label}${hidden?'':'\n'+money(l.minor.toString())}\n${spendCount(l.rowIds.length)}\nНатисни — операції`):'';}

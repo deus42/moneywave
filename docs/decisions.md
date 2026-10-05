@@ -345,6 +345,33 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Architecture/privacy:** fixed host-only CSPX.L adjusted-close history (existing Yahoo public provider), official ECB USD/EUR and Eurostat EA21 all-items HICP are admitted as public-only cached references. No private data in requests, credentials, container egress, automatic refresh or financial-store changes. A parameter-free cache read extends the existing attach channel; explicit local refresh preserves the previous valid cache on failure.
 - **IBKR PDF:** a separate parameter-free host read checks the stored source hash, extracts the existing PDF through stdin to the installed local pdftotext, and returns bounded cumulative trade summaries through the existing private channel. No arbitrary command, filename or payload is accepted. Summaries are memory-cached by source hash; dates of executions remain unavailable.
 
+## MW-048: UI v2 — five chapters and laconic pages
+
+- **Authorization:** the owner asked on 2026-09-27 to optimize the pages and the menu, noting that trips and purchases are sub-sections of the budget. On 2026-09-29 they approved the v2 mockup («роби»).
+- **Decision:** implement [UIV-01–04](specs/ui-v2.md) step by step: five header chapters with Категорії/Поїздки/Покупки as tabs of Бюджет and an icon bottom bar on phones; then a detail panel, Cash, and trips/purchases in the overview's card grammar. This merge supersedes the seven-chapter list of MW-030 and the 2026-09-27 mobile-tab wording under MW-043; `/events` and `/purchases` stay canonical paths.
+- **Boundary:** presentation only. It keeps every function, route, calculation, privacy rule and data boundary; no new provider, API, migration or financial mutation. Steps that need new read projections (Cash markers) specify them before implementation.
+
+## MW-049: MoneyWave Next — a bolder bright visual language
+
+- **Authorization:** after the 2026-09-30 site-wide design audit the owner accepted its proposals («це все добре») and asked for the whole design «некст левел»; on the same day they approved the clickable «MoneyWave Next» prototype on invented data («давай зроби так все класно»).
+- **Decision:** implement [UIN-01–08](specs/ui-next.md) in releases: one token set in `theme.css`, a sticky translucent header with chapter pills and a floating phone capsule, category colour/icon identity, Net Worth with its history as one block and the Waves diagrams behind a switch, Budget and Operations layouts that never reflow, the remaining pages, reports and forms in the same grammar, and waiting states (no re-read on chapter switches, skeletons, faster savings).
+- **Boundary:** presentation and read-path reuse only. Every chapter, element, chart detail, route, calculation, privacy rule and data boundary stays; the theme stays bright; no new provider, external request, migration or financial mutation. OVR-01's row-alignment rule and OVR-05's diagram order are amended by UIN-04 when it ships.
+
+## MW-050: Manual account status and local statement archive
+
+- **Authorization:** 2026-10-03; the owner requested one account update page, new statement uploads, secure storage and a duplicate under repo data.
+- **Decision:** [AU-01–03](specs/account-updates.md) reuses host SQLCipher import artifacts and append-only encrypted history for upload receipts, without a schema migration. Both exact copies must pass readback; backups precede writes. Archived-only artifacts do not change financial fingerprints. The established preview/import path may later adopt the artifact bytes.
+- **Boundary:** source dates, upload times and declared statement dates remain separate. Ledger import/report-refresh scope is pending the owner choice; archival alone leaves all financial state unchanged. No cloud, new provider, public route or container filesystem access.
+- **Follow-up 2026-10-03:** AU-04–06 groups accounts compactly by bank and automatically archives on file selection. Server detection uses imported evidence, parser identities or existing explicit Wise/Revolut bindings, including consolidated Revolut format metadata. Prior archival receipts and caller selections never determine identity. Ambiguity blocks saving; no manual matching UI. Legacy archive corrections append before/after receipts after backup; financial evidence remains unchanged. Detection is read-only. Existing adapter code is bundled locally into the immutable native host release; no key, identifier hashes or parser service enters the container.
+
+- **MW-050 follow-up, AU-07:** a single statement with several uniquely recognized owned accounts is archived once with an account set and shown beside every affected account. Conflicting or missing personal identities still stop automatic archival. No source splitting, new ownership or financial import.
+
+- **MW-050 follow-up, AU-08 (2026-10-04):** replace bank sections with one compact table. Bank, account, currency and source date sort from their headers; default bank order keeps related rows together, other sorts apply globally. Preserve automatic upload, source precision, pending receipt disclosure and all archival/data boundaries.
+
+- **MW-050 correction (2026-10-04):** the owner prefers the preceding version. Withdraw AU-08 and restore the AU-05 bank-grouped layout and controls. Automatic detection, multi-account archival and every data boundary remain unchanged.
+
+- **MW-050 follow-up, AU-09 (2026-10-04):** the owner requests transaction processing after upload, real progress and automatic account-date refresh, and removes all receipt clutter from account rows. Reuse deterministic imports with existing bindings, verified backup and atomic readback. Fixed native host processing/status commands use a separate native connection; encrypted audit metadata records outcomes. No real backlog processing on deploy, external categorization, schema change or report replacement.
+
 ## MW-051: Cash ledger outside the budget
 
 - **Authorization:** owner request of 2026-10-05 («Готівка: треба переробити нормально») and answers the same day: cash stays outside the budget, the gym is a regular cash expense, month-end balances are entered in MoneyWave.

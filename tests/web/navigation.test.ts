@@ -109,7 +109,9 @@ it('intercepts only ordinary primary clicks and keeps native links available bef
  expect(shouldNavigateInPlace({button:0})).toBe(true);
  for(const event of [{button:1},{button:2},{button:0,metaKey:true},{button:0,ctrlKey:true},{button:0,shiftKey:true},{button:0,altKey:true},{button:0,defaultPrevented:true}])expect(shouldNavigateInPlace(event)).toBe(false);
  const html=readFileSync('src/web/index.html','utf8'),nav=html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/u)![1];
- for(const page of Object.keys(routeOptions.pages))expect(nav).toContain(`<a href="/${page}" data-page="${page}">`);
+ // Five header chapters (owner, 2026-09-29, UIV-01); Поїздки and Покупки are rendered as Бюджет tabs.
+ for(const page of ['overview','investments','budget','transactions','cash'])expect(nav).toContain(`<a href="/${page}" data-page="${page}">`);
+ for(const page of ['events','purchases'])expect(nav).not.toContain(`data-page="${page}"`);
  expect(nav).not.toContain('/waves');
  expect(nav).not.toContain('<button');expect(nav).not.toContain('disabled');
 });

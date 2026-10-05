@@ -8,6 +8,7 @@ import {WorkspaceStore,ledgerFingerprint} from '@/server/workspace/store';
 import {effectiveRows,reportSchema,summary} from '@/server/workspace/model';
 import {cashFacts,cashOutflows,recurringOccurrences,type CashRecurring} from '@/server/workspace/cash-ledger';
 import {FinanceCenters} from '@/server/read-model/finance-centers';
+import {budgetOutliers} from '@/server/workspace/budget-outliers';
 
 // CSH-02/03/06 (synthetic only): regular cash expenses, owner month-end balances and their journal.
 const now=()=>new Date('2090-03-12T12:00:00Z'),today='2090-03-12';
@@ -59,6 +60,7 @@ describe('cash ledger mutations (synthetic only)',()=>{
    ['cash-recurring:synthetic-gym:2090-01','2090-01-31',4000,'cash_only','Готівка EUR'],['cash-recurring:synthetic-gym:2090-02','2090-02-28',4000,'cash_only','Готівка EUR']]);
   const view=summary(w.report,w.state,'2090');
   expect(view.net).toBe(2000);expect(view.categories.find(c=>c.category==='Кава')?.actual).toBe(2000);
+  expect(budgetOutliers(w.report,w.state,{from:'2090-01-01',to:'2090-12-31'},today).items.some(i=>i.id.startsWith('cash'))).toBe(false);
   expect((await eur()).nativeMinor).toBe('2000');expect((await eur('2090-01-30')).nativeMinor).toBe('10000');
   expect(await ledgerFingerprint(db)).toBe(fingerprint);
  });

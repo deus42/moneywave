@@ -169,9 +169,9 @@ describe('Sankey contracts',()=>{
    expect(o.waveLayout.returnLinks).toHaveLength(1);
   }
   const html=invoke('renderFlowWaves(data)',{data}) as string;
-  // Three Sankeys, each with its own graph, return overlay, collapse chips, keyboard route and details.
-  for(const flow of ['in','out','privat']){expect(html).toContain(`id="wave-sankey-${flow}"`);expect(html).toContain(`data-wave-flow="${flow}"`);}
-  for(const part of ['returns','crumbs','keys','detail'])expect(html.split(`data-wave-part="${part}"`)).toHaveLength(4);
+  // Three route partitions plus the cash lens, each with its own graph, controls and details.
+  for(const flow of ['in','out','privat','cash']){expect(html).toContain(`id="wave-sankey-${flow}"`);expect(html).toContain(`data-wave-flow="${flow}"`);}
+  for(const part of ['returns','crumbs','keys','detail'])expect(html.split(`data-wave-part="${part}"`)).toHaveLength(5);
   expect(html).not.toContain('data-wave-scope');expect(html).not.toContain('wave-coverage');
   expect(invoke('renderWaveExpansion(data,{kind:"root",id:"root:pay1"})',{data})).not.toContain('wave-expanded-chart');
  });

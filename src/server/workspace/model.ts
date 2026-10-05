@@ -114,7 +114,7 @@ export const mutationSchema = z.discriminatedUnion('action', [
   z.object({action:z.literal('operationSplit'),revision:z.number().int().nonnegative(),id,split:operationSplitSchema.nullable()}),
   budgetSchema.safeExtend({ action: z.literal('budget'), revision: z.number().int().nonnegative() }),
   z.object({action:z.literal('budgetPeriods'),revision:z.number().int().nonnegative(),category:text,periods:budgetPeriodsSchema}),
-  rowCorrection.safeExtend({ action: z.literal('row'), revision: z.number().int().nonnegative(), id }),
+  rowCorrection.safeExtend({ action: z.literal('row'), revision: z.number().int().nonnegative(), id, tripId:id.nullable().optional() }),
   z.object({ action: z.literal('categoryName'), revision: z.number().int().nonnegative(), category: text, name: text }),
   z.object({ action: z.literal('collection'), revision: z.number().int().nonnegative(), collection: collectionSchema }),
   z.object({ action: z.literal('deleteCollection'), revision: z.number().int().nonnegative(), id }),
@@ -400,6 +400,20 @@ export function changeState(report: WorkspaceReport, state: WorkspaceState, muta
     const type = mutation.operationType ?? (previous?.excluded===mutation.excluded ? previous.operationType : undefined);
     if (type==='cash_fx' && (row.eur<=0 || row.purchaseId)) throw new Error('CASH_FX_REQUIRES_DEBIT');
     next.overrides[mutation.id] = { category: mutation.category, ...(mutation.name===undefined?{}:{name:mutation.name}), note: mutation.note, excluded: mutation.excluded, ...(type?{operationType:type}:{}) };
+    if (mutation.tripId !== undefined) {
+      const owner = next.collections.find(c=>c.kind!=='purchase'&&c.rowIds.includes(row.id));
+      const target = mutation.tripId===null ? undefined : next.collections.find(c=>c.id===mutation.tripId&&c.kind!=='purchase');
+      if (mutation.tripId!==null&&!target) throw new Error('COLLECTION_NOT_FOUND');
+      if (owner?.id!==target?.id) {
+        if (owner?.payments?.some(p=>p.linkedRowId===row.id)) throw new Error('PAYMENT_LINK_LOCKED');
+        if (target && (mutation.excluded||row.unresolved||row.eur===0||next.operationSplits?.[row.id]||effectiveRows(report,next).find(r=>r.id===row.id)?.excluded)) throw new Error('LINK_INELIGIBLE');
+        next.collections=next.collections.map(c=>c.kind!=='purchase'?{...c,rowIds:c.rowIds.filter(id=>id!==row.id)}:c);
+        if (target) {
+          const current=next.collections.find(c=>c.id===target.id)!;
+          next.collections=changeState(report,next,{action:'collection',revision:mutation.revision,collection:{...current,rowIds:[...current.rowIds,row.id]}}).collections;
+        }
+      }
+    }
     // Linked reimbursements follow the purchase category, even when received in a later month.
     for (const r of report.rows.filter(r => r.purchaseId === mutation.id)) {
       next.overrides[r.id] = { ...next.overrides[r.id], category: mutation.category, note: next.overrides[r.id]?.note ?? '', excluded: mutation.excluded, operationType:mutation.excluded?'excluded':'expense' };

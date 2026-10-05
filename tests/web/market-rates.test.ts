@@ -17,6 +17,8 @@ describe('public market ticker',()=>{
  it('keeps pair units, source/date and decimals separate from financial amounts',()=>{
   const html=strip([item,{...item,base:'NEAR',quote:'USDT',rate:'3',source:'Binance',asOf:'2090-05-16T12:00:00.000Z'}]);
   expect(html).toContain('USD<span> / UAH');expect(html).toContain('NEAR<span> / USDT');expect(html).toContain('50,125');expect(html).toContain('3,00');expect(html).toContain('НБУ · 16.05.2090');
+  // UIN-02: one visible line per quote; the source and date stay in the quote's title and its screen-reader line.
+  expect(html).toContain('role="listitem" title="НБУ · 16.05.2090"');expect(html).toContain('<div class="market-quote-meta">НБУ · 16.05.2090</div>');
  });
  it('keeps missing and older quotes explicit and exposes an accessible busy button',()=>{
   const html=strip([{...item,rate:null,asOf:null},{...item,stale:true,asOf:'2090-05-15'}],true);

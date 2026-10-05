@@ -74,8 +74,11 @@ export function savingsBridge(input: { remainder: number | null; unknown: number
   };
 }
 
-/** Read-only: balances on the day before the period and at each month end, compared with the period cash flow. */
-export async function savingsView(centers: Pick<FinanceCenters, 'capital'>, report: WorkspaceReport, state: WorkspaceState, period: string, today: string) {
+/**
+ * Read-only: balances on the day before the period and at each month end, compared with the period cash flow.
+ * Without months (UIN-08) only the period's two balances are read: the overview line needs the period bridge alone.
+ */
+export async function savingsView(centers: Pick<FinanceCenters, 'capital'>, report: WorkspaceReport, state: WorkspaceState, period: string, today: string, { months: withMonths = true }: { months?: boolean } = {}) {
   const data = summary(report, state, period, today);
   if (!data.availableRange) return { period: data.period, from: null, to: null, startAsOf: null, endAsOf: null, accounts: [], bridge: null, months: [] };
   const views = new Map<string, CapitalView>();
@@ -89,7 +92,7 @@ export async function savingsView(centers: Pick<FinanceCenters, 'capital'>, repo
   const accounts = accountSavings(start, end);
   const bridge = savingsBridge({ remainder: data.manualOnly ? null : data.remainder, unknown: data.unknown, fx: data.fx }, accounts);
   const months = [];
-  for (const month of data.months) {
+  for (const month of withMonths ? data.months : []) {
     const monthFrom = later(`${month.month}-01`, from), monthTo = earlier(monthEnd(month.month), to);
     if (monthFrom > monthTo) continue;
     const values = summary(report, state, month.month, today);

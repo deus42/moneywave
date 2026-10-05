@@ -5,6 +5,7 @@ Everything in this directory is ignored except this guide. Do not force-add fina
 Local-only layout:
 
 - `data/imports/`: immutable source statements and exports.
+- `data/imports/uploads/`: owner-only content-addressed duplicates of statement uploads. Exact original bytes also live in SQLCipher. A saved upload awaits the established preview/import flow; it does not create transactions or advance processed coverage.
 - `data/runtime/`: active local databases and application state.
 - `data/exports/`: derived reports and user exports.
 - `data/backups/`: verified recovery copies created before broad changes.

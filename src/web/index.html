@@ -9,6 +9,8 @@
 <link rel="apple-touch-icon" href="/moneywave-mark.png">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/investments.css">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/account-updates.css">
 <script src="/vendor/echarts.min.js" defer></script>
 <script src="/app.js" type="module"></script>
 </head>
@@ -19,16 +21,15 @@
     <div class="header-inner">
       <a class="brand" href="/overview" data-page="overview" aria-label="MoneyWave — Огляд"><img class="brand-logo" src="/moneywave-mark.png" width="38" height="38" alt="">MoneyWave</a>
       <nav class="nav" aria-label="Розділи">
-        <a href="/overview" data-page="overview">Огляд</a>
-        <a href="/investments" data-page="investments">Інвестиції</a>
-        <a href="/budget" data-page="budget">Бюджет</a>
-        <a href="/events" data-page="events">Поїздки</a>
-        <a href="/purchases" data-page="purchases">Покупки</a>
-        <a href="/transactions" data-page="transactions">Операції</a>
-        <a href="/cash" data-page="cash">Готівка</a>
+        <a href="/overview" data-page="overview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/></svg><span>Огляд</span></a>
+        <a href="/investments" data-page="investments"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 18 5-6 4 3 7-8"/><path d="M15 7h5v5"/></svg><span>Інвестиції</span></a>
+        <a href="/budget" data-page="budget"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l6 4"/></svg><span>Бюджет</span></a>
+        <a href="/transactions" data-page="transactions"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"/></svg><span>Операції</span></a>
+        <a href="/cash" data-page="cash"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/></svg><span>Готівка</span></a>
       </nav>
       <div id="periods"></div>
       <div class="header-tools">
+        <a class="account-page-link" href="/accounts" data-page="accounts" aria-label="Рахунки — оновлення виписок" title="Рахунки — оновлення виписок"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M5 9v10M10 9v10M14 9v10M19 9v10M3 21h18M12 3 3 7v2h18V7z"/></svg><span>Рахунки</span></a>
         <button class="history-button" id="history" disabled aria-label="Історія правок" title="Історія правок"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7.5V12l3 2"/></svg></button>
         <button class="privacy-button" id="amount-privacy" type="button" aria-label="Приховати суми" title="Приховати суми" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button>
       </div>
@@ -42,7 +43,8 @@
       </div>
       <div id="page-heading"></div>
     </div>
-    <div id="screen" aria-live="polite"><p class="empty">Завантаження…</p></div>
+    <div id="screen" aria-live="polite"><div class="mw-skeleton" aria-hidden="true"><div><i></i><i></i><i class="mw-hero"></i></div><div><i></i><i></i><i class="mw-hero"></i></div><div><i></i><i class="mw-area"></i></div></div><p class="mw-status">Завантаження…</p></div>
+    <aside id="page-aside" aria-label="Підсумок" hidden></aside>
     <section id="detail-page" class="detail-page" aria-labelledby="detail-title" hidden></section>
 
   </main>

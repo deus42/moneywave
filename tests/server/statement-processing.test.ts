@@ -1,0 +1,99 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {mkdtemp,readFile,realpath,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {openEncryptedDatabase,type EncryptedDatabase} from '@/server/db/database';
+import {applyMigrations} from '@/server/db/migrations';
+import {WorkspaceStore} from '@/server/workspace/store';
+import {reportSchema} from '@/server/workspace/model';
+import {hmacIdentifier} from '@/domain/privacy';
+import {deriveIdentifierHmacKey} from '@/server/secrets/key-derivation';
+import {AccountStatements,backupBeforeStatement} from '../../scripts/account-statements';
+import {detectStatementAccount} from '../../scripts/statement-account-detection';
+import {processStatement,readStatementProgress,type StatementProgress} from '../../scripts/statement-processing';
+import {workbookFromRows} from '../helpers/workbook';
+import {createWorkspaceServer} from '@/server/workspace/http';
+import {FinanceCenters} from '@/server/read-model/finance-centers';
+const key=Buffer.alloc(32,61),identifierKey=deriveIdentifierHmacKey(key);
+const headers=['Дата i час операції','Деталі операції','MCC','Сума в валюті картки (UAH)','Сума в валюті операції','Валюта','Курс','Сума комісій (UAH)','Сума кешбеку (UAH)','Залишок після операції'];
+const english=['Date and time','Description','MCC','Card currency amount, (UAH)','Operation amount','Operation currency','Exchange rate','Commission, (UAH)','Cashback amount, (UAH)','Balance'];
+const row=(day:number)=>[`${String(day).padStart(2,'0')}.01.2090 12:00:00`,'SYNTHETIC',4829,10,10,'UAH',1,0,0,day*10];
+const workbook=(days=[1,2],identity='A')=>workbookFromRows([[`Рахунок: SYNTHETIC-${identity}`],[`Інформація по картці: SYNTHETIC-CARD-${identity}`],headers,...days.map(row)]);
+const csv=(en=false,days=[2,3])=>Buffer.from([(en?english:headers),...days.map(row)].map(r=>r.map(c=>`"${String(c).replaceAll('"','""')}"`).join(',')).join('\n'));
+describe('automatic statement processing',()=>{
+ let directory:string,db:EncryptedDatabase,store:WorkspaceStore,archive:AccountStatements;
+ const backup=vi.fn(async()=>{});
+ beforeEach(async()=>{
+  directory=await mkdtemp(join(await realpath(tmpdir()),'moneywave-processing-'));db=await openEncryptedDatabase(join(directory,'synthetic.db'),key);await applyMigrations(db);
+  await db.run("INSERT INTO providers(id,code,display_name) VALUES('provider-monobank','monobank','Synthetic monobank')");
+  for(const id of ['A','B']){
+   await db.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name,identifier_hmac) VALUES(?,'provider-monobank','PERSONAL','current','UAH',?,?)",[id,`SYNTHETIC ${id}`,hmacIdentifier(`SYNTHETIC-${id}`,identifierKey)]);
+   await db.run("INSERT INTO account_instruments(id,account_id,instrument_kind,identifier_hmac,masked_display) VALUES(?,?,'card',?,'SYNTHETIC')",[`card-${id}`,id,hmacIdentifier(`SYNTHETIC-${id}:SYNTHETIC-CARD-${id}`,identifierKey)]);
+  }
+  store=new WorkspaceStore(db);await store.seed(reportSchema.parse({version:1,coverage:{start:'2090-01-01',end:'2090-01-01',generatedAt:'2090-01-01T00:00:00Z'},ledgerDigest:'synthetic',sources:[],rows:[],months:[{month:'2090-01',income:0,tax:0,bank:0,fx:0,grossSpending:0,netSpending:0,partial:false}],plan:{},collections:[]}));
+  backup.mockReset();backup.mockImplementation(()=>backupBeforeStatement({database:db,directory:join(directory,'backups'),key,openDatabase:openEncryptedDatabase}));
+  archive=new AccountStatements({database:db,copyDirectory:join(directory,'uploads'),now:()=>new Date('2090-02-01T00:00:00Z'),backup,identify:bytes=>detectStatementAccount(db,bytes,key)});
+ });
+ afterEach(async()=>{await db.close();await rm(directory,{recursive:true,force:true});});
+ async function save(bytes:Buffer,extension='xlsx'){return archive.save({filename:`SYNTHETIC.${extension}`,revision:(await archive.read()).revision},bytes);}
+ async function process(artifactId:string,onProgress:(p:StatementProgress)=>void=()=>{}){return processStatement({database:db,key,artifactId,backup,onProgress});}
+ it('commits counted progress, both exact source copies, source dates and revision without replacing report/overlay',async()=>{
+  const bytes=workbook(),saved=await save(bytes),before=await store.read(),events:StatementProgress[]=[];
+  const result=await process(saved.receipt.artifactId,p=>events.push(p));
+  expect(result).toMatchObject({status:'complete',completed:2,total:2,created:2,warnings:0});
+  expect(events.filter(p=>p.phase==='importing').map(p=>p.completed)).toEqual([0,1,2]);expect(events.at(-1)?.status).toBe('complete');
+  const after=await store.read();expect(after.revision).toBe(before.revision+1);expect(after.report).toEqual(before.report);expect(after.state).toEqual(before.state);
+  expect((await archive.read()).accounts.find(a=>a.id==='A')?.dataThrough).toBe('2090-01-02');expect(await readStatementProgress(db)).toEqual(result);
+  expect((await readFile(join(directory,'uploads',saved.receipt.sha256+'.xlsx'))).equals(bytes)).toBe(true);
+  expect((await db.get<{bytes:Buffer}>('SELECT encrypted_bytes AS bytes FROM import_artifacts WHERE id=?',[saved.receipt.artifactId]))?.bytes.equals(bytes)).toBe(true);
+  expect(await archive.save({filename:'RENAMED.xlsx',revision:0},bytes)).toMatchObject({duplicate:true});expect((await store.read()).revision).toBe(after.revision);
+  expect(await process(saved.receipt.artifactId)).toMatchObject({status:'complete',created:0});expect(await db.all('SELECT id FROM ledger_entries')).toHaveLength(2);
+  await expect(store.mutate({action:'undo',revision:after.revision})).rejects.toThrow('NOTHING_TO_UNDO');
+ });
+ it.each([false,true])('binds metadata-free CSV language=%s by exact evidence, deduplicates overlap and imports new rows',async en=>{
+  expect((await archive.detect({filename:'SYNTHETIC.csv'},csv(en))).status).toBe('unmatched');
+  const prior=await save(workbook());expect((await process(prior.receipt.artifactId)).status).toBe('complete');
+  const changes=await db.get('SELECT total_changes() AS n');expect(await archive.detect({filename:'wrong-bank.csv'},csv(en))).toMatchObject({status:'matched',accountId:'A',basis:'existing_binding'});expect(await db.get('SELECT total_changes() AS n')).toEqual(changes);
+  const saved=await save(csv(en),'csv');expect(await process(saved.receipt.artifactId)).toMatchObject({status:'complete',created:1,total:2});expect(await db.all('SELECT id FROM ledger_entries')).toHaveLength(3);
+  expect((await archive.read()).accounts.find(a=>a.id==='A')?.dataThrough).toBe('2090-01-03');
+  const unknown=Buffer.from(csv(en).toString().replaceAll('4829','5999'));expect((await archive.detect({filename:'SYNTHETIC.csv'},unknown)).status).toBe('unmatched');
+ });
+ it('refuses conflicting CSV anchors, malformed rows and formulas',async()=>{
+  for(const id of ['A','B']){const saved=await save(workbook([1,2],id));expect((await process(saved.receipt.artifactId)).status).toBe('complete');}
+  expect((await archive.detect({filename:'SYNTHETIC.csv'},csv())).status).toBe('ambiguous');
+  expect((await archive.detect({filename:'SYNTHETIC.csv'},Buffer.from(csv().toString().replaceAll('SYNTHETIC','=1+1')))).status).toBe('unsupported');
+ });
+ it('keeps archive on backup failure and retries without ledger changes',async()=>{
+  const saved=await save(workbook());backup.mockRejectedValueOnce(new Error('STATEMENT_BACKUP_FAILED'));
+  expect(await process(saved.receipt.artifactId)).toMatchObject({status:'failed',error:'STATEMENT_BACKUP_FAILED'});expect(await db.all('SELECT id FROM ledger_entries')).toHaveLength(0);
+  expect(await process(saved.receipt.artifactId)).toMatchObject({status:'complete'});
+ });
+ it('rolls back the whole ledger import when readback fails and persists retryable failure',async()=>{
+  const saved=await save(workbook()),original=db.all.bind(db),before=(await archive.read()).revision;
+  const read=vi.spyOn(db,'all').mockImplementation(async(sql,p)=>sql.startsWith('SELECT s.source_row_number AS line,s.row_state')?[]:original(sql,p));
+  expect(await process(saved.receipt.artifactId)).toMatchObject({status:'failed',error:'STATEMENT_PROCESSING_READBACK'});read.mockRestore();
+  expect(await db.all('SELECT id FROM ledger_entries')).toHaveLength(0);expect(await db.all('SELECT id FROM source_records')).toHaveLength(0);expect((await archive.read()).revision).toBe(before);expect(await readStatementProgress(db)).toMatchObject({status:'failed'});
+  expect(await process(saved.receipt.artifactId)).toMatchObject({status:'complete',created:2});
+ });
+ it('marks an unfinished journal as interrupted after restart',async()=>{
+  const saved=await save(workbook());await db.run("INSERT INTO audit_events(id,event_code,entity_type,entity_id,safe_details_json) VALUES('synthetic-job','STATEMENT_PROCESSING','import_artifact',?,?)",[saved.receipt.artifactId,JSON.stringify({artifactId:saved.receipt.artifactId,status:'running',phase:'importing',completed:1,total:2})]);
+  expect(await readStatementProgress(db)).toMatchObject({status:'interrupted',error:'STATEMENT_PROCESSING_INTERRUPTED'});
+ });
+ it('returns a background job, keeps reads responsive, rejects competing writes and protects retry endpoints',async()=>{
+  let resume!:()=>void;const paused=new Promise<void>(r=>{resume=r;});
+  const source=Object.assign(archive,{processing:()=>readStatementProgress(db),process:async(artifactId:string,onProgress:(p:StatementProgress)=>void)=>{await paused;return process(artifactId,onProgress);}});
+  const server=createWorkspaceServer({store,statements:source,centers:new FinanceCenters(db),staticDirectory:resolve('src/web'),sourceCurrent:true});await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
+  try{
+   const address=server.address();if(!address||typeof address==='string')throw new Error('SYNTHETIC');const origin=`http://127.0.0.1:${address.port}`;
+   const page=await fetch(origin+'/accounts'),cookie=page.headers.getSetCookie()[0].split(';')[0],workspace=await(await fetch(origin+'/api/workspace',{headers:{Cookie:cookie}})).json();
+   const headers={Cookie:cookie,Origin:origin,'Content-Type':'application/octet-stream','X-Moneywave-Csrf':workspace.csrf,'X-Moneywave-Statement':encodeURIComponent(JSON.stringify({filename:'SYNTHETIC.xlsx',revision:0}))};
+   const upload=await fetch(origin+'/api/account-statements',{method:'POST',headers,body:new Uint8Array(workbook())}),value=await upload.json();expect(upload.status).toBe(200);expect(value.processing.status).toBe('running');
+   expect((await fetch(origin+'/api/accounts',{headers:{Cookie:cookie}})).status).toBe(200);
+   expect((await fetch(origin+'/api/account-statements',{method:'POST',headers,body:new Uint8Array(workbook())})).status).toBe(409);
+   const retryHeaders={...headers,'Content-Type':'application/json'};
+   expect((await fetch(origin+'/api/account-statements/process',{method:'POST',headers:{...retryHeaders,'X-Moneywave-Csrf':''},body:JSON.stringify({artifactId:value.receipt.artifactId})})).status).toBe(403);
+   expect((await fetch(origin+'/api/account-statements/process',{method:'POST',headers:retryHeaders,body:JSON.stringify({artifactId:'../../synthetic'})})).status).toBe(400);
+   resume();await vi.waitFor(async()=>expect((await(await fetch(origin+'/api/account-statements/progress',{headers:{Cookie:cookie}})).json()).processing.status).toBe('complete'));
+  }finally{resume();await new Promise<void>(r=>server.close(()=>r()));}
+ });
+});

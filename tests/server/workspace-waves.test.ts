@@ -21,6 +21,14 @@ beforeEach(async()=>{root=await mkdtemp(join(tmpdir(),'moneywave-waves-'));db=aw
 afterEach(async()=>{await db.close();await rm(root,{recursive:true,force:true});});
 
 describe('complete Waves read model',()=>{
+ it('exposes a cash-purchase overlay as presentation intent without inferring a receipt or changing records',async()=>{
+  await entry('synthetic-fx','a','-12000','transfer_out');
+  const r=report(),state=initialState(r);state.overrides['synthetic-fx']={operationType:'cash_fx',category:'synthetic',note:'',excluded:true};
+  const before=await db.all('SELECT * FROM ledger_entries'),result=await read('2090-02-01','2090-02-28',r,state);
+  expect(result.entries.find(e=>e.id==='synthetic-fx')).toMatchObject({cashIntent:'exchange',amountMinor:'-12000'});
+  expect(result.entries.filter(e=>e.accountId==='cash')).toHaveLength(0);expect(result.estimatedFlow).toBeUndefined();
+  expect(await db.all('SELECT * FROM ledger_entries')).toEqual(before);
+ });
  it('exposes the canonical dated balance separately from transfer volume without a write',async()=>{
   await entry('in','a','70000','transfer_in');await entry('out','a','-10000');
   await db.run("INSERT INTO balance_snapshots(id,account_id,balance_minor,currency,observed_at,evidence_kind) VALUES('synthetic-close','a',54321,'EUR','2090-02-10','statement')");

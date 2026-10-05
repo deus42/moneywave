@@ -71,7 +71,7 @@ async function run() {
   const oldLedger=await db.all<{id:string;data:string}>("SELECT id, json_array(account_id,CAST(amount_minor AS TEXT),currency,direction,occurred_at,private_description) AS data FROM ledger_entries");
   for(const plan of plans) {
    if(hash(await readFile(plan.path))!==plan.sha)throw new Error('FOREIGN_SOURCE_CHANGED');
-   const existing=await db.get<{id:string}>('SELECT id FROM import_artifacts WHERE sha256=?',[plan.sha]);
+   const existing=await db.get<{id:string}>("SELECT id FROM import_artifacts WHERE sha256=? AND parser_kind <> 'statement_upload'",[plan.sha]);
    if(!existing) {
     const result=await withImportService(async service=>{
      const preview=await service.preview(plan.bytes);

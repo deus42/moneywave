@@ -5,8 +5,8 @@ import {join} from 'node:path';
 import {openEncryptedDatabase,type EncryptedDatabase} from '@/server/db/database';
 import {applyMigrations} from '@/server/db/migrations';
 import {cashHistory} from '@/server/workspace/cash-history';
-import {FinanceCenters} from '@/server/read-model/finance-centers';
 import type {CashBalanceFact} from '@/server/workspace/cash-ledger';
+import {FinanceCenters} from '@/server/read-model/finance-centers';
 
 describe('cash monthly source history (synthetic only)',()=>{
  let root:string,db:EncryptedDatabase;

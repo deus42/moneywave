@@ -102,7 +102,7 @@ if (inputs.length !== EXPECTED_MONOBANK_ARTIFACTS) {
     const bytes = await readFile(path);
     return withZeroedBuffer(bytes, async (artifactBytes) => {
       const sha256 = createHash("sha256").update(artifactBytes).digest("hex");
-      const existing = await database.get<{ present: number }>("SELECT 1 AS present FROM import_artifacts WHERE sha256 = ?", [sha256]);
+      const existing = await database.get<{ present: number }>("SELECT 1 AS present FROM import_artifacts WHERE sha256 = ? AND parser_kind <> 'statement_upload'", [sha256]);
       if (existing?.present === 1) return "already_imported";
       return await withImportService(async (service) => {
         const preview = await service.preview(artifactBytes);

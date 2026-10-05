@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
 const source=readFileSync('src/web/app.js','utf8');
-const functions=source.slice(source.indexOf('function purchaseReference('),source.indexOf('function purchaseView('));
+const functions=source.slice(source.indexOf('function purchaseReference('),source.indexOf('function collectionEdit('));
 const esc=(v:unknown)=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const api=runInNewContext(functions+'\n({purchaseReference,purchaseItems})',{esc,euro:(v:number)=>String(v),date:(v:string)=>v,line:(label:string,amount:number)=>`${esc(label)}:${amount}`});
 const item={id:'synthetic',name:'<script>SYNTHETIC</script>',category:'Synthetic tools',classification:'inferred',sourceTitle:'SYNTHETIC original <img>',quantity:1,displayedUnitPrice:5000};

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { createHash,randomUUID } from 'node:crypto';
+import { mkdir, readFile,rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { request } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,6 +14,9 @@ export async function verifyStageChannel(input:{image:string;context:string;root
   const {applyMigrations,CURRENT_SCHEMA_VERSION}=await import('../src/server/db/migrations');
   const {ledgerFingerprint,WorkspaceStore}=await import('../src/server/workspace/store');
   const {reportSchema}=await import('../src/server/workspace/model');
+  const {deriveIdentifierHmacKey}=await import('../src/server/secrets/key-derivation');
+  const {hmacIdentifier}=await import('../src/domain/privacy');
+  const {ERSTE_HEADERS}=await import('../src/server/import/erste');
   const name='moneywave-channel-'+randomUUID().slice(0,8),directory=join(input.root,'channel-checks',name);
   await mkdir(directory,{recursive:true,mode:0o700});
   const database=await openEncryptedDatabase(join(directory,'moneywave.db'),Buffer.alloc(32,73));
@@ -24,14 +27,27 @@ export async function verifyStageChannel(input:{image:string;context:string;root
   const origin='https://synthetic.example.ts.net',identity={Host:'synthetic.example.ts.net','Tailscale-User-Login':'synthetic@example.invalid'};
   let port=0;
   function call(path:string,headers:Record<string,string>={},body?:unknown){return new Promise<{status:number;body:string;cookie:string}>((resolve,reject)=>{
-    const req=request({hostname:'127.0.0.1',port,path,method:body?'POST':'GET',headers:{...identity,...headers}},res=>{let text='';res.on('data',chunk=>text+=chunk.toString());res.on('end',()=>resolve({status:res.statusCode??0,body:text,cookie:res.headers['set-cookie']?.[0]?.split(';')[0]??''}));});req.setTimeout(12000,()=>req.destroy());req.on('error',reject);req.end(body?JSON.stringify(body):undefined);
+    const req=request({hostname:'127.0.0.1',port,path,method:body?'POST':'GET',headers:{...identity,...headers}},res=>{let text='';res.on('data',chunk=>text+=chunk.toString());res.on('end',()=>resolve({status:res.statusCode??0,body:text,cookie:res.headers['set-cookie']?.[0]?.split(';')[0]??''}));});req.setTimeout(30000,()=>req.destroy());req.on('error',reject);req.end(Buffer.isBuffer(body)?body:body?JSON.stringify(body):undefined);
   });}
   async function ready(){for(let i=0;i<30;i++){if((await call('/healthz').catch(()=>null))?.status===200)return;await delay(1000);}throw new Error('STAGE_SYNTHETIC_NOT_READY');}
   try{
-    await applyMigrations(database);const store=new WorkspaceStore(database),fingerprint=await ledgerFingerprint(database);
+    await applyMigrations(database);
+    await database.run("INSERT INTO providers(id,code,display_name) VALUES('provider-synthetic','synthetic','Synthetic')");
+    await database.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name) VALUES('synthetic-account','provider-synthetic','PERSONAL','current','EUR','SYNTHETIC account')");
+    await database.run("INSERT INTO providers(id,code,display_name) VALUES('provider-erste','erste','SYNTHETIC Erste')");
+    const identifierKey=deriveIdentifierHmacKey(Buffer.alloc(32,73));
+    try{
+      await database.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name,identifier_hmac) VALUES('synthetic-erste','provider-erste','PERSONAL','current','EUR','SYNTHETIC Erste',?)",[hmacIdentifier('HR1210010051863000160',identifierKey)]);
+      await database.run("INSERT INTO providers(id,code,display_name) VALUES('provider-privatbank','privatbank','SYNTHETIC PrivatBank')");
+      for(const id of ['synthetic-card-a','synthetic-card-b']){
+        await database.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name) VALUES(?,'provider-privatbank','PERSONAL','current','UAH',?)",[id,id]);
+        await database.run("INSERT INTO account_instruments(id,account_id,instrument_kind,identifier_hmac,masked_display) VALUES(?,?,'card',?,'SYNTHETIC')",[id,id,hmacIdentifier(id,identifierKey)]);
+      }
+    }finally{identifierKey.fill(0);}
+    const store=new WorkspaceStore(database),fingerprint=await ledgerFingerprint(database);
     await store.seed(reportSchema.parse({version:1,coverage:{start:'2090-01-01',end:'2090-01-31',generatedAt:'2090-02-01'},ledgerDigest:fingerprint,sources:[],rows:[],months:[{month:'2090-01',income:10000,tax:0,bank:0,fx:0,netSpending:0,grossSpending:0,partial:false}],plan:{SYNTHETIC:1000},collections:[]}));
     const helper=join(directory,'synthetic-helper');await writeFile(helper,`#!${process.execPath}\nprocess.stdout.write(Buffer.alloc(32,73));\n`,{mode:0o700});
-    const config=join(directory,'config.json');await writeFile(config,JSON.stringify({context:input.context,name,dataRoot:directory,keychainHelper:helper,keychainService:'synthetic',driverEntry:input.driverEntry,schemaVersion:CURRENT_SCHEMA_VERSION}),{mode:0o600});
+    const config=join(directory,'config.json');await writeFile(config,JSON.stringify({context:input.context,name,dataRoot:directory,statementCopyDirectory:join(directory,'uploads'),keychainHelper:helper,keychainService:'synthetic',driverEntry:input.driverEntry,schemaVersion:CURRENT_SCHEMA_VERSION}),{mode:0o600});
     await run(['run','-di','--name',name,'--network','moneywave-stage','--publish','127.0.0.1::43822','--log-driver','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--tmpfs','/tmp:rw,noexec,nosuid,size=64m,mode=1777','--env',`MONEYWAVE_TAILSCALE_ORIGIN=${origin}`,'--env',`MONEYWAVE_TAILSCALE_LOGIN=${identity['Tailscale-User-Login']}`,'--env','MONEYWAVE_PROXY_ADDRESS=172.30.87.1',input.image]);created=true;
     port=Number(await run(['inspect','--format','{{(index (index .NetworkSettings.Ports "43822/tcp") 0).HostPort}}',name]));
     broker=spawn(process.execPath,[input.supervisorPath,config],{stdio:['ignore','ignore','ignore']});await ready();
@@ -44,11 +60,59 @@ export async function verifyStageChannel(input:{image:string;context:string;root
     try{if((await call('/api/change',headers,{action:'budget',revision:1,category:'SYNTHETIC',from:'2090-01',amount:9900})).status!==400)throw new Error('STAGE_NATIVE_LOCK_FAILED');}finally{await database.exec('ROLLBACK');}
     if((await store.read()).revision!==1)throw new Error('STAGE_FAILED_WRITE_PERSISTED');
     await store.mutate({action:'budget',revision:1,category:'SYNTHETIC',from:'2090-01',amount:4300});
+    const statement=Buffer.from(['Promet po racunu HR1210010051863000160 Valuta EUR',ERSTE_HEADERS.join(';'),'1;01.01.2001;01.01.2001;SYNTHETIC deposit;;;100,00;100,00;;;;;SYNTH-1'].join('\n'));
+    const uploadHeaders={...headers,'Content-Type':'application/octet-stream','X-Moneywave-Statement':encodeURIComponent(JSON.stringify({accountId:'synthetic-account',filename:'SYNTHETIC.csv',revision:2}))};
+    const identified=await call('/api/account-statements/detect',uploadHeaders,Buffer.from(['Promet po racunu HR1210010051863000160 Valuta EUR',ERSTE_HEADERS.join(';'),'1;01.01.2001;01.01.2001;SYNTHETIC deposit;;;100,00;100,00;;;;;SYNTH-1'].join('\n')));
+    if(identified.status!==200||JSON.parse(identified.body).accountId!=='synthetic-erste'||JSON.parse(identified.body).basis!=='identifier')throw new Error('STAGE_SYNTHETIC_DETECTION_FAILED');
+    if((await store.read()).revision!==2||(await database.all('SELECT id FROM import_artifacts')).length)throw new Error('STAGE_DETECTION_MUTATED_STORAGE');
+    const uploaded=await call('/api/account-statements',uploadHeaders,statement);
+    if(uploaded.status!==200){const code=JSON.parse(uploaded.body).error;throw new Error(`STAGE_SYNTHETIC_STATEMENT_SAVE_FAILED ${uploaded.status} ${/^[A-Z_]+$/.test(code)?code:'UNKNOWN'}`);}
+    const receipt=JSON.parse(uploaded.body).receipt;
+    async function processed(){
+      for(let n=0;n<100;n++){
+        const progress=JSON.parse((await call('/api/account-statements/progress',{Cookie:landing.cookie})).body).processing;
+        if(progress?.status==='complete')return progress;
+        if(progress&&progress.status!=='running')throw new Error(`STAGE_PROCESSING_FAILED ${progress.error??'UNKNOWN'}`);
+        await delay(100);
+      }
+      throw new Error('STAGE_PROCESSING_TIMEOUT');
+    }
+    const first=await processed();if(first.created!==1||first.completed!==1||first.total!==1)throw new Error('STAGE_PROCESSING_COUNTS_FAILED');
+
+    if(receipt.accountId!=='synthetic-erste')throw new Error('STAGE_CALLER_SELECTION_TRUSTED');
+    const secured=await database.get<{bytes:Buffer}>('SELECT encrypted_bytes AS bytes FROM import_artifacts WHERE id=?',[receipt.artifactId]);
+    if(!secured?.bytes.equals(statement)||!(await readFile(join(directory,'uploads',receipt.sha256+'.csv'))).equals(statement)||createHash('sha256').update(statement).digest('hex')!==receipt.sha256)throw new Error('STAGE_SYNTHETIC_STATEMENT_READBACK_FAILED');
+    if(!JSON.parse((await call('/api/account-statements',uploadHeaders,statement)).body).duplicate)throw new Error('STAGE_SYNTHETIC_STATEMENT_DUPLICATE_FAILED');
+    await processed();
+    const unknown=await call('/api/account-statements',uploadHeaders,Buffer.from('SYNTHETIC UNKNOWN'));
+    if(JSON.parse(unknown.body).error!=='STATEMENT_ACCOUNT_UNRECOGNIZED')throw new Error('STAGE_STATEMENT_UNKNOWN_FEEDBACK_FAILED');
+    const repeated=JSON.parse((await call('/api/account-statements/detect',uploadHeaders,statement)).body);
+    if(repeated.accountId!=='synthetic-erste'||repeated.basis!=='imported_file')throw new Error('STAGE_SYNTHETIC_PREVIOUS_DETECTION_FAILED');
+    const XLSX=await import('xlsx'),book=XLSX.utils.book_new();
+    const multiRows=[['Дата','Категорія','Картка','Опис операції','Сума в валюті картки','Валюта картки','Сума в валюті транзакції','Валюта транзакції','Залишок на кінець періоду','Валюта залишку'],...['synthetic-card-a','synthetic-card-b'].map(id=>['01.01.2001 10:00:00','SYNTHETIC',id,'SYNTHETIC',1,'UAH',1,'UAH',1,'UAH'])];
+    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(multiRows),'Synthetic statement');
+    const multi=Buffer.from(XLSX.write(book,{bookType:'xlsx',type:'buffer'}));
+    const multiHeaders={...uploadHeaders,'X-Moneywave-Statement':encodeURIComponent(JSON.stringify({filename:'SYNTHETIC-MULTI.xlsx',revision:(await store.read()).revision}))};
+    const multiResult=await call('/api/account-statements',multiHeaders,multi),multiReceipt=JSON.parse(multiResult.body).receipt;
+    if(multiResult.status!==200||JSON.stringify(multiReceipt?.accountIds)!==JSON.stringify(['synthetic-card-a','synthetic-card-b']))throw new Error(`STAGE_MULTI_ACCOUNT_DETECTION_FAILED ${multiResult.status} ${JSON.parse(multiResult.body).error??'ACCOUNT_SET_MISMATCH'}`);
+    const second=await processed();if(second.created!==2||second.total!==2)throw new Error('STAGE_MULTI_PROCESSING_COUNTS_FAILED');
+    if(!(await readFile(join(directory,'uploads',multiReceipt.sha256+'.xlsx'))).equals(multi))throw new Error('STAGE_MULTI_ACCOUNT_COPY_FAILED');
+    const multiArtifact=await database.get<{bytes:Buffer}>('SELECT encrypted_bytes AS bytes FROM import_artifacts WHERE id=?',[multiReceipt.artifactId]);
+    if(!multiArtifact?.bytes.equals(multi)||!JSON.parse((await call('/api/account-statements',multiHeaders,multi)).body).duplicate)throw new Error('STAGE_MULTI_ACCOUNT_READBACK_FAILED');
+    await processed();
+    const committedRevision=(await store.read()).revision,committedFingerprint=await ledgerFingerprint(database);
+    if((await database.all('SELECT id FROM ledger_entries')).length!==3)throw new Error('STAGE_PROCESSING_DUPLICATED_LEDGER');
     await run(['restart',name]);
     port=Number(await run(['inspect','--format','{{(index (index .NetworkSettings.Ports "43822/tcp") 0).HostPort}}',name]));
     await ready();
     const renewed=await call('/'),after=JSON.parse((await call('/api/workspace',{Cookie:renewed.cookie})).body);
-    if(after.revision!==2||after.state.budgets.find((b:{category:string;amount:number})=>b.category==='SYNTHETIC')?.amount!==4300)throw new Error('STAGE_RESTART_READBACK_FAILED');
-    if(await ledgerFingerprint(database)!==fingerprint)throw new Error('STAGE_SYNTHETIC_LEDGER_CHANGED');
+    if(after.revision!==committedRevision||after.state.budgets.find((b:{category:string;amount:number})=>b.category==='SYNTHETIC')?.amount!==4300)throw new Error('STAGE_RESTART_READBACK_FAILED');
+    const accounts=JSON.parse((await call('/api/accounts',{Cookie:renewed.cookie})).body);
+    if(accounts.accounts.find((a:{id:string})=>a.id==='synthetic-erste')?.upload?.sha256!==receipt.sha256)throw new Error('STAGE_STATEMENT_RESTART_READBACK_FAILED');
+    if(accounts.accounts.filter((a:{upload?:{artifactId:string}})=>a.upload?.artifactId===multiReceipt.artifactId).length!==2)throw new Error('STAGE_MULTI_ACCOUNT_RECEIPT_FAILED');
+    if(await ledgerFingerprint(database)!==committedFingerprint)throw new Error('STAGE_SYNTHETIC_LEDGER_CHANGED');
+    if(accounts.accounts.find((a:{id:string})=>a.id==='synthetic-erste')?.dataThrough!=='2001-01-01')throw new Error('STAGE_ACCOUNT_DATE_NOT_REFRESHED');
+    const resumed=JSON.parse((await call('/api/account-statements/progress',{Cookie:renewed.cookie})).body).processing;
+    if(resumed?.status!=='complete')throw new Error('STAGE_PROGRESS_RESTART_FAILED');
   }finally{if(broker)await stopBroker(broker);if(created){await run(['stop',name]);await run(['rm',name]);}await database.close();await rm(directory,{recursive:true,force:true});}
 }

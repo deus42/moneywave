@@ -148,4 +148,4 @@ Three overview-style cards (UIV-03 grammar).
   - masking holds, and there is no document overflow and no console error.
 - **Real read-only check:** budget totals fall by exactly the recorded cash expenses, and current cash is unchanged until an owner entry exists. The private stage gets the masked check and a restart check.
 
-Status: 2026-10-05 — the server model, API, tests and documents are in this commit. The CSH-05 presentation (cash chapter, chart and forms) builds on the uncommitted UI v2/Next chapter work and is committed together with it; both run on the private stage since release stage-20261005190515471.
+Status: implemented 2026-10-05 (synthetic server, web and rendered checks); on the private stage since stage-20261005190515471, verified masked on real data.

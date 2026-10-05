@@ -13,6 +13,19 @@ const directories:string[]=[];
 afterEach(async()=>{await Promise.all(directories.splice(0).map(path=>rm(path,{recursive:true,force:true})));});
 async function scratch(){const path=await mkdtemp(join(tmpdir(),'moneywave-container-synthetic-'));directories.push(path);return path;}
 describe('container key and shared store boundary',()=>{
+  it('allows only bounded fixed statement operations and no caller SQL or paths',async()=>{
+    const {allowedStatementCommand}=await import(pathToFileURL(resolve('scripts/stage-supervisor.mjs')).href);
+    expect(allowedStatementCommand({method:'statementsRead',sql:'',parameters:[]})).toBe(true);
+    for(const method of ['statementSave','statementDetect']){
+      const command={method,sql:'',parameters:['{"filename":"SYNTHETIC.csv"}',Buffer.from('SYNTHETIC')]};
+      expect(allowedStatementCommand(command)).toBe(true);
+      for(const change of [{sql:'DELETE FROM accounts'},{parameters:['/private/path']},{parameters:['x'.repeat(4097),Buffer.alloc(1)]},{parameters:['{}',Buffer.alloc(8*1024*1024+1)]},{parameters:['{}','SYNTHETIC']}])expect(allowedStatementCommand({...command,...change})).toBe(false);
+    }
+    expect(allowedStatementCommand({method:'statementProgress',sql:'',parameters:[]})).toBe(true);
+    expect(allowedStatementCommand({method:'statementProcess',sql:'',parameters:['11111111-1111-1111-1111-111111111111']})).toBe(true);
+    for(const parameters of [['../private'],[],['11111111-1111-1111-1111-111111111111','path']])expect(allowedStatementCommand({method:'statementProcess',sql:'',parameters})).toBe(false);
+    expect(allowedStatementCommand({method:'statementParseArbitrary',sql:'',parameters:[]})).toBe(false);
+  });
   it('accepts only fixed public quote operations with no caller URLs, payload or symbols',async()=>{
     const {allowedCryptoCommand}=await import(pathToFileURL(resolve('scripts/stage-supervisor.mjs')).href);
     for(const method of ['investmentReferencesRead','brokerTradesRead','cryptoQuotesRead','cryptoQuotesRefresh','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh']){

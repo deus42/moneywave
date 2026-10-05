@@ -118,6 +118,20 @@ describe('encrypted workspace and protected HTTP',()=>{
   expect((await db.get<{n:number}>('SELECT count(*) AS n FROM ledger_entries'))?.n).toBe(0);
   expect((await readFile(join(directory,'test.db'))).includes(Buffer.from('SYNTHETIC purchase'))).toBe(false);
  });
+ it('persists operation corrections and trip links in one encrypted revision with undo',async()=>{
+  const trip={id:'synthetic-trip',kind:'trip',name:'SYNTHETIC trip',start:'2090-02-10',end:'2090-02-14',budget:null,rowIds:[]};
+  await store.mutate({action:'collection',revision:0,collection:trip});
+  const before=await store.read();
+  await store.mutate({action:'row',revision:1,id:'synthetic-book',category:'Books',name:'SYNTHETIC renamed',note:'',excluded:false,tripId:trip.id});
+  expect((await store.read()).revision).toBe(2);
+  await db.close();db=await openEncryptedDatabase(join(directory,'test.db'),Buffer.alloc(32,81));store=new WorkspaceStore(db);
+  const saved=await store.read();expect(saved.state.collections[0].rowIds).toEqual(['synthetic-book']);
+  expect(saved.state.overrides['synthetic-book'].name).toBe('SYNTHETIC renamed');expect(saved.report).toEqual(before.report);
+  await expect(store.mutate({action:'row',revision:2,id:'synthetic-food',category:'Food',name:'SYNTHETIC rejected',note:'',excluded:false,tripId:'missing'})).rejects.toThrow('COLLECTION_NOT_FOUND');
+  expect(await store.read()).toEqual(saved);
+  await store.mutate({action:'undo',revision:2});expect((await store.read()).state).toEqual(before.state);
+  expect((await db.get<{n:number}>('SELECT count(*) AS n FROM ledger_entries'))?.n).toBe(0);
+ });
  it('serializes concurrent changes and allows one winner for a revision',async()=>{
   const outcomes=await Promise.allSettled([8000,9000].map(amount=>store.mutate({action:'budget',revision:0,from:'2090-02',category:'Food',amount})));
   expect(outcomes.filter(r=>r.status==='fulfilled')).toHaveLength(1);expect((await store.read()).revision).toBe(1);
@@ -200,6 +214,9 @@ describe('encrypted workspace and protected HTTP',()=>{
    expect((await fetch(origin+'/api/change',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json',Origin:origin},body:JSON.stringify(change)})).status).toBe(403);
    const headers={Cookie:cookie,'Content-Type':'application/json',Origin:origin,'X-Moneywave-Csrf':data.csrf};
    expect((await fetch(origin+'/api/change',{method:'POST',headers,body:JSON.stringify(change)})).status).toBe(200);
+   const invalidLink=await fetch(origin+'/api/change',{method:'POST',headers,body:JSON.stringify({action:'row',revision:1,id:'synthetic-book',category:'Books',note:'',excluded:false,tripId:'missing'})});
+   expect(invalidLink.status).toBe(400);expect(await invalidLink.json()).toEqual({error:'COLLECTION_NOT_FOUND'});
+   expect((await store.read()).revision).toBe(1);
    expect((await fetch(origin+'/api/change',{method:'POST',headers,body:' '.repeat(128001)})).status).toBe(400);
    const annual=await(await fetch(origin+'/api/period?period=2090',{headers:{Cookie:cookie}})).json();expect(annual.net).toBe(11800);expect(annual.capital.asOf).toBe('2090-03-05');
    const all=await(await fetch(origin+'/api/period?period=all',{headers:{Cookie:cookie}})).json();

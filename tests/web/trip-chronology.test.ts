@@ -5,7 +5,7 @@ import {describe,expect,it} from 'vitest';
 type Collection={id:string;name:string;kind:'trip'|'event'|'purchase';start:string;end:string;note:string;dateLabel?:string;datePrecision?:'day'|'month'|'year'};
 const source=readFileSync('src/web/app.js','utf8');
 const selection=source.slice(source.indexOf('function selectedCollections('),source.indexOf('const tripDates='));
-const rendering=source.slice(source.indexOf('function tripCollections('),source.indexOf('function tripView('));
+const rendering=source.slice(source.indexOf('function tripCollections('),source.indexOf('function tripCards('));
 const item=(id:string,start:string,end:string,extra:Partial<Collection>={}):Collection=>({id,name:id,kind:'trip',start,end,note:'',...extra});
 
 function page(collections:Collection[]){
@@ -13,7 +13,7 @@ function page(collections:Collection[]){
   workspace:{state:{collections}},view:{range:{from:'2088-01-01',to:'2091-12-31'}},
   period:'all',allCollections:false,seasonOnly:false,collectionKind:'all',collectionQuery:'',
   totals:()=>({net:100}),euro:(value:number)=>String(value),
-  heading:()=>'',collectionToolbar:()=>'',collectionSummary:()=>'',collectionEmpty:()=>'',
+  heading:()=>'',budgetTabs:()=>'',addButton:()=>'',collectionToolbar:()=>'',collectionSummary:()=>'',collectionEmpty:()=>'',
   tripCard:(c:Collection)=>`<article data-trip="${c.id}"></article>`,
  }) as {selectedCollections:(kind:string)=>Collection[];tripCollections:()=>string};
 }

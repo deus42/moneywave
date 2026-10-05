@@ -11,7 +11,8 @@ const spendingStubs=(models:unknown[]=[])=>({view:{rows:[{id:'synthetic-row'}],r
  spendingFlow:(rows:unknown,options:{key:string})=>({rows,key:options.key}),renderSpendingFlow:()=>'<section data-spending-flow>synthetic spending</section>',mountSpendingSankey:(model:unknown)=>{models.push(model);}});
 const card=({period='2090',revision='r1',...state}:State)=>runInNewContext(`${block}\noverviewWaves()`,{waveKey:'',waveState:'idle',waveData:null,...state,period,workspace:{revision},renderFlowWaves:()=>'<div class="wv">synthetic flows</div>',...spendingStubs()}) as string;
 const flat=(value:unknown)=>JSON.parse(JSON.stringify(value)) as unknown;
-const spendingBlock='<div class="wv wv-spending-block"><section data-spending-flow>synthetic spending</section></div></section>';
+const spendingBlock='<div class="wv wv-spending-block"><section data-spending-flow>synthetic spending</section></div></div></section>';
+const tabs=(show:string)=>'<div class="mw-seg" role="group" aria-label="Діаграма">'+[['spending','Витрати'],['privat','Приват'],['cash','Готівка'],['in','У крипту'],['out','З крипти']].map(([id,label])=>`<button type="button" data-wave-show="${id}" aria-pressed="${show===id}">${label}</button>`).join('')+'</div>';
 
 /** Runs the loader with a scripted API; the card element records what the loader writes into the page. */
 function loader(responses:Array<()=>Promise<unknown>>){
@@ -30,15 +31,16 @@ const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 
 describe('overview Waves card',()=>{
  it('follows the overview dashboard and replaces the separate chapter',()=>{
-  expect(source).toContain('historyPlaceholder(capitalHistoryState)}</div>${overviewWaves()}`;');
+  expect(source).toContain('<section class="ov-card ov-summary ov-income period-flow">${head}${income}</section></div>${overviewWaves()}`;');
   expect(source).toContain("if(page==='overview')showOverviewWaves(wavesHeight);");
   const pages=source.split('\n').find(line=>line.startsWith('const pages ='))!;
   expect(pages).not.toContain('waves');expect(source).not.toContain("page==='waves'");
  });
  it('keeps its place with a skeleton and one status line until the selected period has loaded',()=>{
   for(const html of [card({}),card({waveKey:'2089|r1',waveState:'ready',waveData:{flow:{}}}),card({waveKey:'2090|r1',waveState:'loading'})]){
-   expect(html).toContain('<section id="overview-waves" class="ov-card ov-waves is-loading" aria-labelledby="overview-waves-title" aria-busy="true">');
-   expect(html).toContain('<h2 id="overview-waves-title">Хвилі</h2>');
+   expect(html).toContain('<section id="overview-waves" class="ov-card ov-waves is-loading" data-show="spending" aria-labelledby="overview-waves-title" aria-busy="true">');
+   // UIN-04: one diagram at a time behind a switch, the spending Sankey first.
+   expect(html).toContain('<h2 id="overview-waves-title">Хвилі</h2></div>'+tabs('spending')+'</div><div class="mw-wave-stack">');
    expect(html.match(/role="status"/gu)).toHaveLength(1);expect(html).toContain('Завантаження хвиль');expect(html).not.toContain('synthetic flows');
    // The spending Sankey does not wait for the route Sankeys.
    expect(html.endsWith(spendingBlock)).toBe(true);
@@ -46,13 +48,17 @@ describe('overview Waves card',()=>{
  });
  it('shows the three Sankeys once loaded, a retry after a failure and only the spending Sankey without the Waves reader',()=>{
   const ready=card({waveKey:'2090|r1',waveState:'ready',waveData:{flow:{}}});
-  expect(ready).toContain('<div class="wv">synthetic flows</div>'+spendingBlock);expect(ready).not.toContain('aria-busy');expect(ready).not.toContain('role="status"');
+  expect(ready).toContain('<div class="mw-wave-stack"><div class="wv">synthetic flows</div>'+spendingBlock);expect(ready).not.toContain('aria-busy');expect(ready).not.toContain('role="status"');
   const failed=card({waveKey:'2090|r1',waveState:'failed'});
   expect(failed).toContain('role="alert"');expect(failed).toContain('data-action="retryWaves"');expect(failed).not.toContain('aria-busy');expect(failed.endsWith(spendingBlock)).toBe(true);
   for(const state of [{waveState:'unavailable'},{waveState:'ready',waveData:{}}]){
    const html=card({waveKey:'2090|r1',...state});
-   expect(html).toBe('<section id="overview-waves" class="ov-card ov-waves" aria-labelledby="overview-waves-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="overview-waves-title">Хвилі</h2></div></div>'+spendingBlock);
+   expect(html).toBe('<section id="overview-waves" class="ov-card ov-waves" data-show="spending" aria-labelledby="overview-waves-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="overview-waves-title">Хвилі</h2></div></div><div class="mw-wave-stack">'+spendingBlock);
   }
+  // The chosen diagram lasts for the page session.
+  const chosen=runInNewContext(`${block}\nwaveShow='privat';overviewWaves()`,{waveKey:'2090|r1',waveState:'ready',waveData:{flow:{}},period:'2090',workspace:{revision:'r1'},renderFlowWaves:()=>'<div class="wv">synthetic flows</div>',...spendingStubs()}) as string;
+  expect(chosen).toContain('data-show="privat"');expect(chosen).toContain(tabs('privat'));
+  expect(source).toMatch(/if\(b\.dataset\.waveShow\)\{const card=\$\('#overview-waves'\);waveShow=b\.dataset\.waveShow;if\(card\)\{card\.dataset\.show=waveShow;/u);
  });
  it('draws the spending Sankey from the period rows at once, before and without the route Sankeys',()=>{
   const waiting=loader([]);waiting.context.capitalHistoryState='loading';waiting.show();

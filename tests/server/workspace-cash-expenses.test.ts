@@ -114,13 +114,35 @@ describe('daily cash expenses (synthetic only)',()=>{
   try{
    const landing=await fetch(origin),cookie=landing.headers.get('set-cookie')!.split(';')[0],headers={Cookie:cookie};
    const w=await(await fetch(origin+'/api/workspace',{headers})).json();expect(w.cashAccounts.map((a:{currency:string})=>a.currency).sort()).toEqual(['EUR','UAH','USD']);expect(w.cashHistory).toEqual([]);
+   // UIN-08: the revision probe is protected like every read and follows each saved change.
+   expect((await fetch(origin+'/api/revision')).status).toBe(401);expect(await(await fetch(origin+'/api/revision',{headers})).json()).toEqual({revision:w.revision});
+   expect((await fetch(origin+'/theme.css',{headers})).headers.get('content-type')).toBe('text/css; charset=utf-8');
    const denied=await fetch(origin+'/api/change',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(create())});expect(denied.status).toBe(403);
    const saved=await fetch(origin+'/api/change',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json','X-Moneywave-Csrf':w.csrf},body:JSON.stringify(create())});expect(saved.status).toBe(200);
+   expect(await(await fetch(origin+'/api/revision',{headers})).json()).toEqual({revision:w.revision+1});
    const period=await(await fetch(origin+'/api/period?period=2090-01',{headers})).json();expect(period.net).toBe(0);expect(period.capital.positions.find((p:{id:string})=>p.id===expense.accountId).nativeMinor).toBe('9550');
    const history=await(await fetch(origin+'/api/capital-history',{headers})).json();expect(history[0].knownMinor).toBe('9550');
    const current=await(await fetch(origin+'/api/period?period=all',{headers})).json();
    expect(history.at(-1)).toMatchObject({asOf:'2090-03-12',partialMonth:true,bankMinor:current.capital.bankNetMinor,knownMinor:current.capital.knownNetMinor,missingCount:current.capital.unvaluedCount});
    expect(history.at(-1).knownMinor).toBe('9550');
+  }finally{await new Promise<void>(done=>server.close(()=>done()));}
+ });
+ it('serves the savings bridge alone for the overview and caches savings per period, depth and data stamp (UIN-08)',async()=>{
+  let readings=0;
+  const counted=new Proxy(centers,{get(target,property){if(property==='capital')return (...args:Parameters<FinanceCenters['capital']>)=>{readings++;return target.capital(...args);};const value=Reflect.get(target,property);return typeof value==='function'?value.bind(target):value;}});
+  const server=createWorkspaceServer({store,centers:counted,now,staticDirectory:resolve('src/web'),sourceCurrent:true});await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));const address=server.address();if(!address||typeof address==='string')throw new Error('NO_ADDRESS');const origin=`http://127.0.0.1:${address.port}`;
+  try{
+   const landing=await fetch(origin),cookie=landing.headers.get('set-cookie')!.split(';')[0],headers={Cookie:cookie};
+   const light=await(await fetch(origin+'/api/savings?period=2090-01&months=0',{headers})).json();
+   expect(light.months).toEqual([]);expect(light.bridge).not.toBeNull();expect(readings).toBe(2);
+   await fetch(origin+'/api/savings?period=2090-01&months=0',{headers});expect(readings).toBe(2);
+   const full=await(await fetch(origin+'/api/savings?period=2090-01',{headers})).json();
+   expect(full.bridge).toEqual(light.bridge);expect(full.months).toHaveLength(1);
+   // A saved change gives a new data stamp, so the next read computes again.
+   const before=readings,w=await(await fetch(origin+'/api/workspace',{headers})).json();
+   expect((await fetch(origin+'/api/change',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json','X-Moneywave-Csrf':w.csrf},body:JSON.stringify(create())})).status).toBe(200);
+   const after=await(await fetch(origin+'/api/savings?period=2090-01&months=0',{headers})).json();
+   expect(readings).toBeGreaterThan(before);expect(after.revision).toBe(w.revision+1);
   }finally{await new Promise<void>(done=>server.close(()=>done()));}
  });
  it('splits each observed cash month into recorded parts and the remainder, including saved expenses (CSH-04)',async()=>{
@@ -131,6 +153,7 @@ describe('daily cash expenses (synthetic only)',()=>{
   try{
    const landing=await fetch(origin),cookie=landing.headers.get('set-cookie')!.split(';')[0],headers={Cookie:cookie};
    const before=await(await fetch(origin+'/api/workspace',{headers})).json();
+   expect((await fetch(origin+'/cash-chart.js',{headers})).status).toBe(200);
    const month=(w:{cashHistory:Array<{period:string}>},period:string)=>w.cashHistory.find(r=>r.period===period);
    expect(month(before,'2090-01')).toMatchObject({origin:'workbook',amountMinor:'9700',changeMinor:null});
    expect(month(before,'2090-02')).toMatchObject({changeMinor:'-700',inMinor:'0',outMinor:'0',recordedMinor:'0',unrecordedMinor:'-700'});

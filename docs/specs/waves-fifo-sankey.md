@@ -42,6 +42,18 @@ Broker cash-flow evidence contributes only real contributions/withdrawals, with 
 
 ## Acceptance
 
+### WAV-28 — Cash provenance and gaps (owner, 2026-10-05)
+
+Add **Готівка** to the existing Overview Waves switch. This is an overlapping cash lens over existing evidence, not a fourth partition of the three WAV-23 routes. Preserve those routes and their totals. Include recorded cash withdrawals, deposits, cash FX, owner-declared cash destinations and already authorized estimated receipts, with all legs of each economic route. Follow the selected calendar, including historical cash evidence otherwise outside the main graph's cutoff. Do not select unrelated transfers just because they share a bank or FIFO source.
+
+The graph reuses existing native Sankey interaction and intermediary labels. A chronological list beneath it exposes the dated source → known intermediary → cash/destination route and original native amounts; estimates and conditional receipt dates are explicit. One route appears once. Missing EUR valuation may omit a proportional ribbon but must never remove its evidence row. Undated cash evidence is disclosed separately, never assigned a guessed period. Unobserved handovers remain missing; a bank debit is not proof of the cash amount received.
+
+Show cash-specific evidence gaps directly in this lens: missing handover evidence, canonical uncovered cash funding (including the part an estimate may explain), and per-observation residuals between eligible monthly anchors. Use the existing canonical cash explanations and balances; estimates never close a canonical gap. Preserve first-anchor/unlinked/conflicting observations as unavailable comparisons (CSH-04: no cumulative comparison against an assumed zero), missing months as interval gaps and approximate workbook evidence as approximate. Show positive and negative residuals separately, in their native currencies; never net them into apparent zero or add overlapping funding and observation gaps. No observations or movements means incomplete evidence, not reconciliation. State the last observation date and that subsequent movements do not independently verify physical cash.
+
+Inputs are the protected Waves response (canonical and estimated lineage, entries, routes, cash/contextCash and balances). Outputs are a graph, dated route details and evidence-gap lists in the existing card. GETs and client projections must leave financial records, allocations, source bytes, balance calculations and saved workspace state unchanged. No new import, mutation, rate request, schema or external service.
+
+Verification: synthetic withdrawal/deposit/FX and multi-leg routes, named intermediary, an estimate without a real receipt, missing native/valuation/date evidence, opposite residuals, first/conflicting observations, partial periods, large integer amounts, unique route membership and unchanged input; existing Waves/spending regressions; desktop/mobile keyboard, detail, period and privacy checks; protected real-data readback and stage restart. Delivery requires these checks to pass.
+
 - **WAV-12:** deterministic, idempotent historical normalization/mapping; immutable originals; protected mutation preview, backup and itemized readback; unresolved cases remain visible.
 - **WAV-13:** stable income roots and full-history FIFO; exact native allocations, several salaries per movement, terminal consumption, explicit fees, cross-currency rounding, opening gaps, refund/loan/advance handling; no duplicate consumption.
 - **WAV-14:** one Waves view in every period (no separate routes view); full-path context distinct from date-filtered totals; exact aggregate membership and conservation.

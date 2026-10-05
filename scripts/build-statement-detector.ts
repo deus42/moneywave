@@ -1,0 +1,9 @@
+import {createRequire} from 'node:module';
+import {join,resolve} from 'node:path';
+
+/** Reuse the pinned build dependency already owned by tsx; no runtime loader or new service. */
+export async function buildStatementDetector(destination:string,source=process.cwd()){
+ const repo=resolve(source),require=createRequire(join(repo,'package.json'));
+ const {build}=createRequire(require.resolve('tsx/package.json'))('esbuild') as {build:(options:Record<string,unknown>)=>Promise<unknown>};
+ for(const [entry,outfile] of [['statement-account-detection.ts',destination],['statement-processing.ts',join(resolve(destination,'..'),'statement-processing.cjs')]])await build({entryPoints:[join(repo,'scripts',entry!)],outfile,tsconfig:join(repo,'tsconfig.json'),bundle:true,platform:'node',format:'cjs',target:'node24',logLevel:'silent'});
+}

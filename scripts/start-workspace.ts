@@ -1,7 +1,11 @@
 import {PublicInvestmentReferences} from './investment-references';
 import {BrokerTrades} from './broker-trade-summary';
 import { resolve } from 'node:path';
-import { getDatabase } from '../src/server/runtime/services';
+import { getDatabase,getSecretStore } from '../src/server/runtime/services';
+import {openEncryptedDatabase} from '../src/server/db/database';
+import {AccountStatements,backupBeforeStatement} from './account-statements';
+import {processStatement,readStatementProgress} from './statement-processing';
+import {detectStatementAccount} from './statement-account-detection';
 import { FinanceCenters } from '../src/server/read-model/finance-centers';
 import { ledgerFingerprint, WorkspaceStore } from '../src/server/workspace/store';
 import { createWorkspaceServer } from '../src/server/workspace/http';
@@ -19,9 +23,14 @@ const port = Number(process.env.MONEYWAVE_PORT ?? 43821);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('PORT_INVALID');
 const database = await getDatabase();
 const store = new WorkspaceStore(database);
+const statements=new AccountStatements({database,copyDirectory:resolve('data/imports/uploads'),identify:async bytes=>{const key=await getSecretStore().get('database-key');try{return await detectStatementAccount(database,bytes,key);}finally{key.fill(0);}},backup:async()=>{const key=await getSecretStore().get('database-key');try{await backupBeforeStatement({database,directory:join(dirname(database.path),'backups'),key,openDatabase:openEncryptedDatabase});}finally{key.fill(0);}}});
+const statementSource=Object.assign(statements,{processing:()=>readStatementProgress(database),process:async(artifactId:string,onProgress:Parameters<typeof processStatement>[0]['onProgress'])=>{
+ const key=await getSecretStore().get('database-key');let worker;
+ try{worker=await openEncryptedDatabase(database.path,key);const connection=worker;return await processStatement({database:worker,key,artifactId,onProgress,backup:()=>backupBeforeStatement({database:connection,directory:join(dirname(database.path),'backups'),key,openDatabase:openEncryptedDatabase})});}finally{key.fill(0);await worker?.close();}
+}});
 const {report} = await store.read();
 const sourceCurrent = report.ledgerDigest === await ledgerFingerprint(database);
-const server = createWorkspaceServer({store,investmentReferences:new PublicInvestmentReferences(join(dirname(database.path),'public-investment-references.json')),brokerTrades:new BrokerTrades((sql,params)=>database.get(sql,params)),centers:new FinanceCenters(database),warmCapitalHistoryAfterMs:60_000,waves:new WorkspaceWavesReader(database),crypto:new CryptoStore(database),indexQuotes:new PublicIndexQuotes(join(dirname(database.path),'public-index-quotes.json')),fxQuotes:new PublicFxQuotes(join(dirname(database.path),'public-fx-quotes.json')),cryptoQuotes:new PublicCryptoQuotes(join(dirname(database.path),'public-crypto-quotes.json')),staticDirectory:resolve('src/web'),sourceCurrent,tailscale:remoteOrigin && remoteLogin ? {origin:remoteOrigin,login:remoteLogin} : undefined});
+const server = createWorkspaceServer({store,statements:statementSource,investmentReferences:new PublicInvestmentReferences(join(dirname(database.path),'public-investment-references.json')),brokerTrades:new BrokerTrades((sql,params)=>database.get(sql,params)),centers:new FinanceCenters(database),warmCapitalHistoryAfterMs:60_000,waves:new WorkspaceWavesReader(database),crypto:new CryptoStore(database),indexQuotes:new PublicIndexQuotes(join(dirname(database.path),'public-index-quotes.json')),fxQuotes:new PublicFxQuotes(join(dirname(database.path),'public-fx-quotes.json')),cryptoQuotes:new PublicCryptoQuotes(join(dirname(database.path),'public-crypto-quotes.json')),staticDirectory:resolve('src/web'),sourceCurrent,tailscale:remoteOrigin && remoteLogin ? {origin:remoteOrigin,login:remoteLogin} : undefined});
 server.listen(port,'127.0.0.1',()=> console.log(`MoneyWave http://127.0.0.1:${port}/`));
 server.on('error',async () => { console.error('WORKSPACE_LISTEN_FAILED'); await database.close(); process.exitCode=1; });
 for (const signal of ['SIGINT','SIGTERM'] as const) process.on(signal,()=>server.close(async () => {await database.close();process.exit(0);}));

@@ -182,4 +182,13 @@ describe('spending Sankey card section and details',()=>{
   expect(html).toContain('<b data-private class="green">−€3,00</b>');expect(html).toContain('&lt;script&gt;SYNTHETIC&lt;/script&gt;');expect(html).not.toContain('<script>');
   expect(html).toContain('2 операції · <b data-private>€10,00</b> · повернення <b data-private class="green">−€3,00</b>');
  });
+ it('colours categories by their identity and runs each ribbon from its source to its category (UIN-04)',()=>{
+  const rows=[row('a','wise','Кафе',1200),row('b','revolut','Кафе',800),row('c','wise','Житло',500)];
+  const plain=option(flow(rows));
+  expect(plain.series[0].data.filter(n=>n.kind==='category').map(n=>n.itemStyle.color)).toEqual(['#3f5a67','#3f5a67']);
+  expect(plain.series[0].links.every(l=>l.lineStyle.color!=='gradient')).toBe(true);
+  const coloured=option(flow(rows,{color:(id:string)=>id==='Кафе'?'#e07b39':'#6f8190'}));
+  expect(coloured.series[0].data.filter(n=>n.kind==='category').map(n=>[n.ref,n.itemStyle.color])).toEqual([['Кафе','#e07b39'],['Житло','#6f8190']]);
+  expect(coloured.series[0].links.map(l=>l.lineStyle.color)).toEqual(['gradient','gradient','gradient']);
+ });
 });

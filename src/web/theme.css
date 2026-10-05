@@ -1,0 +1,346 @@
+/* MoneyWave Next (owner, 2026-09-30; UIN-01, UIN-02, UIN-08). One token set and the shared chrome.
+   Loaded after the legacy sheets; rules it supersedes are removed from them as each surface migrates. */
+:root{
+ --mw-ink:#0f2b2e;--mw-ink-2:#4b6263;--mw-ink-3:#5f7376;--mw-glyph:#84979a;
+ --mw-brand:#0a8a6b;--mw-brand-2:#16a882;--mw-brand-ink:#06604b;--mw-brand-soft:#e2f4eb;
+ --mw-bg:#f2f6f3;--mw-surface:#fff;--mw-surface-2:#f4f7f5;--mw-surface-3:#eaf0ec;
+ --mw-hair:rgba(15,43,46,.075);--mw-hair-2:rgba(15,43,46,.13);
+ --mw-neg:#c2503a;--mw-neg-soft:#fcece7;--mw-warn:#a66300;--mw-warn-soft:#fdf1dd;
+ --mw-ibkr:#e27630;--mw-crypto:#6c5ad6;--mw-cash:#0a8a6b;
+ --mw-r-card:24px;--mw-r-block:18px;--mw-r-ctl:12px;
+ --mw-shadow:0 0 0 1px rgba(15,43,46,.05),0 1px 2px rgba(15,43,46,.04),0 18px 38px -26px rgba(15,43,46,.3);
+ --mw-shadow-up:0 0 0 1px rgba(15,43,46,.06),0 2px 4px rgba(15,43,46,.05),0 26px 50px -30px rgba(15,43,46,.36);
+ --mw-ease:cubic-bezier(.2,.7,.2,1);
+ /* The legacy tokens follow the new palette, so older rules move with it. */
+ --ink:var(--mw-ink);--muted:var(--mw-ink-2);--green:var(--mw-brand);--paper:var(--mw-bg);--soft:#eaf3ee;--line:#e0e8e3;--red:var(--mw-neg);
+ --ov-card:#fff;--ov-card-line:rgba(15,43,46,.05);--ov-card-soft:var(--mw-surface-2);--ov-track:var(--mw-surface-3);
+}
+body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+/* Aurora: a decorative wash in the cash, crypto and IBKR colours at the top of every page. */
+body::before{content:"";position:fixed;inset:0 0 auto;height:620px;z-index:0;pointer-events:none;background:
+ radial-gradient(900px 460px at 10% -120px,rgba(22,168,130,.2),transparent 72%),
+ radial-gradient(700px 380px at 58% -210px,rgba(108,90,214,.1),transparent 72%),
+ radial-gradient(640px 360px at 100% -90px,rgba(226,118,48,.08),transparent 72%)}
+#market-ticker,.app{position:relative;z-index:1}
+@media print{body::before{display:none}}
+
+/* Ticker (UIN-02): one line per quote; source and date live in the quote's title and screen-reader text. */
+.market-strip{height:40px;padding:0 max(24px,calc((100vw - 1336px)/2 + 28px));gap:22px;background:transparent;border-bottom:1px solid var(--mw-hair)}
+.market-strip-heading{flex-direction:row;align-items:baseline;gap:8px;padding-right:18px;border-right:1px solid var(--mw-hair)}
+.market-label{font-size:10.5px;font-weight:750;letter-spacing:.14em;color:var(--mw-brand)}
+.market-day{font-size:12px;color:var(--mw-ink-3)}
+.market-quote{position:relative;padding:0 13px;border-right:0}
+.market-quote-main{gap:8px;line-height:1.3}
+.market-pair{font-size:12.5px;font-weight:600;color:var(--mw-ink)}
+.market-pair>span{color:var(--mw-ink-3);font-weight:450}
+.market-quote-main strong{font-size:13px;font-weight:650}
+.market-change{font-size:12px;font-weight:620}
+.market-quote-meta{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.market-quote.is-stale .market-quote-main strong{color:var(--mw-ink-3)}
+.market-quote.is-stale .market-quote-main::after{content:"";flex:none;align-self:center;width:6px;height:6px;border-radius:99px;background:var(--mw-warn)}
+.market-pause,.market-strip .market-refresh{width:30px;height:30px;padding:7px;border-radius:9px;color:var(--mw-ink-3)}
+.market-pause:hover,.market-strip .market-refresh:hover{background:rgba(15,43,46,.05);color:var(--mw-ink)}
+
+/* Header (UIN-02): sticky translucent bar. The blur sits on a pseudo-element so the phone chapter capsule stays fixed to the viewport. */
+.app-header{position:sticky;top:0;z-index:30;isolation:isolate;background:transparent;border-bottom:0}
+.app-header::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(242,246,243,.76);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px);border-bottom:1px solid var(--mw-hair)}
+.app-header .header-inner{min-height:68px;column-gap:20px}
+.app-header a.brand{gap:10px;font-size:18.5px;font-weight:720;letter-spacing:-.025em;color:var(--mw-ink)}
+.app-header .brand-logo{width:30px;height:30px}
+.app-header .nav{justify-self:start;gap:2px;padding:4px;border-radius:14px;background:rgba(15,43,46,.05)}
+.app-header .nav :is(a,button){display:flex;align-items:center;min-height:34px;padding:0 14px;border:0;border-radius:10px;font-size:14px;font-weight:560;color:var(--mw-ink-2);background:none;box-shadow:none;transition:background .25s var(--mw-ease),color .25s,box-shadow .25s}
+.app-header .nav :is(a,button):not(.active){color:var(--mw-ink-2)}
+.app-header .nav :is(a,button):not(.active):hover{background:rgba(255,255,255,.6);color:var(--mw-ink)}
+.app-header .nav :is(a,button).active{background:#fff;color:var(--mw-ink);font-weight:620;box-shadow:0 1px 2px rgba(15,43,46,.1),0 5px 14px -8px rgba(15,43,46,.28)}
+.app-header .period-trigger{height:46px;gap:10px;padding:0 12px 0 8px;border:0;border-radius:15px;background:#fff;box-shadow:var(--mw-shadow)}
+.app-header .period-trigger:hover{box-shadow:var(--mw-shadow-up)}
+.app-header .period-trigger>svg:first-child{box-sizing:content-box;width:18px;height:18px;padding:6px;border-radius:10px;background:var(--mw-brand-soft);color:var(--mw-brand)}
+.app-header .period-trigger strong{font-size:13.5px;font-weight:620}
+.app-header .period-trigger small{font-size:12px;color:var(--mw-ink-2)}
+.app-header .period-step{width:34px;height:34px;border-radius:11px;color:var(--mw-ink-3)}
+.app-header .period-step:not(:disabled):hover{background:rgba(15,43,46,.05);color:var(--mw-ink)}
+.header-tools :is(.history-button,.privacy-button){width:40px;height:40px;border-radius:12px;color:var(--mw-ink-2)}
+.header-tools :is(.history-button,.privacy-button):not(:disabled):hover{background:rgba(15,43,46,.05);color:var(--mw-ink)}
+.header-tools .privacy-button[aria-pressed=true]{background:var(--mw-brand-soft);color:var(--mw-brand)}
+
+/* Cards and money headlines (UIN-01). */
+.ov-card{border:0;border-radius:var(--mw-r-card);box-shadow:var(--mw-shadow)}
+.ov-card-title h2{font-size:15px;font-weight:640;letter-spacing:-.012em;color:var(--mw-ink)}
+.ov-card-title span{font-size:13px;color:var(--mw-ink-2)}
+.ov-hero-amount,.capital-amount{font-weight:670;letter-spacing:-.045em}
+.ov-currency{margin-right:5px;font-size:.5em;font-weight:520;letter-spacing:0;color:var(--mw-glyph)}
+
+/* Segmented switches, buttons and fields (UIN-01). */
+:is(.budget-tabs,.capital-modes,.col-switch,.cash-switch){gap:2px;padding:3px;border-radius:13px;background:var(--mw-surface-2);box-shadow:inset 0 0 0 1px var(--mw-hair)}
+.budget-tabs a,.capital-modes button,.col-switch button,.cash-switch button{min-height:32px;border-radius:10px;font-weight:570;color:var(--mw-ink-2);transition:background .2s,color .2s,box-shadow .2s}
+.budget-tabs a.active,.capital-modes button[aria-pressed=true],.col-switch button[aria-pressed=true],.cash-switch button[aria-pressed=true]{background:#fff;color:var(--mw-ink);box-shadow:0 1px 2px rgba(15,43,46,.12),0 4px 10px -6px rgba(15,43,46,.28)}
+.button{border:0;border-radius:13px;background:linear-gradient(180deg,#12a07b,#0a8a6b);color:#fff;font-weight:620;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 8px 18px -10px rgba(10,138,107,.8)}
+.button:hover{background:linear-gradient(180deg,#0f9471,#087b5f);color:#fff}
+#page-heading .chip,.trip-actions .chip,.detail-page .chip,.record-panel .chip{border:0;border-radius:13px;background:#fff;color:var(--mw-ink);box-shadow:var(--mw-shadow)}
+:is(input,select,textarea):focus-visible,:is(button,a):focus-visible{outline:2px solid var(--mw-brand);outline-offset:2px}
+.search,.select,.field input:not([type=checkbox]):not([type=radio]),.field select,.field textarea{border:1px solid var(--mw-hair-2);border-radius:var(--mw-r-ctl);background-color:#fff;color:var(--mw-ink)}
+
+/* Identity (UIN-03): tone classes, category tiles and chips, account tiles. */
+.mw-tone-sky{--c:#2b9fe0}.mw-tone-green{--c:#2f9e73}.mw-tone-brown{--c:#a36a43}.mw-tone-orange{--c:#e07b39}.mw-tone-indigo{--c:#5a67d8}.mw-tone-pink{--c:#d0568f}
+.mw-tone-cyan{--c:#0e9fb5}.mw-tone-teal{--c:#1c9c8c}.mw-tone-slate{--c:#6f8190}.mw-tone-amber{--c:#c99a22}.mw-tone-purple{--c:#9b5bd0}.mw-tone-rose{--c:#e0567a}
+.mw-tone-magenta{--c:#c2458a}.mw-tone-steel{--c:#3f7fa6}.mw-tone-yellow{--c:#e39b2e}.mw-tone-tan{--c:#b07a4a}.mw-tone-olive{--c:#8a6d3b}.mw-tone-gray{--c:#8f9d9e}
+.mw-tone-lime{--c:#6aa84f}.mw-tone-violet{--c:#7c5cd6}.mw-tone-navy{--c:#34568b}.mw-tone-coral{--c:#e5735f}
+.mw-icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mw-cat{display:inline-grid;flex:none;place-items:center;width:36px;height:36px;border-radius:12px;background:color-mix(in srgb,var(--c) 13%,#fff);color:color-mix(in srgb,var(--c) 88%,#0f2b2e)}
+.mw-cat.is-small{width:28px;height:28px;border-radius:9px}.mw-cat.is-small .mw-icon{width:15px;height:15px}
+.mw-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:26px;padding:0 10px 0 8px;border-radius:99px;background:color-mix(in srgb,var(--c) 12%,#fff);color:color-mix(in srgb,var(--c) 58%,#0f2b2e);font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mw-chip i{flex:none;width:7px;height:7px;border-radius:99px;background:var(--c)}
+.mw-mono{--c:var(--ov-b0);display:inline-grid;flex:none;place-items:center;width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,var(--c) 15%,#fff);color:color-mix(in srgb,var(--c) 55%,#0f2b2e);font-size:12.5px;font-weight:760;letter-spacing:-.03em;line-height:1}
+.mw-mono .mw-icon{width:17px;height:17px}
+.mw-mono.k-b1{--c:var(--ov-b1)}.mw-mono.k-b2{--c:var(--ov-b2)}.mw-mono.k-b3{--c:var(--ov-b3)}.mw-mono.k-b4{--c:var(--ov-b4)}.mw-mono.k-b5{--c:var(--ov-b5)}
+.mw-mono.k-ibkr{--c:#e87822}.mw-mono.k-c0{--c:var(--ov-c0)}.mw-mono.k-c1{--c:var(--ov-c1)}
+.mw-share{display:block;width:100%;height:6px;overflow:visible}
+.mw-share-track{fill:var(--mw-surface-3)}
+.mw-seg{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:13px;background:var(--mw-surface-2);box-shadow:inset 0 0 0 1px var(--mw-hair)}
+.mw-seg button{min-height:32px;padding:0 13px;border-radius:10px;font-size:13.5px;font-weight:570;color:var(--mw-ink-2);white-space:nowrap;transition:background .2s,color .2s,box-shadow .2s}
+.mw-seg button:hover{color:var(--mw-ink)}
+.mw-seg button[aria-pressed=true]{background:#fff;color:var(--mw-ink);box-shadow:0 1px 2px rgba(15,43,46,.12),0 4px 10px -6px rgba(15,43,46,.28)}
+
+/* Overview (UIN-04): Net Worth with its history as one block, then holdings and income side by side, then Waves. */
+.ov-dashboard.mw-overview{grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:none;gap:20px;align-items:stretch}
+.mw-overview>.mw-networth{grid-column:1/-1}
+.mw-overview>.ov-summary{grid-row:auto;display:flex;flex-direction:column}
+.mw-overview>.ov-summary>.ov-row{align-self:stretch}
+.mw-overview>.ov-summary>.ov-row-e{flex:1 1 auto}
+.mw-networth{padding-bottom:18px}
+.mw-networth-row{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:18px 48px;margin-top:14px}
+.mw-overview .mw-networth .ov-hero-amount{font-size:76px;font-weight:600;letter-spacing:-.055em;line-height:1}
+.mw-networth .ov-currency{margin-right:7px;font-size:.42em;font-weight:500}
+.mw-networth .ov-groups{margin:0 0 6px}
+.mw-networth .capital-card-overview{margin-top:10px}
+.mw-networth .capital-card-overview .capital-chart{height:340px}
+.mw-networth>.capital-failed{margin-top:18px}
+.mw-accounts .ov-alloc{display:block;height:10px;margin:16px 0 6px}
+.mw-accounts .ov-alloc rect{stroke:#fff}
+.mw-accounts .ov-holdings{display:block}
+.mw-accounts .ov-holding{display:grid;grid-template-columns:34px minmax(0,1.1fr) minmax(0,1fr) 96px;align-items:center;gap:1px 14px;width:100%;padding:9px 0;border:0;border-top:1px solid var(--mw-hair);text-align:left}
+.mw-accounts .ov-holding:first-child{border-top:0}
+.mw-accounts .ov-holding-name{min-width:0;font-size:14.5px;font-weight:610;line-height:1.3}
+.mw-accounts .ov-holding-title{display:inline}
+.mw-accounts .ov-holding-name small{display:block;margin-top:1px;overflow:hidden;font-size:12.5px;font-weight:400;color:var(--mw-ink-2);white-space:nowrap;text-overflow:ellipsis}
+.mw-accounts .ov-partial{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:6px;border-radius:99px;background:var(--mw-warn-soft);color:var(--mw-warn);font-size:10px;font-weight:800;vertical-align:1px}
+.mw-accounts .ov-share{grid-column:4;grid-row:2;align-self:start;font-size:12px;color:var(--mw-ink-2);text-align:right}
+.mw-accounts .ov-holding strong{grid-column:4;grid-row:1;align-self:end;font-size:14.5px;font-weight:650;text-align:right;white-space:nowrap}
+.mw-accounts .ov-holding .mw-mono,.mw-accounts .ov-holding .ov-holding-name,.mw-accounts .ov-holding .mw-share{grid-row:1/3}
+.mw-accounts .ov-holding:hover .ov-holding-title{color:var(--mw-brand)}
+.mw-accounts .mw-share rect:not(.mw-share-track){opacity:.9}
+
+/* Waves (UIN-04): one diagram at a time; the others stay laid out behind it so each keeps its size. */
+.ov-waves .mw-wave-stack{position:relative;margin-top:6px}
+#overview-waves:not([data-show="spending"]) .wv-spending-block,
+#overview-waves:not([data-show="in"]) .wv-flow[data-wave-flow="in"],
+#overview-waves:not([data-show="out"]) .wv-flow[data-wave-flow="out"],
+#overview-waves:not([data-show="cash"]) .wv-flow[data-wave-flow="cash"],
+#overview-waves:not([data-show="privat"]) .wv-flow[data-wave-flow="privat"]{position:absolute;top:0;left:0;right:0;visibility:hidden;pointer-events:none}
+#overview-waves[data-show="spending"] .mw-wave-stack>:is(.ov-waves-plot,.capital-failed){display:none}
+#overview-waves .wv-canvas{border:0;border-radius:var(--mw-r-block);background:var(--mw-surface-2);box-shadow:inset 0 0 0 1px var(--mw-hair)}
+
+/* Shared headline, parts and accent blocks (UIN-01). */
+.mw-hero-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px;margin-top:18px}
+.mw-hero{display:inline-flex;align-items:baseline;font-size:56px;font-weight:670;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
+.mw-of{font-size:17px;font-weight:520;color:var(--mw-ink-2)}
+.mw-parts{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:16px}
+.mw-parts>div{display:flex;flex-direction:column;gap:3px}
+.mw-parts span{font-size:13px;color:var(--mw-ink-2)}
+.mw-parts strong{font-size:21px;font-weight:660;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.mw-lines{margin-top:16px}
+.mw-lines>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--mw-hair);font-size:14.5px}
+.mw-lines strong{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+.mw-accent{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding:16px 18px;border-radius:var(--mw-r-block);background:linear-gradient(120deg,#dff3e9,#eef8f2 58%,#f5faf7);box-shadow:inset 0 0 0 1px rgba(10,138,107,.1)}
+.mw-accent b{display:block;font-size:15px;font-weight:650;color:var(--mw-brand-ink)}
+.mw-accent small{display:block;margin-top:2px;font-size:12.5px;color:#3f6f60}
+.mw-accent strong{font-size:26px;font-weight:690;letter-spacing:-.035em;color:var(--mw-brand);white-space:nowrap;font-variant-numeric:tabular-nums}
+.mw-accent.is-over{background:linear-gradient(120deg,#fbe9e3,#fdf2ee 60%,#fef7f5);box-shadow:inset 0 0 0 1px rgba(194,80,58,.12)}
+.mw-accent.is-over b,.mw-accent.is-over strong{color:var(--mw-neg)}
+.mw-accent.is-over small{color:#8a4f3e}
+
+/* Budget (UIN-05): two summary cards and the category table in a card. */
+.mw-bg-summary{display:grid;grid-template-columns:minmax(0,8fr) minmax(0,4fr);gap:20px;margin:0 0 20px}
+.mw-bg-card .ov-budget-bar{display:flex;margin-top:20px}
+.mw-bg-card .ov-budget-bar svg{height:10px}
+.bg-categories.ov-card{padding:22px 26px 12px}
+.bg-categories .bg-toolbar h2{font-size:15px;font-weight:640}
+table.data.bg-table .bg-name button{display:inline-flex;align-items:center;gap:12px;font-size:14.5px;font-weight:600}
+table.data.bg-table .bg-name button:hover span{color:var(--mw-brand)}
+table.data.bg-table tbody tr{transition:background .15s}
+table.data.bg-table tbody tr:hover{background:#f6faf7}
+.bg-changes{margin-top:20px;padding:24px 26px;border:0;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
+
+/* Operations (UIN-06): the list in a card with category tiles and chips; sticky day headers. */
+.tx-list{margin-top:14px;padding:4px 20px 10px;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
+.tx-day+.tx-day{margin-top:6px}
+.tx-day:first-child .tx-day-head{border-radius:var(--mw-r-card) var(--mw-r-card) 0 0}
+.tx-day-head{position:sticky;top:68px;z-index:2;margin:0 -20px;padding:12px 20px 8px;border-bottom:1px solid var(--mw-hair);background:rgba(255,255,255,.95);font-size:12.5px;color:var(--mw-ink-2)}
+.tx-row{grid-template-columns:28px minmax(0,1fr) minmax(120px,220px) 130px;grid-template-areas:"tile main cat amount" "tile links cat amount";gap:0 14px;min-height:0;margin:0 -10px;padding:8px 10px;border:0;border-radius:14px}
+.tx-row+.tx-row{box-shadow:inset 0 1px 0 var(--mw-hair)}
+.tx-row:hover{background:#f4f8f5}
+.tx-tile{grid-area:tile}
+.tx-name{font-size:14.5px;font-weight:600;color:var(--mw-ink)}
+.tx-meta{font-size:12.5px;color:var(--mw-ink-2)}
+.tx-cat{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 10px 0 8px;background:color-mix(in srgb,var(--c,#8f9d9e) 12%,#fff);color:color-mix(in srgb,var(--c,#8f9d9e) 58%,#0f2b2e);font-size:12.5px;font-weight:600}
+.tx-cat i{flex:none;width:7px;height:7px;border-radius:99px;background:var(--c,#8f9d9e)}
+.tx-cat:hover{background:color-mix(in srgb,var(--c,#8f9d9e) 22%,#fff);color:var(--mw-ink)}
+.tx-row.is-excluded .tx-cat{background:none;padding-left:0}
+.tx-amount b{font-size:15px;font-weight:650}
+.has-record-panel #screen .tx-row.is-open{padding-inline:10px;background:linear-gradient(90deg,#e6f5ee,#f1f8f4);box-shadow:inset 3px 0 0 var(--mw-brand)}
+.has-record-panel .tx-row{grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"tile main amount" "tile cat amount" ". links links"}
+#page-aside{display:none}
+@media(min-width:1180px){
+ body[data-page=transactions] .workspace,body[data-page=transactions].has-record-panel .workspace{display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:24px;align-items:start;max-width:1336px;padding-right:28px}
+ body[data-page=transactions] .workspace>.masthead{grid-column:1/-1}
+ body[data-page=transactions] #screen{grid-column:1;grid-row:2;min-width:0}
+ body[data-page=transactions] #page-aside:not([hidden]){display:block;grid-column:2;grid-row:2;position:sticky;top:88px}
+ body[data-page=transactions].has-record-panel #page-aside{display:none}
+ body[data-page=transactions] #detail-page:not(.record-panel){grid-column:1/-1;grid-row:2}
+ body[data-page=transactions].has-record-panel #detail-page.record-panel{position:sticky;top:88px;grid-column:2;grid-row:2;width:auto;max-height:calc(100vh - 104px);margin:0;padding:22px 24px 26px;border:0;border-radius:var(--mw-r-card);box-shadow:var(--mw-shadow-up);z-index:5;overflow-y:auto}
+ body[data-page=transactions] :is(.results-line,.transaction-adjustment){display:none}
+ body[data-page=transactions] .transaction-toolbar{flex-wrap:nowrap}
+ body[data-page=transactions] .transaction-toolbar .tx-search{flex:1 1 200px;min-width:0}
+ body[data-page=transactions] .transaction-toolbar .select{flex:0 1 180px;min-width:118px;max-width:none}
+ body[data-page=transactions].has-record-panel .tx-row{grid-template-columns:28px minmax(0,1fr) minmax(120px,220px) 130px;grid-template-areas:"tile main cat amount" "tile links cat amount";gap:0 14px}
+ body[data-page=transactions].has-record-panel #screen .tx-row.is-open{padding-inline:10px}
+}
+.mw-tx-aside .mw-hero{font-size:44px}
+.record-panel .panel-button{border-radius:11px;background:var(--mw-surface-2)}
+.record-panel .panel-button:not(:disabled):hover{background:var(--mw-surface-3)}
+.record-panel .op-budget{padding:14px 16px;border:0;border-radius:16px;background:var(--mw-surface-2);box-shadow:inset 0 0 0 1px var(--mw-hair)}
+.record-panel .op-fill{fill:var(--mw-brand)}
+.record-panel .op-hero-amount{font-weight:670;letter-spacing:-.045em}
+.record-panel .op-hero-currency{font-size:.5em;font-weight:520;color:var(--mw-glyph)}
+
+/* Trips and purchases (UIN-07): summaries as cards, the purchase page in the trip page's grammar. */
+.bg-summary.col-summary{padding:24px 26px;border:0;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
+.col-summary .bg-kicker{font-size:15px;font-weight:640;color:var(--mw-ink)}
+.col-summary .bg-total strong{font-size:52px;font-weight:670;letter-spacing:-.045em}
+.col-summary .bg-summary-side{padding-left:28px;border-left:1px solid var(--mw-hair)}
+.trip-card{border:0;border-radius:22px;box-shadow:var(--mw-shadow);transition:transform .25s var(--mw-ease),box-shadow .25s}
+.trip-card:hover{transform:translateY(-2px);box-shadow:var(--mw-shadow-up)}
+.buy-list{border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow);padding:2px 22px}
+.buy-row:last-child{border-bottom:0}
+.mw-purchase-page .mw-stack{display:grid;gap:20px;min-width:0}
+.mw-flag{flex:none;align-self:flex-start;padding:4px 10px;border-radius:99px;background:var(--mw-warn-soft);color:var(--mw-warn);font-size:12.5px;font-weight:620;cursor:help}
+.mw-purchase-items .purchase-items>h2{margin:0 0 6px;font-size:15px;font-weight:640;cursor:help}
+.mw-purchase-items table.data{font-size:14px}
+.mw-purchase-items table.data th{font-size:12.5px;font-weight:560;text-transform:none;letter-spacing:0;color:var(--mw-ink-2)}
+.mw-purchase-items .purchase-sources{margin-top:18px;padding-top:16px;border-top:1px solid var(--mw-hair)}
+.mw-purchase-items .purchase-sources .flat-title{cursor:help}
+.mw-purchase-page .trip-hero .mw-of{align-self:flex-end;margin-bottom:6px}
+
+/* Cash (UIN-03): currency tiles and category tiles. */
+.cash-wallet{grid-template-columns:34px minmax(0,1fr) auto;column-gap:12px}
+.cash-recent-row{grid-template-columns:44px 28px minmax(0,1fr) auto;column-gap:12px}
+
+/* Reports (UIN-07): full width, one card. */
+#detail-page:not(.record-panel){max-width:none}
+#detail-page:not(.record-panel):not(:has(form))>:not(.detail-heading):not(#discard-changes):not(#form-error):not([hidden]){margin-inline:0}
+#detail-page:not(.record-panel):not(:has(#collection-form)){padding:26px 30px 30px;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
+#detail-page:not(.record-panel) .detail-heading h1{font-size:26px;font-weight:670;letter-spacing:-.03em}
+#detail-page:not(.record-panel) table.data th{font-size:12.5px;font-weight:560;text-transform:none;letter-spacing:0;color:var(--mw-ink-2)}
+#detail-page:not(.record-panel) table.data td{font-size:14px}
+#detail-page:not(.record-panel) table.data tbody tr:hover{background:#f6faf7}
+#detail-page:not(.record-panel) .account-detail{border-radius:14px}
+
+/* Forms (UIN-07): the trip and purchase form in two cards, fields left and payments right. */
+.detail-page form#collection-form{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px;align-items:start;max-width:none}
+.mw-form-main,.mw-form-side{min-width:0;padding:24px 26px;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
+.mw-form-main .field{margin:0 0 16px}
+.mw-form-main>.form-detail{margin:6px 0 0;padding:16px 0 0;border-top:1px solid var(--mw-hair)}
+.mw-form-main>.form-actions{margin:20px 0 0;padding-top:18px;border-top:1px solid var(--mw-hair)}
+.mw-form-side>*{margin-top:0}
+.mw-form-side>.trip-link-editor{margin:16px 0 0;padding:16px 0 0;border-top:1px solid var(--mw-hair)}
+.mw-form-side .link-options{max-height:none}
+
+/* Waiting (UIN-08): the first load shows the chapter's skeleton; the status line stays for assistive technology. */
+.mw-skeleton{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px}
+.mw-skeleton>div{min-height:260px;padding:26px;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
+.mw-skeleton>div:last-child{grid-column:1/-1;min-height:320px}
+.mw-skeleton i{display:block;height:12px;width:40%;border-radius:8px;background:linear-gradient(90deg,#e6ede8 0,#f1f5f2 45%,#e6ede8 90%);background-size:200% 100%;animation:mw-shimmer 1.4s linear infinite}
+.mw-skeleton i+i{margin-top:12px;width:24%}
+.mw-skeleton i.mw-hero{height:46px;width:52%;margin-top:26px}
+.mw-skeleton i.mw-area{height:220px;width:100%;margin-top:26px}
+.mw-skel-line{display:inline-block;width:110px;height:20px;border-radius:8px;vertical-align:middle;background:linear-gradient(90deg,rgba(10,138,107,.12) 0,rgba(10,138,107,.22) 45%,rgba(10,138,107,.12) 90%);background-size:200% 100%;animation:mw-shimmer 1.4s linear infinite}
+.mw-status{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@keyframes mw-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+
+/* Motion (UIN-01): cards rise when a chapter opens. */
+#screen.mw-enter .ov-card,#screen.mw-enter .mw-rise{animation:mw-rise .6s var(--mw-ease) both}
+#screen.mw-enter .ov-card:nth-child(2){animation-delay:.06s}
+#screen.mw-enter .ov-card:nth-child(3){animation-delay:.12s}
+#screen.mw-enter .ov-card:nth-child(n+4){animation-delay:.18s}
+@keyframes mw-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#screen.mw-enter .ov-card,#screen.mw-enter .mw-rise,.mw-skeleton i,.mw-skel-line{animation:none}}
+
+/* Phones (UIN-02): one header row and a floating chapter capsule. */
+@media(max-width:700px){
+ .market-strip{height:36px;padding:0 12px;gap:12px}
+ .market-strip-heading{padding-right:10px}
+ .market-day{display:none}
+ .app-header .header-inner{grid-template-columns:auto minmax(0,1fr) auto;row-gap:0;min-height:60px;padding-top:8px;padding-bottom:8px;column-gap:8px}
+ .app-header a.brand{font-size:0;gap:0}
+ .app-header .brand-logo{width:30px;height:30px}
+ .app-header #periods{grid-column:2;grid-row:1;min-width:0}
+ .app-header .header-tools{grid-column:3;grid-row:1}
+ .app-header .period-step{display:none}
+ .app-header .period-trigger{width:100%;height:44px;min-width:0}
+ .app-header .period-trigger-text{min-width:0}
+ .app-header .period-trigger :is(strong,small){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .header-tools :is(.history-button,.privacy-button){width:38px;height:38px}
+ .app-header .nav{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));height:66px;padding:6px;border:0;border-radius:24px;background:rgba(255,255,255,.74);-webkit-backdrop-filter:saturate(1.8) blur(22px);backdrop-filter:saturate(1.8) blur(22px);box-shadow:0 0 0 1px rgba(15,43,46,.07),0 16px 36px -14px rgba(15,43,46,.38)}
+ .app-header .nav :is(a,button){min-height:0;height:100%;padding:0 2px;border-radius:18px;font-size:10.5px;font-weight:620;gap:3px}
+ .app-header .nav :is(a,button).active{background:rgba(10,138,107,.1);box-shadow:none;color:var(--mw-brand);font-weight:650}
+ .app-header .nav .nav-icon{width:21px;height:21px}
+ .workspace{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+ .mw-skeleton{grid-template-columns:1fr}
+ .ov-dashboard.mw-overview{grid-template-columns:minmax(0,1fr);gap:14px}
+ .mw-overview .mw-networth .ov-hero-amount{font-size:52px}
+ .mw-networth-row{gap:14px}
+ .mw-networth .capital-card-overview .capital-chart{height:250px}
+ .mw-networth .ov-card-head,.ov-waves .ov-card-head{flex-wrap:wrap}
+ .ov-waves .mw-seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+ .mw-accounts .ov-holding{grid-template-columns:34px minmax(0,1fr) 92px}
+ .mw-accounts .ov-holding .mw-share{display:none}
+ .mw-accounts .ov-share,.mw-accounts .ov-holding strong{grid-column:3}
+ .mw-bg-summary{grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:14px}
+ .mw-hero{font-size:44px}
+ .bg-categories.ov-card{padding:18px 16px 6px}
+ .tx-list{padding:2px 14px 8px}
+ .tx-day-head{top:60px;margin:0 -14px;padding:10px 14px 8px}
+ .tx-row,.has-record-panel .tx-row{grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"tile main amount" "tile cat amount" ". links links";column-gap:12px;row-gap:3px}
+ .ov-waves .mw-seg{display:flex;flex-wrap:wrap;width:100%;overflow:visible}
+ .ov-waves .mw-seg button{flex:1 0 auto;min-width:0;padding:0 9px;font-size:12.5px}
+ .col-summary .bg-summary-side{padding-left:0;border-left:0}
+ .col-summary .bg-total strong{font-size:40px}
+ #detail-page:not(.record-panel):not(:has(#collection-form)){padding:18px 16px 20px}
+ .detail-page form#collection-form{grid-template-columns:minmax(0,1fr);gap:14px}
+ .mw-form-main,.mw-form-side{padding:18px 16px}
+ .buy-list{padding:2px 14px}
+ .has-record-panel #detail-page.record-panel{top:auto;bottom:0;height:auto;max-height:88vh;padding-top:10px;border-radius:26px 26px 0 0;box-shadow:0 -24px 48px -20px rgba(15,43,46,.45);animation:mw-sheet .4s var(--mw-ease) both}
+ .has-record-panel #detail-page.record-panel::before{content:"";display:block;width:40px;height:5px;margin:0 auto 10px;border-radius:99px;background:rgba(15,43,46,.18)}
+ .has-record-panel .app::after{content:"";position:fixed;inset:0;z-index:79;background:rgba(15,43,46,.28)}
+ body.has-record-panel .app-header .nav{display:none}
+}
+@keyframes mw-sheet{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.has-record-panel #detail-page.record-panel{animation:none}}
+@media(min-width:701px) and (max-width:1100px){
+ .ov-dashboard.mw-overview{grid-template-columns:minmax(0,1fr)}
+ .mw-overview .mw-networth .ov-hero-amount{font-size:64px}
+}
+
+/* WAV-28: cash routes and separate evidence gaps inside the existing Waves card. */
+.wv-cash-evidence{margin-top:18px;min-width:0}
+.wv-cash-note,.wv-cash-gaps>p,.wv-cash-gap-group>p{font-size:13px;color:var(--mw-ink-2);line-height:1.6}
+.wv-cash-gaps{margin-top:24px;padding-top:18px;border-top:1px solid var(--mw-hair)}
+.wv-cash-gaps h4{font-size:16px;margin:0 0 8px}
+.wv-cash-gap-group{border-bottom:1px solid var(--mw-hair);padding:12px 0}
+.wv-cash-gap-group>summary{cursor:pointer;font-size:14px;font-weight:600;line-height:1.5}
+.wv-cash-evidence .wave-flow-row{gap:12px;overflow-wrap:anywhere}
+.wv-cash-evidence .wave-flow-row>span{min-width:0}
+.wv-cash-evidence .wave-flow-row b{white-space:normal;text-align:right}
+.wv-cash-evidence .wv-op-route em{white-space:normal;display:inline-block;margin:3px 4px 0 0}
+.wv-cash-evidence .wave-flow-row{cursor:default}
+@media(max-width:600px){.wv-cash-evidence .wave-flow-row{flex-wrap:wrap}.wv-cash-evidence .wave-flow-row b{margin-left:auto}.wv-cash-gap-group>summary{font-size:13px}}

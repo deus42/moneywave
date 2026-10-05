@@ -12,10 +12,11 @@ import { openContainerDatabase } from '../src/server/workspace/container-runtime
 import { MacKeychainStore } from '../src/server/secrets/keychain-store';
 import { CURRENT_SCHEMA_VERSION } from '../src/server/db/migrations';
 import { stopBroker, verifyStageChannel } from './verify-stage-channel';
+import {buildStatementDetector} from './build-statement-detector';
 
 const repo=resolve(process.env.MONEYWAVE_RELEASE_SOURCE??process.cwd()),root=resolve('data/runtime/hosting/container'),configPath=join(root,'config.json');
 const runtimeSchema=z.object({image:z.string(),release:z.string(),driverEntry:z.string(),supervisorPath:z.string(),schemaVersion:z.number()});
-const configSchema=z.object({origin:z.url(),login:z.string().min(1),context:z.literal('colima'),name:z.literal('moneywave-stage'),dataRoot:z.string(),keychainHelper:z.string(),keychainService:z.string(),image:z.string().optional(),previousImage:z.string().optional(),previousRuntime:runtimeSchema.optional(),release:z.string().optional(),driverEntry:z.string().optional(),supervisorPath:z.string().optional(),schemaVersion:z.number().optional()});
+const configSchema=z.object({origin:z.url(),login:z.string().min(1),context:z.literal('colima'),name:z.literal('moneywave-stage'),dataRoot:z.string(),keychainHelper:z.string(),keychainService:z.string(),image:z.string().optional(),previousImage:z.string().optional(),previousRuntime:runtimeSchema.optional(),release:z.string().optional(),driverEntry:z.string().optional(),supervisorPath:z.string().optional(),schemaVersion:z.number().optional(),statementCopyDirectory:z.string().optional()});
 const config=configSchema.parse(JSON.parse(await readFile(configPath,'utf8')));
 const network='moneywave-stage',gateway='172.30.87.1',label='local.moneywave.stage',domain=`gui/${process.getuid!()}`;
 const plistPath=join(homedir(),'Library/LaunchAgents',label+'.plist');
@@ -54,7 +55,7 @@ async function createContainer(name:string,image:string,port:number,release:stri
 async function acceptance(port:number){
   const landing=await probe(port,'/');if(landing.status!==200||!landing.cookie)throw new Error('STAGE_HTML_FAILED');
   const chartLibrary=join(dirname(createRequire(join(repo,'package.json')).resolve('echarts')),'echarts.min.js');
-  for(const [asset,source] of [...['index.html','app.js','navigation.js','privacy.js','capital-chart.js','near-performance.js','investment-analytics.js','investments.js','investments.css','waves.js','wave-sankey.js','style.css','moneywave-mark.png'].map(asset=>[asset,join(repo,'src/web',asset)]),['vendor/echarts.min.js',chartLibrary]]){
+  for(const [asset,source] of [...['index.html','app.js','navigation.js','privacy.js','capital-chart.js','cash-chart.js','account-updates.js','account-updates.css','identity.js','near-performance.js','investment-analytics.js','investments.js','investments.css','theme.css','waves.js','wave-sankey.js','style.css','moneywave-mark.png'].map(asset=>[asset,join(repo,'src/web',asset)]),['vendor/echarts.min.js',chartLibrary]]){
     const response=asset==='index.html'?landing:await probe(port,'/'+asset);
     if(response.status!==200||createHash('sha256').update(response.body).digest('hex')!==await hash(source))throw new Error('STAGE_ASSET_MISMATCH');
   }
@@ -62,11 +63,14 @@ async function acceptance(port:number){
 }
 async function saveConfig(){await writeFile(configPath+'.next',JSON.stringify(config,null,2)+'\n',{mode:0o600});await rename(configPath+'.next',configPath);}
 async function prepareHost(release:string){
+  config.statementCopyDirectory=resolve('data/imports/uploads');
   const directory=join(root,'host-releases',release),modules=join(directory,'node_modules');await mkdir(modules,{recursive:true,mode:0o700});
   const sqlPackage=resolve('node_modules/@journeyapps/sqlcipher/package.json'),sqlRequire=createRequire(sqlPackage),bindings=sqlRequire.resolve('bindings/package.json');
   for(const [name,file] of [['@journeyapps/sqlcipher',sqlPackage],['bindings',bindings],['file-uri-to-path',createRequire(bindings).resolve('file-uri-to-path/package.json')]])await cp(dirname(file),join(modules,name),{recursive:true,dereference:true});
   config.driverEntry=join(modules,'@journeyapps/sqlcipher/lib/sqlite3.js');config.schemaVersion=CURRENT_SCHEMA_VERSION;config.supervisorPath=join(directory,'supervisor.mjs');
   await copyFile(join(repo,'scripts/stage-supervisor.mjs'),config.supervisorPath);
+  await copyFile(join(repo,'scripts/account-statements.ts'),join(directory,'account-statements.ts'));
+  await buildStatementDetector(join(directory,'statement-account-detection.cjs'),repo);
   await copyFile(join(repo,'scripts/crypto-market-quotes.ts'),join(directory,'crypto-market-quotes.ts'));
   await copyFile(join(repo,'scripts/public-fx-quotes.ts'),join(directory,'public-fx-quotes.ts'));
   await copyFile(join(repo,'scripts/public-index-quotes.ts'),join(directory,'public-index-quotes.ts'));

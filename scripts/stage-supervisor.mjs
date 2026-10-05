@@ -1,3 +1,4 @@
+import {AccountStatements,backupBeforeStatement,STATEMENT_LIMIT} from './account-statements.ts';
 import {PublicInvestmentReferences} from './investment-references.ts';
 import {BrokerTrades} from './broker-trade-summary.ts';
 import { spawn } from 'node:child_process';
@@ -6,7 +7,7 @@ import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { serialize, deserialize } from 'node:v8';
 import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
+import { resolve,join,dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import {PublicIndexQuotes} from './public-index-quotes.ts';
 import { PublicCryptoQuotes } from './crypto-market-quotes.ts';
@@ -16,6 +17,11 @@ export function allowedCryptoCommand(message){
   return ['investmentReferencesRead','brokerTradesRead','cryptoQuotesRead','cryptoQuotesRefresh','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
 }
 
+export function allowedStatementCommand(message){
+  if(message.sql!==''||!Array.isArray(message.parameters))return false;
+  if(message.method==='statementProcess')return message.parameters.length===1&&typeof message.parameters[0]==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(message.parameters[0]);
+  return ['statementsRead','statementProgress'].includes(message.method)?message.parameters.length===0:['statementSave','statementDetect'].includes(message.method)&&message.parameters.length===2&&typeof message.parameters[0]==='string'&&message.parameters[0].length<=4096&&Buffer.isBuffer(message.parameters[1])&&message.parameters[1].length<=STATEMENT_LIMIT;
+}
 export function allowedQuery(method,sql){
   if(typeof sql!=='string'||sql.length>100000)return false;
   if(method==='get'||method==='all')return /^\s*(SELECT|WITH)\b/i.test(sql);
@@ -58,6 +64,38 @@ export async function supervise(config){
         if((await query('get','PRAGMA user_version'))?.user_version!==config.schemaVersion)throw new Error();
         await exec('PRAGMA cipher_memory_security=ON; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=5000');
       }finally{key.fill(0);}
+      const wrapper=(raw,path)=>({path,
+        run:(sql,parameters=[])=>new Promise((resolve,reject)=>raw.run(sql,parameters,function(error){if(error)reject(error);else resolve({lastId:this.lastID,changes:this.changes});})),
+        get:(sql,parameters=[])=>new Promise((resolve,reject)=>raw.get(sql,parameters,(error,value)=>error?reject(error):resolve(value))),
+        all:(sql,parameters=[])=>new Promise((resolve,reject)=>raw.all(sql,parameters,(error,value)=>error?reject(error):resolve(value))),
+        exec:sql=>new Promise((resolve,reject)=>raw.exec(sql,error=>error?reject(error):resolve())),
+        close:()=>new Promise((resolve,reject)=>raw.close(error=>error?reject(error):resolve())),
+        transaction:async operation=>{await new Promise((resolve,reject)=>raw.exec('BEGIN IMMEDIATE',error=>error?reject(error):resolve()));try{const result=await operation();await new Promise((resolve,reject)=>raw.exec('COMMIT',error=>error?reject(error):resolve()));return result;}catch(error){await new Promise(resolve=>raw.exec('ROLLBACK',resolve));throw error;}}
+      });
+      const hostDatabase=wrapper(db,join(config.dataRoot,'moneywave.db'));
+      let processing=null,progress=null;
+      const processor=()=>import(join(dirname(fileURLToPath(import.meta.url)),'statement-processing.cjs'));
+      const openWorker=async(path,key)=>{
+        const raw=await new Promise((resolve,reject)=>{const connection=new sqlite.Database(path,sqlite.OPEN_READWRITE,error=>error?reject(error):resolve(connection));}),worker=wrapper(raw,path);
+        try{
+          await worker.exec(`PRAGMA key = "x'${key.toString('hex')}'"`);
+          await worker.get('SELECT count(*) FROM sqlite_master');
+          if((await worker.get('PRAGMA user_version'))?.user_version!==config.schemaVersion)throw new Error('STATEMENT_PROCESSING_FAILED');
+          await worker.exec('PRAGMA cipher_memory_security=ON; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=5000');return worker;
+        }catch(error){await worker.close();throw error;}
+      };
+
+      const statements=config.statementCopyDirectory?new AccountStatements({database:hostDatabase,copyDirectory:config.statementCopyDirectory,identify:async bytes=>{
+        const {detectStatementAccount}=await import(join(dirname(fileURLToPath(import.meta.url)),'statement-account-detection.cjs'));
+        const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);
+        try{return await detectStatementAccount(hostDatabase,bytes,key);}finally{key.fill(0);}
+      },backup:async()=>{
+        const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);
+        try{await backupBeforeStatement({database:hostDatabase,directory:join(config.dataRoot,'backups'),key,openDatabase:async(path,key)=>{
+          const raw=await new Promise((resolve,reject)=>{const connection=new sqlite.Database(path,sqlite.OPEN_READWRITE,error=>error?reject(error):resolve(connection));}),checked=wrapper(raw,path);
+          try{await checked.exec(`PRAGMA key = "x'${key.toString('hex')}'"`);await checked.get('SELECT count(*) FROM sqlite_master');return checked;}catch(error){await checked.close();throw error;}
+        }});}finally{key.fill(0);}
+      }}):null;
       attached=spawn('/opt/homebrew/bin/docker',['--context',config.context,'attach','--sig-proxy=false',config.name],{stdio:['pipe','pipe','pipe']});
       attached.stderr.resume();attached.stdin.on('error',()=>{});
       const exited=new Promise(resolve=>{attached.once('error',resolve);attached.once('close',resolve);});
@@ -73,6 +111,28 @@ export async function supervise(config){
           const message=deserialize(Buffer.from(line,'base64'));
           if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error();
           if(message.method==='ping'){send({id:message.id});continue;}
+          if(allowedStatementCommand(message)){
+            try{
+              if(!statements)throw new Error('STATEMENTS_UNAVAILABLE');
+              if(message.method==='statementProgress'){const value=processing?progress:await (await processor()).readStatementProgress(hostDatabase);send({id:message.id,value});continue;}
+              if(message.method==='statementProcess'){
+                if(processing)throw new Error('STATEMENT_PROCESSING_BUSY');
+                processing=(async()=>{
+                  const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);let worker;
+                  try{
+                    worker=await openWorker(hostDatabase.path,key);
+                    const value=await (await processor()).processStatement({database:worker,key,artifactId:message.parameters[0],onProgress:value=>{if(value.status==='running'){progress=value;send({id:message.id,progress:value});}},backup:()=>backupBeforeStatement({database:worker,directory:join(config.dataRoot,'backups'),key,openDatabase:openWorker})});
+                    return value;
+                  }finally{key.fill(0);await worker?.close();}
+                })().then(value=>{processing=null;progress=value;send({id:message.id,value});},()=>{processing=null;send({id:message.id,error:'STATEMENT_PROCESSING_FAILED'});});
+                continue;
+              }
+              if(processing&&message.method==='statementSave')throw new Error('STATEMENT_PROCESSING_BUSY');
+              const value=message.method==='statementsRead'?await statements.read():message.method==='statementDetect'?await statements.detect(JSON.parse(message.parameters[0]),message.parameters[1]):await statements.save(JSON.parse(message.parameters[0]),message.parameters[1]);send({id:message.id,value});}
+            catch(error){send({id:message.id,error:/^(STATEMENT_[A-Z_]+|STATEMENTS_UNAVAILABLE|REVISION_CONFLICT)$/.test(error.message??'')?error.message:'STATEMENT_SAVE_FAILED'});}
+            finally{if(['statementSave','statementDetect'].includes(message.method))message.parameters[1].fill(0);}
+            continue;
+          }
           if(allowedCryptoCommand(message)){
             // Fixed local source reads and public quote work never open a write transaction.
             // brokerTrades reads the private hash-bound PDF; public sources receive no financial payload.
@@ -81,6 +141,7 @@ export async function supervise(config){
             continue;
           }
           if(!allowedQuery(message.method,message.sql)||!Array.isArray(message.parameters)||message.parameters.some(p=>p!==null&&!Buffer.isBuffer(p)&&!['string','number'].includes(typeof p))){send({id:message.id,error:'STAGE_QUERY_DENIED'});continue;}
+          if(processing&&['run','exec'].includes(message.method)){send({id:message.id,error:'STATEMENT_PROCESSING_BUSY'});continue;}
           try{
             const read=message.method==='get'||message.method==='all';let value;
             if(read)await exec('PRAGMA query_only=ON');
@@ -88,7 +149,7 @@ export async function supervise(config){
             send({id:message.id,value});
           }catch(error){send({id:message.id,error:/^SQLITE_[A-Z_]+$/.test(error.code??'')?error.code:'STAGE_QUERY_FAILED'});}
         }
-      }finally{clearInterval(greeting);lines.close();attached.kill('SIGTERM');await exited;}
+      }finally{clearInterval(greeting);lines.close();attached.kill('SIGTERM');await exited;await processing;}
     }catch{if(last!=='WAITING'){console.error('STAGE_DATABASE_WAITING');last='WAITING';}}
     finally{if(db){await new Promise(resolve=>db.exec('ROLLBACK',()=>resolve()));await new Promise(resolve=>db.close(()=>resolve()));}attached=undefined;}
     if(!stopping)await delay(3000);

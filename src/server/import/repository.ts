@@ -112,7 +112,7 @@ export class ImportRepository {
 
   async hasArtifact(sha256: string): Promise<boolean> {
     validateHash(sha256);
-    const row = await this.#database.get<{ present: number }>("SELECT 1 AS present FROM import_artifacts WHERE sha256 = ?", [sha256]);
+    const row = await this.#database.get<{ present: number }>("SELECT 1 AS present FROM import_artifacts WHERE sha256 = ? AND parser_kind <> 'statement_upload'", [sha256]);
     return row?.present === 1;
   }
 
@@ -122,6 +122,8 @@ export class ImportRepository {
     registrations: readonly ImportAccountRegistration[];
     provider: { code: string; displayName: string };
     reconciliationIssueCodes?: readonly string[];
+    onProgress?:(completed:number,total:number)=>void;
+    afterWrite?:(result:{batchId:string;canonicalEntriesCreated:number;conflictsCreated:number;unresolvedCount:number;rejectedCount:number})=>Promise<void>;
   }): Promise<{
     batchId: string;
     artifactStored: true;
@@ -154,7 +156,7 @@ export class ImportRepository {
 
     const stateCounts = countStates(input.normalization);
     const batchId = randomUUID();
-    const artifactId = randomUUID();
+    let artifactId:string = randomUUID();
     let canonicalEntriesCreated = 0;
     let evidenceMerged = 0;
     let conflictsCreated = 0;
@@ -197,7 +199,14 @@ export class ImportRepository {
             [randomUUID(), registration.manualPositionSeriesId, JSON.stringify({ evidence: "user_confirmed_statement_binding" })]);
         }
       }
-      await this.#database.run(
+      const archived=await this.#database.get<{id:string;kind:string;bytes:Buffer}>('SELECT id,parser_kind AS kind,encrypted_bytes AS bytes FROM import_artifacts WHERE sha256=?',[input.artifact.sha256]);
+      if(archived){
+        try{if(archived.kind!=='statement_upload')throw new Error('ARTIFACT_ALREADY_IMPORTED');if(!archived.bytes.equals(input.artifact.bytes))throw new Error('ARTIFACT_HASH_MISMATCH');}finally{archived.bytes.fill(0);}
+        const receipt=await this.#database.get<{account:string}>("SELECT json_extract(after_json,'$.accountId') AS account FROM workspace_history WHERE action='statementUpload' AND json_extract(after_json,'$.artifactId')=? ORDER BY revision DESC LIMIT 1",[archived.id]);
+        if(receipt&&!input.registrations.some(r=>r.accountId===receipt.account||Boolean(r.manualPositionSeriesId)&&`manual:${r.manualPositionSeriesId}`===receipt.account))throw new Error('STATEMENT_ACCOUNT_CONFLICT');
+        artifactId=archived.id;
+        await this.#database.run("UPDATE import_artifacts SET parser_kind=?,parser_version=?,imported_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",[input.artifact.parserKind,input.artifact.parserVersion,artifactId]);
+      }else await this.#database.run(
         "INSERT INTO import_artifacts (id, sha256, encrypted_bytes, size_bytes, parser_kind, parser_version) VALUES (?, ?, ?, ?, ?, ?)",
         [artifactId, input.artifact.sha256, input.artifact.bytes, input.artifact.bytes.byteLength, input.artifact.parserKind, input.artifact.parserVersion],
       );
@@ -215,6 +224,7 @@ export class ImportRepository {
       );
       const occurrence = new Map<string, number>();
       const observationOccurrence = new Map<string, number>();
+      let completed=0;
       for (const row of input.normalization.rows) {
         const index = occurrence.get(row.dedupeFingerprint) ?? 0;
         occurrence.set(row.dedupeFingerprint, index + 1);
@@ -249,6 +259,7 @@ export class ImportRepository {
             await this.#persistBalanceSnapshot(persistedSourceId, observation);
             evidenceMerged += 1;
           }
+          input.onProgress?.(++completed,input.normalization.rows.length);
           continue;
         }
 
@@ -351,6 +362,7 @@ export class ImportRepository {
             }]);
           }
         }
+        input.onProgress?.(++completed,input.normalization.rows.length);
       }
 
       await this.#database.run(
@@ -361,6 +373,7 @@ export class ImportRepository {
         "INSERT INTO audit_events (id, event_code, entity_type, entity_id, safe_details_json) VALUES (?, ?, ?, ?, ?)",
         [randomUUID(), "IMPORT_COMMITTED", "import_batch", batchId, JSON.stringify({ rowCount: input.normalization.rows.length, postedCount: stateCounts.posted, nonPostedCount: stateCounts.nonPosted, unresolvedCount: stateCounts.unresolved, rejectedCount: stateCounts.rejected, reconciliationIssueCodes, canonicalEntriesCreated, evidenceMerged, conflictsCreated })],
       );
+      await input.afterWrite?.({batchId,canonicalEntriesCreated,conflictsCreated,unresolvedCount:stateCounts.unresolved,rejectedCount:stateCounts.rejected});
     });
 
     return {

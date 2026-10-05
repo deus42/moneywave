@@ -1,3 +1,4 @@
+import {parse as parseCsv} from 'csv-parse/sync';
 import Decimal from "decimal.js";
 
 import { parseMinorUnits, sumMinor } from "@/domain/money";
@@ -127,15 +128,30 @@ function linkedInstrumentIdentity(accountIdentifier: string, instrumentIdentifie
   return `${accountIdentifier}:${instrumentIdentifier}`;
 }
 
+/** Metadata-free mobile CSV; identity is supplied only by a verified local evidence binding. */
+export function parseMonobankCsv(input:Buffer):ParsedMonobankStatement {
+ const rows=parseCsv(new TextDecoder('utf-8',{fatal:true}).decode(input),{bom:true,skip_empty_lines:true,max_record_size:65536}) as string[][];
+ if(rows.length<2||rows.length>100001)throw new Error('MONOBANK_CSV_UNSUPPORTED');
+ const headers=rows[0]!,english=headers[0]==='Date and time';
+ const currency=currencyFromHeader(headers[3]??'');
+ const expected=english?['Date and time','Description','MCC',`Card currency amount, (${currency})`,'Operation amount','Operation currency','Exchange rate',`Commission, (${currency})`,`Cashback amount, (${currency})`,'Balance']:['Дата i час операції','Деталі операції','MCC',`Сума в валюті картки (${currency})`,'Сума в валюті операції','Валюта','Курс',`Сума комісій (${currency})`,`Сума кешбеку (${currency})`,'Залишок після операції'];
+ if(headers.length!==10||headers.some((h,i)=>h.replace('Дата і час','Дата i час')!==expected[i]))throw new Error('MONOBANK_CSV_UNSUPPORTED');
+ return {accountIdentifier:'',instrumentIdentifier:'',cardCurrency:currency,rows:rows.slice(1).map((r,i)=>({sourceRowNumber:i+2,hasFormula:r.some(c=>c.startsWith('=')),occurredAt:parseBankDate(r[0]),description:textValue(r[1]),mcc:normalizeMcc(r[2]),cardAmount:r[3],cardCurrency:currency,transactionAmount:r[4],transactionCurrency:textValue(r[5]).toUpperCase(),providerRate:normalizeRate(r[6]),feeAmount:r[7],feeCurrency:currency,cashbackAmount:r[8],cashbackCurrency:currency,resultingBalance:r[9]}))};
+}
+export interface MonobankCsvIdentity {identifierHash:string;instrumentIdentifierHash:string}
+
 export class MonobankStatementAdapter implements StatementAdapter<ParsedMonobankStatement> {
   readonly #identifierKey: Buffer;
+  readonly #csvIdentity?:MonobankCsvIdentity;
 
-  constructor({ identifierKey }: { identifierKey: Buffer }) {
+  constructor({ identifierKey,csvIdentity }: { identifierKey: Buffer;csvIdentity?:MonobankCsvIdentity }) {
+    this.#csvIdentity=csvIdentity;
     this.#identifierKey = identifierKey;
   }
 
   probe(input: Buffer): ProbeResult {
     try {
+      if(this.#csvIdentity){parseMonobankCsv(input);return {matched:true,kind:"monobank_personal"};}
       const table = readWorkbookTable(input, REQUIRED_HEADERS);
       headerByPrefix(table.headers, "Дата");
       headerByPrefix(table.headers, "Сума в валюті картки");
@@ -152,6 +168,7 @@ export class MonobankStatementAdapter implements StatementAdapter<ParsedMonobank
   }
 
   parse(input: Buffer): ParsedMonobankStatement {
+    if(this.#csvIdentity)return parseMonobankCsv(input);
     const table = readWorkbookTable(input, REQUIRED_HEADERS);
     const dateHeader = headerByPrefix(table.headers, "Дата");
     const cardAmountHeader = headerByPrefix(table.headers, "Сума в валюті картки");
@@ -191,6 +208,7 @@ export class MonobankStatementAdapter implements StatementAdapter<ParsedMonobank
   }
 
   discoverAccounts(parsed: ParsedMonobankStatement): DiscoveredMonobankAccount[] {
+    if(this.#csvIdentity)return [{...this.#csvIdentity,display:"",instrumentDisplay:"",currencies:[parsed.cardCurrency]}];
     const instrumentIdentity = linkedInstrumentIdentity(parsed.accountIdentifier, parsed.instrumentIdentifier);
     return [{
       identifierHash: hmacIdentifier(parsed.accountIdentifier, this.#identifierKey),
@@ -202,8 +220,8 @@ export class MonobankStatementAdapter implements StatementAdapter<ParsedMonobank
   }
 
   normalize(parsed: ParsedMonobankStatement, context: OwnershipContext): NormalizationResult {
-    const ownIdentifierHash = hmacIdentifier(parsed.accountIdentifier, this.#identifierKey);
-    const instrumentIdentifierHash = hmacIdentifier(
+    const ownIdentifierHash = this.#csvIdentity?.identifierHash??hmacIdentifier(parsed.accountIdentifier, this.#identifierKey);
+    const instrumentIdentifierHash = this.#csvIdentity?.instrumentIdentifierHash??hmacIdentifier(
       linkedInstrumentIdentity(parsed.accountIdentifier, parsed.instrumentIdentifier),
       this.#identifierKey,
     );
@@ -212,8 +230,8 @@ export class MonobankStatementAdapter implements StatementAdapter<ParsedMonobank
       rows: parsed.rows.map((row): NormalizedSourceRow => {
         const rawIdentity = [
           row.occurredAt,
-          parsed.accountIdentifier,
-          parsed.instrumentIdentifier,
+          this.#csvIdentity?.identifierHash??parsed.accountIdentifier,
+          this.#csvIdentity?.instrumentIdentifierHash??parsed.instrumentIdentifier,
           row.description,
           row.mcc,
           row.cardAmount,
