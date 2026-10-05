@@ -14,6 +14,8 @@ export interface ManualPositionEvidence {
   sources: Array<{ sheet: string; address: string }>;
   comparison: "no_bank_statement" | "month_precision" | "older_evidence" | "cash_record_gap";
   differenceMinor: string | null;
+  /** Absent for workbook evidence; `owner` for a month-end balance entered in MoneyWave (CSH-03). */
+  origin?: "owner";
 }
 
 export async function latestManualPositions(database: EncryptedDatabase, asOf: string): Promise<ManualPositionEvidence[]> {

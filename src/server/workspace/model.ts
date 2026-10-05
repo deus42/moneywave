@@ -6,6 +6,7 @@ import { z } from 'zod';
 import {operationSplitSchema,expandOperationSplits,validateOperationSplits} from './operation-splits';
 import {cryptoHistorySchema} from './crypto-history';
 import {cashExpenseInputSchema,cashExpenseSchema} from './cash-expenses';
+import {cashBalanceInputSchema,cashBalanceSchema,cashRecurringInputSchema,cashRecurringSchema,recurringOccurrences} from './cash-ledger';
 
 const cents = z.number().int().min(-1e12).max(1e12);
 const positiveCents = cents.nonnegative();
@@ -14,7 +15,9 @@ const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/u);
 const text = z.string().trim().min(1).max(240);
 const id = z.string().min(1).max(180);
 const spendingType = z.enum(['transport','lodging','food','shopping','activities','settlement','other']);
-const reportingScope = z.enum(['cashflow','trip_only','purchase_only']);
+const paymentScope = z.enum(['cashflow','trip_only','purchase_only']);
+// `cash_only`: recorded cash spending, kept outside the budget and spending totals (CSH-01).
+const reportingScope = z.enum([...paymentScope.options,'cash_only']);
 const operationType = z.enum(['expense','cash_fx','fx','excluded']);
 const rowCorrection = z.object({ category: text, name: z.string().trim().max(4000).optional(), note: z.string().max(2000), excluded: z.boolean(), operationType: operationType.optional() })
   .refine(v=>v.operationType===undefined || v.excluded===(v.operationType!=='expense'),'OPERATION_TYPE_CONFLICT');
@@ -22,7 +25,7 @@ export const tripPaymentSchema = z.object({
   id, date: z.union([day,month]), eur: cents, description: z.string().trim().min(1).max(4000),
   payer: z.enum(['self','other']).optional(), payerName: z.string().max(120).optional(),
   disposition: z.enum(['expense','deposit']).optional(), spendingType: spendingType.optional(),
-  amountBasis: z.enum(['original','historical']).optional(), reportingScope: reportingScope.optional(),
+  amountBasis: z.enum(['original','historical']).optional(), reportingScope: paymentScope.optional(),
   linkedRowId: id.optional(), sourceRefs: z.array(z.record(z.string(),z.unknown())).optional(),
 });
 export type TripPayment = z.infer<typeof tripPaymentSchema>;
@@ -103,6 +106,8 @@ export const stateSchema = z.object({
   categoryNames: z.record(text, text).default({}),
   collections: z.array(collectionSchema),
   cashExpenses: z.array(cashExpenseSchema).max(20000).default([]),
+  cashRecurring: z.array(cashRecurringSchema).max(100).default([]),
+  cashBalances: z.array(cashBalanceSchema).max(5000).default([]),
 });
 export type WorkspaceState = z.infer<typeof stateSchema>;
 export const mutationSchema = z.discriminatedUnion('action', [
@@ -115,6 +120,10 @@ export const mutationSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('deleteCollection'), revision: z.number().int().nonnegative(), id }),
   z.object({ action: z.literal('cashExpense'), revision: z.number().int().nonnegative(), mode:z.enum(['create','update']), expense:cashExpenseInputSchema }),
   z.object({ action: z.literal('deleteCashExpense'), revision: z.number().int().nonnegative(), id }),
+  z.object({ action: z.literal('cashRecurring'), revision: z.number().int().nonnegative(), mode:z.enum(['create','update']), recurring:cashRecurringInputSchema }),
+  z.object({ action: z.literal('deleteCashRecurring'), revision: z.number().int().nonnegative(), id }),
+  z.object({ action: z.literal('cashBalance'), revision: z.number().int().nonnegative(), mode:z.enum(['create','update']), balance:cashBalanceInputSchema }),
+  z.object({ action: z.literal('deleteCashBalance'), revision: z.number().int().nonnegative(), id }),
   z.object({ action: z.literal('undo'), revision: z.number().int().positive() }),
 ]);
 export type Mutation = z.infer<typeof mutationSchema>;
@@ -125,7 +134,7 @@ export function exactSum(values: number[]): number {
   return Number(total);
 }
 export function initialState(report: WorkspaceReport): WorkspaceState {
-  return { budgets: [], budgetCategories:[], overrides: {}, categoryNames: {}, collections: structuredClone(report.collections), cashExpenses:[] };
+  return { budgets: [], budgetCategories:[], overrides: {}, categoryNames: {}, collections: structuredClone(report.collections), cashExpenses:[], cashRecurring:[], cashBalances:[] };
 }
 export function spendingTypeFor(category: string): z.infer<typeof spendingType> {
   if (/продукт|їж|каф|рестора|кав|харч/iu.test(category)) return 'food';
@@ -140,7 +149,7 @@ export function purchaseValue(row: ReportRow): {eur:number;estimated:boolean} {
   if (native !== null && native !== undefined && Number.isSafeInteger(native)) return {eur:Math.abs(native)*Math.sign(row.eur),estimated:row.amountBasis==='historical'};
   return {eur:row.eur,estimated:true};
 }
-export function isCashflowRow(row: ReportRow) { return !row.excluded && row.reportingScope !== 'trip_only' && row.reportingScope !== 'purchase_only'; }
+export function isCashflowRow(row: ReportRow) { return !row.excluded && row.reportingScope !== 'trip_only' && row.reportingScope !== 'purchase_only' && row.reportingScope !== 'cash_only'; }
 const monthEnd = (value: string) => new Date(Date.UTC(Number(value.slice(0,4)),Number(value.slice(5,7)),0)).toISOString().slice(0,10);
 export function rowInRange(row: ReportRow, from: string, to: string): boolean {
   return row.date.length === 7 ? row.date+'-01' >= from && monthEnd(row.date) <= to : row.date >= from && row.date <= to;
@@ -148,7 +157,8 @@ export function rowInRange(row: ReportRow, from: string, to: string): boolean {
 function undatedInRange(row: ReportRow, from: string, to: string): boolean {
   return row.date.length === 7 && row.date+'-01' <= to && monthEnd(row.date) >= from && !rowInRange(row,from,to);
 }
-export function effectiveRows(report: WorkspaceReport, state: WorkspaceState): ReportRow[] {
+/** `today` bounds generated regular cash occurrences (CSH-02); it never affects budget rows. */
+export function effectiveRows(report: WorkspaceReport, state: WorkspaceState, today=new Date().toISOString().slice(0,10)): ReportRow[] {
   const trips = new Map<string, string>();
   for (const c of state.collections.filter(c => c.kind === 'trip')) for (const id of c.rowIds) trips.set(id, c.name);
   const evidence = new Map(state.collections.flatMap(c=>(c.payments??[]).filter(p=>p.linkedRowId).map(p=>[p.linkedRowId!,p] as const)));
@@ -179,7 +189,10 @@ export function effectiveRows(report: WorkspaceReport, state: WorkspaceState): R
   for(const expense of state.cashExpenses)rows.push({id:`cash:${expense.id}`,date:expense.date,eur:expense.eur,
     nativeMinor:String(-expense.amountMinor),currency:expense.currency,nativeEur:expense.currency==='EUR'?expense.amountMinor:null,
     group:expense.category,description:expense.description||expense.category,provider:`Готівка ${expense.currency}`,
-    source:'manual_cash_expense',sourceRefs:[],excluded:false,unresolved:false,operationType:'expense',reportingScope:'cashflow'});
+    source:'manual_cash_expense',sourceRefs:[],excluded:false,unresolved:false,operationType:'expense',reportingScope:'cash_only'});
+  for(const recurring of state.cashRecurring)for(const o of recurringOccurrences(recurring,today))rows.push({id:o.id,date:o.date,eur:o.eur,
+    nativeMinor:String(-o.amountMinor),currency:o.currency,nativeEur:o.amountMinor,group:o.category,description:o.description,provider:`Готівка ${o.currency}`,
+    source:'manual_cash_recurring',sourceRefs:[],excluded:false,unresolved:false,operationType:'expense',reportingScope:'cash_only'});
   return expandOperationSplits(rows,state).map(row=>row.splitParentId?{...row,spendingType:spendingTypeFor(row.group)}:row);
 }
 export function budgetFor(report: WorkspaceReport, state: WorkspaceState, category: string, month: string): number {
@@ -362,7 +375,7 @@ export function annualComparison(report: WorkspaceReport, state: WorkspaceState,
   }).sort((a,b)=>(b.current??-Infinity)-(a.current??-Infinity)||a.category.localeCompare(b.category,'uk'));
   return { mode:request.mode,current,previous,delta,percent:delta!==null&&previous.net!>0 ? delta/previous.net!*100 : null,categories };
 }
-export function changeState(report: WorkspaceReport, state: WorkspaceState, mutation: Exclude<Mutation, {action:'undo'|'cashExpense'}>): WorkspaceState {
+export function changeState(report: WorkspaceReport, state: WorkspaceState, mutation: Exclude<Mutation, {action:'undo'|'cashExpense'|'cashRecurring'|'cashBalance'}>): WorkspaceState {
   const next = structuredClone(state);
   if (mutation.action === 'categoryName') {
     const categories = new Set([...Object.keys(report.plan), ...state.budgetCategories, ...state.budgets.map(b=>b.category), ...effectiveRows(report,state).map(r=>r.group), ...Object.values(state.overrides).map(r=>r.category)]);
@@ -411,6 +424,16 @@ export function changeState(report: WorkspaceReport, state: WorkspaceState, muta
     if(mutation.action==='deleteCashExpense'){
       if(!next.cashExpenses.some(e=>e.id===mutation.id))throw new Error('CASH_EXPENSE_NOT_FOUND');
       next.cashExpenses=next.cashExpenses.filter(e=>e.id!==mutation.id);
+      return stateSchema.parse(next);
+    }
+    if(mutation.action==='deleteCashRecurring'){
+      if(!next.cashRecurring.some(e=>e.id===mutation.id))throw new Error('CASH_RECURRING_NOT_FOUND');
+      next.cashRecurring=next.cashRecurring.filter(e=>e.id!==mutation.id);
+      return stateSchema.parse(next);
+    }
+    if(mutation.action==='deleteCashBalance'){
+      if(!next.cashBalances.some(e=>e.id===mutation.id))throw new Error('CASH_BALANCE_NOT_FOUND');
+      next.cashBalances=next.cashBalances.filter(e=>e.id!==mutation.id);
       return stateSchema.parse(next);
     }
     if (!next.collections.some(c => c.id === mutation.id)) throw new Error('COLLECTION_NOT_FOUND');

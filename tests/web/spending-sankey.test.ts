@@ -20,19 +20,21 @@ const detail=(model:Model,selection:unknown,options:Record<string,unknown>={})=>
 
 const names:Record<string,string>={'Кафе':'Кафе та ресторани'};
 const row=(id:string,provider:string,group:string,eur:number,date='2090-03-10',extra:Record<string,unknown>={})=>({id,date,eur,group,description:`SYNTHETIC ${id}`,provider,source:'ledger',sourceRefs:[],excluded:false,unresolved:false,...extra});
-/** Every source kind: banks, a split, cash in two currencies, a collection payment, a refund-dominant pair and rows that are not spending. */
+/** Every source kind: banks, a split, report rows paid in cash in two currencies, a collection payment, a refund-dominant pair and rows that are not spending.
+    Recorded cash expenses stay outside the budget and therefore outside the Sankey (CSH-01). */
 function fixture(){
  const report=reportSchema.parse({version:1,coverage:{start:'2090-01-01',end:'2090-12-31',generatedAt:'2091-01-01'},ledgerDigest:'synthetic',sources:[],collections:[],plan:{},
   months:[{month:'2090-03',income:500000,tax:0,bank:0,grossSpending:0,netSpending:0,partial:false},{month:'2090-04',income:0,tax:0,bank:0,grossSpending:1500,netSpending:0,partial:false}],
   rows:[row('p1','privatbank','Продукти',12000),row('p2','privatbank','Кафе',3000,'2090-03-11'),row('m1','monobank','Продукти',8000,'2090-03-12'),row('m2','monobank','Кафе',-2500,'2090-04-02'),
    row('e1','erste','Житло',50000,'2090-03-01'),row('w1','wise','Подорожі',7000,'2090-03-05'),row('r1','revolut','Подорожі',4000,'2090-03-06'),row('z1','zen','Кафе',900,'2090-03-07'),
    row('x1','privatbank','Продукти',99999,'2090-03-13',{excluded:true}),row('t1','monobank','Подорожі',1234,'2090-03-14',{reportingScope:'trip_only'}),
-   row('s1','monobank','Інше',10000,'2090-03-15',{nativeMinor:'-10000',currency:'EUR'})]});
+   row('s1','monobank','Інше',10000,'2090-03-15',{nativeMinor:'-10000',currency:'EUR'}),
+   row('cash:c1','Готівка EUR','Кафе',2000,'2090-03-16'),row('cash:c2','Готівка UAH','Продукти',1000,'2090-03-17',{nativeMinor:'-41000',currency:'UAH'})]});
  const cash=(id:string,currency:'EUR'|'UAH',amountMinor:number,eur:number,category:string,date:string)=>({id,accountId:`cash-${currency}`,date,amountMinor,category,description:'',currency,eur,rate:currency==='EUR'?'1':'41',rateSource:currency==='EUR'?'identity':'NBU',publicationDate:date});
  const state=stateSchema.parse({budgets:[],overrides:{},categoryNames:names,
   operationSplits:{s1:{currency:'EUR',note:'',parts:[{id:'a',name:'SYNTHETIC part A',amountMinor:6000,kind:'expense',category:'Продукти'},{id:'b',name:'SYNTHETIC part B',amountMinor:3000,kind:'expense',category:'Дім'},{id:'c',name:'SYNTHETIC part C',amountMinor:1000,kind:'unresolved',category:'Інше'}]}},
   collections:[{id:'purchase',kind:'purchase',name:'SYNTHETIC purchase',start:'2090-03-20',end:'2090-03-20',budget:null,rowIds:[],manualPayment:{date:'2090-03-20',eur:5000}}],
-  cashExpenses:[cash('c1','EUR',2000,2000,'Кафе','2090-03-16'),cash('c2','UAH',41000,1000,'Продукти','2090-03-17')]});
+  cashExpenses:[cash('recorded','EUR',70000,70000,'Кафе','2090-03-18')]});
  return {report,state};
 }
 const periodView=()=>{const {report,state}=fixture();return summary(report,state,'2090','2091-01-01');};
@@ -67,7 +69,7 @@ describe('spending Sankey model',()=>{
  });
  it('keeps excluded, trip-only, split parents and unresolved parts out, and merges every cash currency',()=>{
   const m=model(),ids=[...m.rows.keys()];
-  for(const id of ['x1','t1','s1','split:s1:c'])expect(ids).not.toContain(id);
+  for(const id of ['x1','t1','s1','split:s1:c','cash:recorded'])expect(ids).not.toContain(id);
   expect(ids).toEqual(expect.arrayContaining(['split:s1:a','split:s1:b','cash:c1','cash:c2','user:purchase']));
   expect(m.links.find(l=>l.source==='cash'&&l.category==='Продукти')!.rowIds).toEqual(['cash:c2']);
   expect(m.links.find(l=>l.source==='monobank'&&l.category==='Продукти')!.rowIds).toEqual(['m1','split:s1:a']);

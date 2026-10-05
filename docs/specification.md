@@ -61,7 +61,8 @@ These are logical contracts, not a request for new database tables. Current work
 | Workspace report | Versioned immutable projection with rows, monthly aggregates, coverage, source hashes and ledger fingerprint. It is derived from canonical evidence. |
 | Workspace state / history | Revisioned overlay for budgets, category names, row corrections, splits, collections and cash expenses; before/after history supports the defined undo operation. |
 | Collection / payment | Trip, event or purchase that references payments, optional budget and descriptive evidence. A reference price is not a payment. |
-| Cash expense | Explicit native-currency expense on an existing personal cash account, dated EUR valuation and user-entered category/description. |
+| Cash expense | Explicit native-currency expense on an existing personal cash account, dated EUR valuation and user-entered category/description; outside the budget (CSH-01). |
+| Regular cash expense / cash balance | EUR monthly cash outflow from a first payment with an optional last month; owner month-end native balance of a cash account (CSH-02/03). |
 | Crypto observation / history | Wallet identity, capture time, source/evidence hashes, NAV/components and optional explicitly confirmed historical quantity assumptions. |
 
 ### INV — Financial invariants
@@ -133,10 +134,11 @@ The Waves card of the overview (OVR-05) retains the source disclosure contract i
 
 ### CASH — Daily cash expenses
 
-- **CASH-01:** Provide a dedicated cash chapter with current recorded balances by currency, dated cash expenses, trends and manual monthly observations. The add-expense action belongs in this chapter.
+- **CASH-01:** Provide a dedicated cash chapter with current recorded balances by currency, dated one-off and regular cash expenses, month-end balances (workbook months and owner entries) and each month's flow. The add-expense, regular-expense and balance actions belong in this chapter. Its three cards follow [CSH-05](specs/cash-ledger.md#csh-05--cash-chapter); UIV-03's unexplained projection and markers are superseded.
 - **CASH-02:** Require positive native amount, existing personal cash account, date and category; description is optional. Support EUR, USD and UAH. Reject future dates, dates before an asserted cash opening, invalid accounts and invalid categories. New account creation is outside this form.
 - **CASH-03:** Save native money plus a dated EUR valuation. EUR uses identity conversion; other currencies use an eligible cached ECB/NBU rate no more than seven days old under the current cash operator contract. Missing/invalid rates stop the write; the form never fetches a rate. Metadata-only edits preserve the previously accepted valuation.
-- **CASH-04:** Create, edit, delete and undo an expense through encrypted revisioned state. It contributes once to spending and the applicable cash balance. Creating from Cash remains in Cash at the expense month; editing from Operations returns to its cash list. An ordinary expense needs no collection.
+- **CASH-04:** Create, edit, delete and undo an expense through encrypted revisioned state. It contributes once to the applicable cash balance and stays outside the budget and spending totals ([CSH-01](specs/cash-ledger.md#csh-01--cash-outside-the-budget), owner 2026-10-05). Creating from Cash remains in Cash at the expense month; editing from Operations returns to its cash list. An ordinary expense needs no collection.
+- **CASH-06:** Regular cash expenses, owner month-end balances and the monthly flow projection follow [CSH-02–04 and CSH-06](specs/cash-ledger.md).
 
 ### PER — Time, coverage and comparisons
 
@@ -222,7 +224,7 @@ The [HTTP adapter](../src/server/workspace/http.ts) is a private website transpo
 | `GET /api/history` | Latest 30 revision/action/time entries. Financial before/after payloads remain in encrypted storage. |
 | `POST /api/change` | Validated mutation with `action`, current `revision` and action-specific fields; returns the accepted next revision. |
 
-Current mutation actions: `budget`, `budgetPeriods`, `row`, `categoryName`, `collection`, `deleteCollection`, `operationSplit`, `cashExpense`, `deleteCashExpense`, `undo`. Their typed schemas, optional fields and bounds are authoritative in [model.ts](../src/server/workspace/model.ts), [cash-expenses.ts](../src/server/workspace/cash-expenses.ts) and [operation-splits.ts](../src/server/workspace/operation-splits.ts).
+Current mutation actions: `budget`, `budgetPeriods`, `row`, `categoryName`, `collection`, `deleteCollection`, `operationSplit`, `cashExpense`, `deleteCashExpense`, `cashRecurring`, `deleteCashRecurring`, `cashBalance`, `deleteCashBalance`, `undo`. Their typed schemas, optional fields and bounds are authoritative in [model.ts](../src/server/workspace/model.ts), [cash-expenses.ts](../src/server/workspace/cash-expenses.ts), [cash-ledger.ts](../src/server/workspace/cash-ledger.ts) and [operation-splits.ts](../src/server/workspace/operation-splits.ts).
 
 - **API-01:** Require the correct session for workspace APIs. Enforce exact Host/Origin and same-origin request rules; writes also require CSRF token and JSON content type. Allow only named static assets, never arbitrary file paths.
 - **API-02:** Validate bounded input before mutation. The current body limit is 128,000 bytes; request/header timeouts are 10 seconds. Return safe error codes without raw database errors or financial payloads in logs.
@@ -270,7 +272,7 @@ Each row is a required scenario, not a historical pass result. For a change, nam
 | AC-05 | Correct a category/FX exclusion, refresh twice and receive a later linked refund: exact decisions and negative refund semantics survive without altering source money. | [Category policy](../tests/server/category-policy-v2.test.ts), [operation types](../tests/server/workspace-operation-type.test.ts), [workspace](../tests/server/workspace.test.ts); CAT |
 | AC-06 | Split a native debit, link parts and undo: native/EUR totals conserve, unresolved parts stay excluded, the parent is not counted twice and invalid splits fail atomically. | [Splits](../tests/server/operation-splits.test.ts); SPL |
 | AC-07 | Select historical capital before a later bank/crypto observation: later facts are excluded, manual eligibility and partial valuation remain visible. A mid-month refresh updates the current chart endpoint to match capital while preserving prior points; the unfinished month is labelled, month-end is not duplicated and an empty portfolio creates no point. | [Capital](../tests/server/finance-centers.test.ts), [crypto history](../tests/server/workspace-crypto-history.test.ts), [workspace](../tests/server/workspace.test.ts), [capital chart](../tests/web/capital-trend.test.ts); CAP, CRY |
-| AC-08 | Save/edit/delete/undo a cash expense around a confirmed balance anchor: spending and cash change once; future dates and unavailable FX fail without mutation. | [Cash expenses](../tests/server/workspace-cash-expenses.test.ts), [cash history](../tests/server/workspace-cash-history.test.ts); CASH |
+| AC-08 | Save/edit/delete/undo a cash expense around a confirmed balance anchor: cash changes once and spending does not change (CSH-01); future dates and unavailable FX fail without mutation. Regular expenses and owner month-end balances follow CSH-02/03, including journal recovery after an older reader. | [Cash expenses](../tests/server/workspace-cash-expenses.test.ts), [cash ledger](../tests/server/workspace-cash-ledger.test.ts), [cash history](../tests/server/workspace-cash-history.test.ts); CASH, CSH |
 | AC-09 | Open with no period, then select a month range and trailing year with sparse data: boundaries use server time and coverage remains explicit. | [All history](../tests/server/workspace-all-period.test.ts), [month range](../tests/server/workspace-month-range.test.ts), [rolling periods](../tests/server/workspace-rolling-period.test.ts); PER |
 | AC-10 | Compare partial years, leap-date windows and undated aggregate refunds: unsupported comparisons are unavailable rather than zero or misleading percentages. | [Annual comparison](../tests/server/workspace-annual-comparison.test.ts), [period comparison](../tests/server/workspace-period-comparison.test.ts); PER |
 | AC-11 | Set bounded category periods, reject overlaps, remove them all and refresh/undo: outside periods has no limit and the baseline does not reappear. | [Budget periods](../tests/server/workspace-budget-period.test.ts); BUD |
@@ -335,3 +337,5 @@ NEAR investment estimates: [IPF-09 purchase cost, staking and performance](specs
 Overview cleanup (OVR-01): omit the annual capital table, monthly income/expense chart, budget block and explanatory capital paragraphs. Keep financial coverage in account/crypto details and compact hover metadata.
 
 Investment cash, inflation, S&P alternatives and source-bound broker detail: [IPF-10–12](specs/investment-comparisons.md).
+
+Cash ledger (month-end balances, regular cash expenses, monthly flow, cash outside the budget): [CSH-01–06](specs/cash-ledger.md).

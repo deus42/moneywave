@@ -105,12 +105,34 @@ export function capitalCashBreakdown(view: CapitalView) {
 
 /** Explicit cash facts supplied by a caller, independent of website storage. */
 export interface CashOutflow {accountId:string;currency:string;date:string;amountMinor:number}
+/** Owner month-end cash observation (CSH-03): month precision, like a workbook month. */
+export interface CashBalanceObservation {id:string;accountId:string;currency:string;period:string;amountMinor:string}
+export interface CashFactsInput {outflows:readonly CashOutflow[];balances:readonly CashBalanceObservation[]}
+const cashFactsOf=(value:readonly CashOutflow[]|CashFactsInput):CashFactsInput=>'outflows' in value?value:{outflows:value,balances:[]};
+
+/** An owner month later than the account's workbook month becomes its manual anchor; the same month counts once
+    when equal and is a conflict otherwise (CSH-03). */
+function withOwnerBalances(manual:ManualPositionEvidence[],balances:readonly CashBalanceObservation[],asOf:string):ManualPositionEvidence[]{
+  const latest=new Map<string,CashBalanceObservation>();
+  for(const b of balances)if(monthEnd(b.period)<=asOf&&(latest.get(b.accountId)?.period??'')<b.period)latest.set(b.accountId,b);
+  const result=[...manual];
+  for(const b of latest.values()){
+    const index=result.findIndex(m=>m.accountId===b.accountId),existing=result[index];
+    const owner:ManualPositionEvidence={seriesId:`owner:${b.accountId}`,accountId:b.accountId,name:'',provider:'cash',kind:'cash',currency:b.currency,period:b.period,
+      amountMinor:b.amountMinor,conflicting:false,sources:[],comparison:'no_bank_statement',differenceMinor:null,origin:'owner'};
+    if(!existing)result.push(owner);
+    else if(b.period>existing.period)result[index]=owner;
+    else if(b.period===existing.period&&(existing.amountMinor!==b.amountMinor||existing.currency!==b.currency))result[index]={...existing,amountMinor:null,conflicting:true};
+  }
+  return result;
+}
 
 /** Read-only projections. No import, categorization, FX request or correction on a page read. */
 export class FinanceCenters {
   constructor(private readonly database: EncryptedDatabase, private readonly now = () => new Date()) {}
 
-  async capital(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cashOutflows:readonly CashOutflow[]=[], balanceContext?:CreditProjection): Promise<CapitalView> {
+  async capital(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cash:readonly CashOutflow[]|CashFactsInput=[], balanceContext?:CreditProjection): Promise<CapitalView> {
+    const {outflows:cashOutflows,balances:cashBalances}=cashFactsOf(cash);
     const credit = balanceContext ?? await readCreditBalanceProjection(this.database);
     const asOf = isoDay(requestedDate, this.now().toISOString().slice(0, 10));
     const accounts = await this.database.all<Pick<CapitalPosition, "id" | "name" | "provider" | "providerCode" | "scope" | "type" | "currency">>(`
@@ -120,7 +142,7 @@ export class FinanceCenters {
       FROM accounts account JOIN providers provider ON provider.id = account.provider_id
       ORDER BY account.owner_scope, provider.display_name, account.currency, account.display_name, account.id
     `);
-    const manual = await latestManualPositions(this.database, asOf);
+    const manual = withOwnerBalances(await latestManualPositions(this.database, asOf), cashBalances, asOf);
     for (const position of manual.filter((p) => !p.accountId)) accounts.push({ id: `manual:${position.seriesId}`,
       name: position.name, provider: position.provider, providerCode: position.provider, scope: "PERSONAL", type: "manual", currency: position.currency });
     // Reuse official rate evidence already stored by the existing valuation engine.
@@ -250,17 +272,18 @@ export class FinanceCenters {
       unvaluedCount: positions.length - known.length, carriedForwardCount: positions.filter((p) => p.carriedForward).length };
   }
 
-  async capitalHistory(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cashOutflows:readonly CashOutflow[]=[]): Promise<CapitalHistoryPoint[]> {
+  async capitalHistory(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cash:readonly CashOutflow[]|CashFactsInput=[]): Promise<CapitalHistoryPoint[]> {
+    const facts=cashFactsOf(cash);
     const balanceContext=await readCreditBalanceProjection(this.database);
     const asOf = isoDay(requestedDate, this.now().toISOString().slice(0, 10));
     const rows = await this.database.all<{ period: string }>(`
       SELECT period FROM manual_position_facts
       UNION SELECT substr(observed_at,1,7) FROM balance_snapshots
       UNION SELECT substr(opening_date,1,7) FROM cash_opening_balances ORDER BY period`);
-    const periods = [...new Set([...rows.map(r=>r.period),...cashOutflows.map(e=>e.date.slice(0,7))])].sort().map(period=>({period})).filter(({ period }) => /^\d{4}-(0[1-9]|1[0-2])$/u.test(period) && period <= asOf.slice(0, 7) && monthEnd(period) <= asOf);
+    const periods = [...new Set([...rows.map(r=>r.period),...facts.outflows.map(e=>e.date.slice(0,7)),...facts.balances.map(b=>b.period)])].sort().map(period=>({period})).filter(({ period }) => /^\d{4}-(0[1-9]|1[0-2])$/u.test(period) && period <= asOf.slice(0, 7) && monthEnd(period) <= asOf);
     const history: CapitalHistoryPoint[] = [];
     for (const { period } of periods) {
-      const view = await this.capital(monthEnd(period), currency, includePosition,cashOutflows,balanceContext);
+      const view = await this.capital(monthEnd(period), currency, includePosition,facts,balanceContext);
       history.push({ ...capitalCashBreakdown(view), asOf: view.asOf, knownMinor: view.knownNetMinor, knownAssetsMinor: view.knownAssetsMinor, staleRateCount: view.positions.filter(p => p.rateStale).length, valuedCount: view.positions.length - view.unvaluedCount,
         missingCount: view.unvaluedCount, manualCount: view.positions.filter((p) => p.source === "manual_document" || p.source === "manual_cash").length });
     }

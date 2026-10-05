@@ -3,6 +3,7 @@ import { currencyMinorDigits } from '@/domain/money';
 import type { CapitalPosition, CapitalView, FinanceCenters } from '@/server/read-model/finance-centers';
 import { includeWorkspacePosition } from './capital';
 import { summary, type WorkspaceReport, type WorkspaceState } from './model';
+import { cashFacts } from './cash-ledger';
 
 const Exact = Decimal.clone({ precision: 50, rounding: Decimal.ROUND_HALF_UP });
 const dayBefore = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
@@ -80,7 +81,7 @@ export async function savingsView(centers: Pick<FinanceCenters, 'capital'>, repo
   const views = new Map<string, CapitalView>();
   const at = async (day: string) => {
     const key = earlier(day, today);
-    if (!views.has(key)) views.set(key, await centers.capital(key, 'EUR', undefined, state.cashExpenses));
+    if (!views.has(key)) views.set(key, await centers.capital(key, 'EUR', undefined, cashFacts(state, today)));
     return views.get(key)!;
   };
   const from = data.availableRange.from, to = earlier(data.availableRange.to, today);

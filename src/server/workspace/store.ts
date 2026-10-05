@@ -7,6 +7,7 @@ import { changeState, initialState, isCashflowRow, mutationSchema, reportSchema,
 import {inheritNewRefundCorrections,normalizeReportCategories,normalizeWorkspaceCategories} from './category-policy';
 import {cashAccounts,prepareCashExpense} from './cash-expenses';
 import {cashHistory} from './cash-history';
+import {CASH_ACTIONS,CASH_FIELDS,cashFacts,prepareCashBalance,prepareCashRecurring} from './cash-ledger';
 import {policyCategoryGroup} from '@/domain/category-policy';
 import {nearPerformance,readNearPerformanceEvidence} from './near-performance';
 
@@ -24,7 +25,7 @@ export class WorkspaceStore {
   #queue: Promise<unknown> = Promise.resolve();
   constructor(private readonly db: EncryptedDatabase, private readonly now = () => new Date()) {}
   cashAccounts(){return cashAccounts(this.db);}
-  cashHistory(){return cashHistory(this.db,this.now().toISOString().slice(0,10));}
+  cashHistory(state:WorkspaceState){const today=this.now().toISOString().slice(0,10);return cashHistory(this.db,today,cashFacts(state,today));}
   async nearPerformance(report:WorkspaceReport,asOf:string){
     if(!report.nearLedger)return null;
     const evidence=await readNearPerformanceEvidence(this.db,report.nearLedger),eur=nearPerformance(report,asOf,evidence);
@@ -45,15 +46,19 @@ export class WorkspaceStore {
       FROM workspace_state s JOIN workspace_reports r ON r.digest=s.report_digest WHERE s.id=1`);
     if (!row) throw new Error('WORKSPACE_NOT_INITIALIZED');
     const state=stateSchema.parse(JSON.parse(row.state));
-    // Older released readers strip unknown overlay fields on save. The existing
-    // append-only cash action history preserves the authoritative facts, including undo.
-    const cashJournal=await this.db.get<{payload:string}>(`SELECT CASE WHEN h.action='undo' THEN p.before_json ELSE h.after_json END AS payload
-      FROM workspace_history h LEFT JOIN workspace_history p ON p.revision=h.revision-1
-      WHERE h.revision<=? AND (h.action IN ('cashExpense','deleteCashExpense')
-        OR (h.action='undo' AND p.action IN ('cashExpense','deleteCashExpense')))
-      ORDER BY h.revision DESC LIMIT 1`,[row.revision]);
-    if(cashJournal)state.cashExpenses=stateSchema.parse(JSON.parse(cashJournal.payload)).cashExpenses;
-    for(const expense of state.cashExpenses)expense.category=policyCategoryGroup(expense.category);
+    // Older released readers strip unknown overlay fields on save. The existing append-only cash action
+    // history preserves the authoritative facts, including undo; each cash field comes from the newest
+    // payload that carries it, so an older reader's cash write cannot erase a newer field (CSH-06).
+    const actions=CASH_ACTIONS.map(()=>'?').join(',');
+    for(const field of CASH_FIELDS){
+      const journal=await this.db.get<{value:string}>(`SELECT json_extract(payload,'$.${field}') AS value FROM (
+        SELECT h.revision,CASE WHEN h.action='undo' THEN p.before_json ELSE h.after_json END AS payload
+        FROM workspace_history h LEFT JOIN workspace_history p ON p.revision=h.revision-1
+        WHERE h.revision<=? AND (h.action IN (${actions}) OR (h.action='undo' AND p.action IN (${actions}))))
+        WHERE json_type(payload,'$.${field}')='array' ORDER BY revision DESC LIMIT 1`,[row.revision,...CASH_ACTIONS,...CASH_ACTIONS]);
+      if(journal)Object.assign(state,{[field]:stateSchema.shape[field].parse(JSON.parse(journal.value))});
+    }
+    for(const expense of [...state.cashExpenses,...state.cashRecurring])expense.category=policyCategoryGroup(expense.category);
     return { revision: row.revision, digest: row.digest, report: reportSchema.parse(JSON.parse(row.report)), state };
   }
   async seed(input: WorkspaceReport, refresh = false) {
@@ -170,13 +175,25 @@ export class WorkspaceStore {
         const previous = await this.db.get<{before_json:string;action:string}>('SELECT before_json,action FROM workspace_history WHERE revision=?',[current.revision]);
         if (!previous || ['undo','report_refresh'].includes(previous.action)) throw new Error('NOTHING_TO_UNDO');
         next = stateSchema.parse(JSON.parse(previous.before_json));
-        if(!['cashExpense','deleteCashExpense'].includes(previous.action))next.cashExpenses=current.state.cashExpenses;
+        if(!CASH_ACTIONS.includes(previous.action))for(const field of CASH_FIELDS)Object.assign(next,{[field]:current.state[field]});
       } else if(mutation.action==='cashExpense'){
         const previous=current.state.cashExpenses.find(e=>e.id===mutation.expense.id);
         if(mutation.mode==='create'&&previous)throw new Error('CASH_EXPENSE_EXISTS');
         if(mutation.mode==='update'&&!previous)throw new Error('CASH_EXPENSE_NOT_FOUND');
         const expense=await prepareCashExpense(this.db,mutation.expense,this.now().toISOString().slice(0,10),previous);
         next=stateSchema.parse({...current.state,cashExpenses:[...current.state.cashExpenses.filter(e=>e.id!==expense.id),expense]});
+      } else if(mutation.action==='cashRecurring'){
+        const previous=current.state.cashRecurring.some(e=>e.id===mutation.recurring.id);
+        if(mutation.mode==='create'&&previous)throw new Error('CASH_RECURRING_EXISTS');
+        if(mutation.mode==='update'&&!previous)throw new Error('CASH_RECURRING_NOT_FOUND');
+        const recurring=await prepareCashRecurring(this.db,mutation.recurring);
+        next=stateSchema.parse({...current.state,cashRecurring:[...current.state.cashRecurring.filter(e=>e.id!==recurring.id),recurring]});
+      } else if(mutation.action==='cashBalance'){
+        const previous=current.state.cashBalances.some(e=>e.id===mutation.balance.id);
+        if(mutation.mode==='create'&&previous)throw new Error('CASH_BALANCE_EXISTS');
+        if(mutation.mode==='update'&&!previous)throw new Error('CASH_BALANCE_NOT_FOUND');
+        const balance=await prepareCashBalance(this.db,mutation.balance,this.now().toISOString().slice(0,10),current.state.cashBalances);
+        next=stateSchema.parse({...current.state,cashBalances:[...current.state.cashBalances.filter(e=>e.id!==balance.id),balance]});
       } else next = changeState(current.report,current.state,mutation);
       const revision = current.revision + 1;
       await this.db.run('INSERT INTO workspace_history(revision,action,before_json,after_json) VALUES(?,?,?,?)',[revision,mutation.action,JSON.stringify(current.state),JSON.stringify(next)]);

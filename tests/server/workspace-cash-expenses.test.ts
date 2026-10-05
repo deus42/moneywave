@@ -27,12 +27,13 @@ describe('daily cash expenses (synthetic only)',()=>{
   store=new WorkspaceStore(db,now);centers=new FinanceCenters(db,now);await store.seed(fixture());
  });
  afterEach(async()=>{await db.close();await rm(root,{recursive:true,force:true});});
- it('persists a standalone expense once in its month, category and cash balance, preserving bank evidence',async()=>{
+ it('persists a standalone expense once in its month and cash balance, outside the budget, preserving bank evidence',async()=>{
   const fingerprint=await ledgerFingerprint(db);await store.mutate(create());
   await db.close();db=await openEncryptedDatabase(join(root,'test.db'),Buffer.alloc(32,84));store=new WorkspaceStore(db,now);centers=new FinanceCenters(db,now);
   const w=await store.read(),rows=effectiveRows(w.report,w.state),view=summary(w.report,w.state,'2090-01');
-  expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({id:'cash:'+expense.id,eur:450,currency:'EUR',nativeMinor:'-450',group:'Кава',source:'manual_cash_expense'});
-  expect(view.net).toBe(450);expect(view.categories.find(c=>c.category==='Кава')?.actual).toBe(450);
+  expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({id:'cash:'+expense.id,eur:450,currency:'EUR',nativeMinor:'-450',group:'Кава',source:'manual_cash_expense',reportingScope:'cash_only'});
+  // CSH-01: recorded cash stays outside the budget and spending totals.
+  expect(view.net).toBe(0);expect(view.categories.find(c=>c.category==='Кава')?.actual??0).toBe(0);
   expect((await centers.capital('2090-01-11','EUR',undefined,w.state.cashExpenses)).positions.find(p=>p.id===expense.accountId)?.nativeMinor).toBe('10000');
   expect((await centers.capital('2090-01-12','EUR',undefined,w.state.cashExpenses)).positions.find(p=>p.id===expense.accountId)?.nativeMinor).toBe('9550');
   expect(await ledgerFingerprint(db)).toBe(fingerprint);expect(w.report).toEqual(fixture());
@@ -40,7 +41,7 @@ describe('daily cash expenses (synthetic only)',()=>{
  it('edits, deletes and undoes using revisions, and retains entries across report refresh',async()=>{
   await store.mutate(create());
   await store.mutate({action:'cashExpense',mode:'update',revision:1,expense:{...expense,amountMinor:600,date:'2090-02-03',category:'Їжа'}});
-  let w=await store.read();expect(summary(w.report,w.state,'2090-01').net).toBe(0);expect(summary(w.report,w.state,'2090-02')).toMatchObject({net:600,manualOnly:true});
+  let w=await store.read();expect(summary(w.report,w.state,'2090-01').net).toBe(0);expect(summary(w.report,w.state,'2090-02')).toMatchObject({net:0,manualOnly:true});
   const report=fixture();report.coverage.generatedAt='2090-03-01';await store.seed(report,true);
   w=await store.read();expect(w.state.cashExpenses).toHaveLength(1);expect(w.state.cashExpenses[0].amountMinor).toBe(600);
   await store.mutate({action:'deleteCashExpense',revision:w.revision,id:expense.id});w=await store.read();expect(w.state.cashExpenses).toEqual([]);
@@ -61,7 +62,7 @@ describe('daily cash expenses (synthetic only)',()=>{
   await db.run("INSERT INTO fx_rate_cache(base_currency,quote_currency,requested_date,rate_text,source,publication_date) VALUES('USD','EUR','2090-01-10','0.8','ECB','2090-01-10'),('USD','EUR','2090-01-13','0.9','ECB','2090-01-13')");
   await store.mutate(create({accountId:'synthetic-cash-usd',amountMinor:1001}));const w=await store.read();
   expect(w.state.cashExpenses[0]).toMatchObject({currency:'USD',amountMinor:1001,eur:801,rate:'0.8',rateSource:'ECB',publicationDate:'2090-01-10'});
-  expect(summary(w.report,w.state,'2090-01').net).toBe(801);
+  expect(summary(w.report,w.state,'2090-01').net).toBe(0);
   expect((await centers.capital('2090-01-12','EUR',undefined,w.state.cashExpenses)).positions.find(p=>p.currency==='USD')?.nativeMinor).toBe('8999');
   await store.mutate({action:'cashExpense',mode:'update',revision:1,expense:{...expense,accountId:'synthetic-cash-usd',amountMinor:1001,description:'SYNTHETIC renamed'}});
   expect((await store.read()).state.cashExpenses[0].eur).toBe(801);
@@ -91,7 +92,7 @@ describe('daily cash expenses (synthetic only)',()=>{
   await store.mutate(create());await store.mutate({...create({id:'synthetic-after',date:'2090-02-05',amountMinor:300}),revision:1});const w=await store.read();
   expect((await centers.capital('2090-01-31','EUR',undefined,w.state.cashExpenses)).positions.find(p=>p.currency==='EUR')).toMatchObject({nativeMinor:'7000',manualEvidence:{differenceMinor:'-2550'}});
   expect((await centers.capital('2090-02-28','EUR',undefined,w.state.cashExpenses)).positions.find(p=>p.currency==='EUR')?.nativeMinor).toBe('6700');
-  expect(summary(w.report,w.state,'2090').net).toBe(750);
+  expect(summary(w.report,w.state,'2090').net).toBe(0);
  });
  it('retains cash facts when an older reader writes an overlay without the new field',async()=>{
   await store.mutate(create());const current=await store.read();
@@ -115,11 +116,29 @@ describe('daily cash expenses (synthetic only)',()=>{
    const w=await(await fetch(origin+'/api/workspace',{headers})).json();expect(w.cashAccounts.map((a:{currency:string})=>a.currency).sort()).toEqual(['EUR','UAH','USD']);expect(w.cashHistory).toEqual([]);
    const denied=await fetch(origin+'/api/change',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(create())});expect(denied.status).toBe(403);
    const saved=await fetch(origin+'/api/change',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json','X-Moneywave-Csrf':w.csrf},body:JSON.stringify(create())});expect(saved.status).toBe(200);
-   const period=await(await fetch(origin+'/api/period?period=2090-01',{headers})).json();expect(period.net).toBe(450);expect(period.capital.positions.find((p:{id:string})=>p.id===expense.accountId).nativeMinor).toBe('9550');
+   const period=await(await fetch(origin+'/api/period?period=2090-01',{headers})).json();expect(period.net).toBe(0);expect(period.capital.positions.find((p:{id:string})=>p.id===expense.accountId).nativeMinor).toBe('9550');
    const history=await(await fetch(origin+'/api/capital-history',{headers})).json();expect(history[0].knownMinor).toBe('9550');
    const current=await(await fetch(origin+'/api/period?period=all',{headers})).json();
    expect(history.at(-1)).toMatchObject({asOf:'2090-03-12',partialMonth:true,bankMinor:current.capital.bankNetMinor,knownMinor:current.capital.knownNetMinor,missingCount:current.capital.unvaluedCount});
    expect(history.at(-1).knownMinor).toBe('9550');
+  }finally{await new Promise<void>(done=>server.close(()=>done()));}
+ });
+ it('splits each observed cash month into recorded parts and the remainder, including saved expenses (CSH-04)',async()=>{
+  await db.run("INSERT INTO manual_workbooks(id,contract_version) VALUES('synthetic-book','1')");
+  await db.run("INSERT INTO manual_position_series(id,lineage_id,label_key,display_name,provider_code,position_kind,currency,account_id) VALUES('synthetic-series','synthetic-book',?,'SYNTHETIC cash','cash','cash','EUR','synthetic-cash-eur')",['s'.repeat(64)]);
+  await db.run("INSERT INTO manual_position_facts(id,series_id,period,amount_minor) VALUES('synthetic-january','synthetic-series','2090-01',9700),('synthetic-february','synthetic-series','2090-02',9000)");
+  const server=createWorkspaceServer({store,centers,now,staticDirectory:resolve('src/web'),sourceCurrent:true});await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));const address=server.address();if(!address||typeof address==='string')throw new Error('NO_ADDRESS');const origin=`http://127.0.0.1:${address.port}`;
+  try{
+   const landing=await fetch(origin),cookie=landing.headers.get('set-cookie')!.split(';')[0],headers={Cookie:cookie};
+   const before=await(await fetch(origin+'/api/workspace',{headers})).json();
+   const month=(w:{cashHistory:Array<{period:string}>},period:string)=>w.cashHistory.find(r=>r.period===period);
+   expect(month(before,'2090-01')).toMatchObject({origin:'workbook',amountMinor:'9700',changeMinor:null});
+   expect(month(before,'2090-02')).toMatchObject({changeMinor:'-700',inMinor:'0',outMinor:'0',recordedMinor:'0',unrecordedMinor:'-700'});
+   const saved=await fetch(origin+'/api/change',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json','X-Moneywave-Csrf':before.csrf},body:JSON.stringify(create({date:'2090-02-05',amountMinor:300}))});expect(saved.status).toBe(200);
+   const after=await(await fetch(origin+'/api/workspace',{headers})).json();
+   expect(month(after,'2090-02')).toMatchObject({changeMinor:'-700',recordedMinor:'300',unrecordedMinor:'-400'});
+   const balance=await fetch(origin+'/api/change',{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json','X-Moneywave-Csrf':before.csrf},body:JSON.stringify({action:'cashBalance',mode:'create',revision:after.revision,balance:{id:'synthetic-owner',accountId:'synthetic-cash-eur',period:'2090-03',amountMinor:'8000'}})});
+   expect(balance.status).toBe(400);
   }finally{await new Promise<void>(done=>server.close(()=>done()));}
  });
 });

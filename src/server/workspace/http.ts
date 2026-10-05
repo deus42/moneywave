@@ -13,6 +13,7 @@ import { isIPv4 } from 'node:net';
 import type { WorkspaceStore } from './store';
 import {purchaseLinkAudit} from './purchase-links';
 import { annualComparison, annualComparisonSchema, collectionTotals, comparisonFor, effectiveRows, purchaseValue, reportingCoverage, summary, workspaceCalendar } from './model';
+import {cashFacts} from './cash-ledger';
 import {withCryptoHistory} from './crypto-history';
 import {currentCryptoQuotes,withCryptoMarket} from './crypto-market';
 import Decimal from 'decimal.js';
@@ -77,9 +78,9 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
   }
   async function computeCapitalHistory(currentDate:string):Promise<unknown[]> {
     const {report,state} = await options.store.read();
-    const points=await options.centers.capitalHistory(currentDate,'EUR',includeNetWorthPosition,state.cashExpenses);
+    const points=await options.centers.capitalHistory(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate));
     if(!points.some(point=>point.asOf===currentDate)){
-      const current=await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,state.cashExpenses);
+      const current=await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate));
       points.push({...capitalCashBreakdown(current),asOf:current.asOf,knownMinor:current.knownNetMinor,knownAssetsMinor:current.knownAssetsMinor,staleRateCount:current.positions.filter(p=>p.rateStale).length,valuedCount:current.positions.length-current.unvaluedCount,
         missingCount:current.unvaluedCount,manualCount:current.positions.filter(p=>p.source==='manual_document'||p.source==='manual_cash').length});
     }
@@ -90,7 +91,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
     const dates=new Set(points.map(p=>p.asOf));
     for(const date of investmentDates){
       if(date>currentDate||dates.has(date))continue;
-      const c=await options.centers.capital(date,'EUR',includeNetWorthPosition,state.cashExpenses);
+      const c=await options.centers.capital(date,'EUR',includeNetWorthPosition,cashFacts(state,currentDate));
       points.push({...capitalCashBreakdown(c),asOf:c.asOf,knownMinor:c.knownNetMinor,knownAssetsMinor:c.knownAssetsMinor,staleRateCount:c.positions.filter(p=>p.rateStale).length,valuedCount:c.positions.length-c.unvaluedCount,missingCount:c.unvaluedCount,manualCount:c.positions.filter(p=>p.precision==='month').length});
       dates.add(c.asOf);
     }
@@ -182,9 +183,9 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
       }
       if (req.method === 'GET' && url.pathname === '/api/workspace') {
         const {revision,report,state} = await options.store.read();
-        const rows=effectiveRows(report,state);
+        const rows=effectiveRows(report,state,(options.now?.()??new Date()).toISOString().slice(0,10));
         return reply(res,200,{revision,purchaseLinkAudit:purchaseLinkAudit(state.collections,rows,report.rows),report:{...reportingCoverage(report,state),nearLedger:presentNearLedger(report.nearLedger)},calendar:workspaceCalendar(report,state),statementCoverage:report.coverage,state,rows:rows.map(r=>({...r,purchaseValue:purchaseValue(r)})),
-          collectionTotals:Object.fromEntries(state.collections.map(c=>[c.id,collectionTotals(c,rows)])),cashAccounts:await options.store.cashAccounts(),cashHistory:await options.store.cashHistory(),csrf,sourceCurrent:options.sourceCurrent});
+          collectionTotals:Object.fromEntries(state.collections.map(c=>[c.id,collectionTotals(c,rows)])),cashAccounts:await options.store.cashAccounts(),cashHistory:await options.store.cashHistory(state),csrf,sourceCurrent:options.sourceCurrent});
       }
       if(req.method==='GET'&&url.pathname==='/api/investments'){
         const {revision,report,state}=await options.store.read(),today=(options.now?.()??new Date()).toISOString().slice(0,10);
@@ -205,8 +206,8 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
         const data = summary(report,state,url.searchParams.get('period') ?? '',currentDate);
         const asOf = data.period === 'all' ? currentDate : [data.range.to,currentDate].sort()[0];
         const quotes=await options.cryptoQuotes?.read()??null,now=options.now?.()??new Date();
-        const capital=addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(asOf,'EUR',includeNetWorthPosition,state.cashExpenses),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(asOf)??[],report.cryptoHistory,quotes,asOf,now),report.cryptoHistory,asOf),report.nearLedger,asOf,{live:currentCryptoQuotes(quotes,asOf,now),history:report.cryptoHistory}));
-        const currentCapital=asOf===currentDate?capital:addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,state.cashExpenses),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(currentDate)??[],report.cryptoHistory,quotes,currentDate,now),report.cryptoHistory,currentDate),report.nearLedger,currentDate,{live:currentCryptoQuotes(quotes,currentDate,now),history:report.cryptoHistory}));
+        const capital=addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(asOf,'EUR',includeNetWorthPosition,cashFacts(state,currentDate)),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(asOf)??[],report.cryptoHistory,quotes,asOf,now),report.cryptoHistory,asOf),report.nearLedger,asOf,{live:currentCryptoQuotes(quotes,asOf,now),history:report.cryptoHistory}));
+        const currentCapital=asOf===currentDate?capital:addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate)),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(currentDate)??[],report.cryptoHistory,quotes,currentDate,now),report.cryptoHistory,currentDate),report.nearLedger,currentDate,{live:currentCryptoQuotes(quotes,currentDate,now),history:report.cryptoHistory}));
         return reply(res,200,{...data,revision,comparison:comparisonFor(report,state,data.period,data.availableRange?.to??asOf,currentDate),capital,currentCapital,cryptoQuoteRefresh:Boolean(options.cryptoQuotes),cryptoQuoteTime:quotes?.capturedAt??null,marketRates:marketRates(await options.fxQuotes?.read()??null,quotes,now,await options.indexQuotes?.read()??null),marketRateRefresh:Boolean(options.fxQuotes&&options.cryptoQuotes)});
       }
       if (req.method === 'GET' && url.pathname === '/api/savings') {
@@ -249,7 +250,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; centers:Pi
       return reply(res,404,{error:'NOT_FOUND'});
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
-      const allowed = ['SPLIT_REQUIRES_NATIVE_DEBIT','SPLIT_CURRENCY_MISMATCH','SPLIT_TOTAL_MISMATCH','SPLIT_REQUIRES_UNLINKED_EXPENSE','SPLIT_PARENT_ALREADY_LINKED','SPLIT_PURCHASE_INVALID','CASH_ACCOUNT_INVALID','CASH_BEFORE_OPENING','CASH_RATE_UNAVAILABLE','FUTURE_CASH_EXPENSE','CASH_EXPENSE_EXISTS','CASH_EXPENSE_NOT_FOUND','REVISION_CONFLICT','LINK_ALREADY_ASSIGNED','LINK_INVALID','PAYMENT_LINK_INVALID','PAYMENT_ID_DUPLICATE','MANUAL_PAYMENT_WITH_BANK_DEBIT','FUTURE_MANUAL_PAYMENT','ROW_NOT_FOUND','CASH_FX_REQUIRES_DEBIT','CATEGORY_NOT_FOUND','CATEGORY_NAME_TAKEN','CATEGORY_INVALID','PERIOD_INVALID','PERIOD_UNAVAILABLE','NOTHING_TO_UNDO','BODY_TOO_LARGE','WORKSPACE_NOT_INITIALIZED'];
+      const allowed = ['SPLIT_REQUIRES_NATIVE_DEBIT','SPLIT_CURRENCY_MISMATCH','SPLIT_TOTAL_MISMATCH','SPLIT_REQUIRES_UNLINKED_EXPENSE','SPLIT_PARENT_ALREADY_LINKED','SPLIT_PURCHASE_INVALID','CASH_ACCOUNT_INVALID','CASH_BEFORE_OPENING','CASH_RATE_UNAVAILABLE','FUTURE_CASH_EXPENSE','CASH_EXPENSE_EXISTS','CASH_EXPENSE_NOT_FOUND','CASH_RECURRING_EUR_ONLY','CASH_RECURRING_END_INVALID','CASH_RECURRING_EXISTS','CASH_RECURRING_NOT_FOUND','CASH_BALANCE_FUTURE','CASH_BALANCE_EXISTS','CASH_BALANCE_FROM_WORKBOOK','CASH_BALANCE_NOT_FOUND','REVISION_CONFLICT','LINK_ALREADY_ASSIGNED','LINK_INVALID','PAYMENT_LINK_INVALID','PAYMENT_ID_DUPLICATE','MANUAL_PAYMENT_WITH_BANK_DEBIT','FUTURE_MANUAL_PAYMENT','ROW_NOT_FOUND','CASH_FX_REQUIRES_DEBIT','CATEGORY_NOT_FOUND','CATEGORY_NAME_TAKEN','CATEGORY_INVALID','PERIOD_INVALID','PERIOD_UNAVAILABLE','NOTHING_TO_UNDO','BODY_TOO_LARGE','WORKSPACE_NOT_INITIALIZED'];
       return reply(res,code === 'REVISION_CONFLICT' ? 409 : 400,{error:allowed.includes(code) ? code : 'REQUEST_FAILED'});
     }
   });
