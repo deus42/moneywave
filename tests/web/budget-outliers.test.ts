@@ -81,7 +81,7 @@ describe('individual expense presentation',()=>{
  it('marks only flagged individual operations and opens their explanations',()=>{
    const renderer=source.slice(source.indexOf('function transactionList('),source.indexOf('/** Full category context'));
    const html=runInNewContext(declarations+'\n'+renderer+"\ntransactionList(rows,[{id:'synthetic-large'}])",{
-     rows:[{id:'synthetic-large',date:'2091-01-10',description:'SYNTHETIC large',provider:'SYNTHETIC bank',eur:24800},{id:'synthetic-normal',date:'2091-01-10',description:'SYNTHETIC normal',provider:'SYNTHETIC bank',eur:7000}],
+     category:'',rows:[{id:'synthetic-large',date:'2091-01-10',description:'SYNTHETIC large',provider:'SYNTHETIC bank',eur:24800},{id:'synthetic-normal',date:'2091-01-10',description:'SYNTHETIC normal',provider:'SYNTHETIC bank',eur:7000}],
      rowTile:()=>'',rowTone:()=>'',nativeAmount:()=>null,operationPurchaseLinks:()=>'',cashflowRow:()=>true,rowCategoryLabel:()=>'',prettyProvider:(s:string)=>s,transactionDayLabel:(s:string)=>s,
    }) as string;
    expect(html.match(/data-outlier=/gu)).toHaveLength(1);expect(html).toContain('data-outlier="synthetic-large"');expect(html).not.toContain('data-outlier="synthetic-normal"');

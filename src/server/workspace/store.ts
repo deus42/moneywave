@@ -10,6 +10,7 @@ import {cashHistory} from './cash-history';
 import {CASH_ACTIONS,CASH_FIELDS,cashFacts,prepareCashBalance,prepareCashRecurring} from './cash-ledger';
 import {policyCategoryGroup} from '@/domain/category-policy';
 import {nearPerformance,readNearPerformanceEvidence} from './near-performance';
+import {categoryInsights,categoryInsightsRequest,readBudgetAccountEvidence} from './category-insights';
 
 export async function ledgerFingerprint(db: EncryptedDatabase): Promise<string> {
   const hash = createHash('sha256');
@@ -26,6 +27,18 @@ export class WorkspaceStore {
   constructor(private readonly db: EncryptedDatabase, private readonly now = () => new Date()) {}
   serialize<T>(operation:()=>Promise<T>):Promise<T>{const pending=this.#queue.then(operation);this.#queue=pending.catch(()=>undefined);return pending;}
   cashAccounts(){return cashAccounts(this.db);}
+  async categoryInsights(input:unknown){
+    const request=categoryInsightsRequest.parse(input);
+    return this.serialize(async()=>{
+      const stamp=await this.version(),current=await this.read();
+      if(current.revision!==request.revision)throw new Error('REVISION_CONFLICT');
+      const today=this.now().toISOString().slice(0,10);
+      const evidence=await readBudgetAccountEvidence(this.db,current.report,today);
+      const result=categoryInsights(current.report,current.state,request.category,request.period,today,evidence);
+      if(await this.version()!==stamp)throw new Error('REVISION_CONFLICT');
+      return {...result,revision:current.revision,reportDigest:current.digest};
+    });
+  }
   cashHistory(state:WorkspaceState){const today=this.now().toISOString().slice(0,10);return cashHistory(this.db,today,cashFacts(state,today));}
   async nearPerformance(report:WorkspaceReport,asOf:string){
     if(!report.nearLedger)return null;

@@ -32,7 +32,7 @@ describe('Budget summary cards (UIN-05)',()=>{
 describe('Operations rows and summary (UIN-03, UIN-06)',()=>{
  const block=source.slice(source.indexOf('const rowTone='),source.indexOf('function transactionList('));
  const aside=source.slice(source.indexOf('let transactionSummary=null;'),source.indexOf('function transactions() {'));
- const context=(extra:Record<string,unknown>={})=>{const c:Record<string,unknown>={categoryName:(c:string)=>c,esc:(v:string)=>v,titlePeriod:()=>'SYNTHETIC період',page:'transactions',
+ const context=(extra:Record<string,unknown>={})=>{const c:Record<string,unknown>={categoryName:(c:string)=>c,esc:(v:string)=>v,titlePeriod:()=>'SYNTHETIC період',page:'transactions',category:'',
   rowOperationType:(r:{type:string})=>r.type,...extra};runInNewContext(identity+'\n'+euro+'\n'+source.slice(source.indexOf('function heroMoney('),source.indexOf('function budgetMonthlyCell('))+'\n'+block+aside,c);return c;};
  it('gives expense rows their category tile and tone, other operation types a neutral movement icon',()=>{
   const c=context();
@@ -41,6 +41,11 @@ describe('Operations rows and summary (UIN-03, UIN-06)',()=>{
   expect(fx).toMatch(/^<span class="mw-cat mw-tone-gray tx-tile is-small" aria-hidden="true">/u);expect(fx).not.toBe(out);
   expect(runInNewContext('rowTone({type:"expense",group:"Кафе та ресторани"})+"/"+rowTone({type:"fx",group:"x"})',c)).toBe('orange/gray');
   expect(source).toContain('<button type="button" class="tx-cat mw-tone-${rowTone(r)}" data-row="${esc(r.id)}" aria-label="Змінити категорію: ${esc(r.description)}"><i aria-hidden="true"></i>${esc(rowCategoryLabel(r))}</button>');
+  // Inside a category drill-down every row has the same category, so the chip is omitted there.
+  expect(source).toContain("${category?'':`<button type=\"button\" class=\"tx-cat mw-tone-");
+  // The selection amount repeats the category card's «Витрачено» until filters narrow the list.
+  expect(source).toContain('sameAsCategory=!!context&&!cashOnly&&Math.round(total)===Math.round(context.actual)');
+  expect(source).toContain("${sameAsCategory?'':`<span class=\"transaction-total\">");
  });
  it('summarises the current selection beside the list, with refunds only when present',()=>{
   const c=context();

@@ -55,7 +55,7 @@ async function createContainer(name:string,image:string,port:number,release:stri
 async function acceptance(port:number){
   const landing=await probe(port,'/');if(landing.status!==200||!landing.cookie)throw new Error('STAGE_HTML_FAILED');
   const chartLibrary=join(dirname(createRequire(join(repo,'package.json')).resolve('echarts')),'echarts.min.js');
-  for(const [asset,source] of [...['index.html','app.js','navigation.js','privacy.js','capital-chart.js','cash-chart.js','account-updates.js','account-updates.css','identity.js','near-performance.js','investment-analytics.js','investments.js','investments.css','theme.css','waves.js','wave-sankey.js','style.css','moneywave-mark.png'].map(asset=>[asset,join(repo,'src/web',asset)]),['vendor/echarts.min.js',chartLibrary]]){
+  for(const [asset,source] of [...['index.html','app.js','navigation.js','privacy.js','capital-chart.js','cash-chart.js','account-updates.js','account-updates.css','category-insights.js','category-insights.css','identity.js','near-performance.js','investment-analytics.js','investments.js','investments.css','theme.css','waves.js','wave-sankey.js','style.css','moneywave-mark.png'].map(asset=>[asset,join(repo,'src/web',asset)]),['vendor/echarts.min.js',chartLibrary]]){
     const response=asset==='index.html'?landing:await probe(port,'/'+asset);
     if(response.status!==200||createHash('sha256').update(response.body).digest('hex')!==await hash(source))throw new Error('STAGE_ASSET_MISMATCH');
   }

@@ -56,17 +56,17 @@ describe('record panel navigation',()=>{
 });
 
 describe('category drill-down context',()=>{
- const contextRenderer=source.slice(source.indexOf('function transactionContext('),source.indexOf('function transactions()'));
+ const contextRenderer=source.slice(source.indexOf('function transactionContext('),source.indexOf('let categoryInsightKey='));
  const declarations=['esc','euro'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name} =`))).join('\n');
  const difference=source.slice(source.indexOf('function budgetDifference('),source.indexOf('function budgetSummary('));
  function render(category:string,categories:{category:string;actual:number;plan:number}[]){
   return runInNewContext(declarations+'\n'+difference+'\n'+contextRenderer+'\ntransactionContext()',{
-   category,view:{categories},categoryName:(value:string)=>value,titlePeriod:()=>'Вересень 2090',
+   category,view:{categories},currentCategoryInsights:()=>null,renderCategoryComparison:()=>'',categoryName:(value:string)=>value,titlePeriod:()=>'Вересень 2090',
   }) as string;
  }
  it('uses the exact category read-model actual and plan, including refunds, independently of list search',()=>{
   const html=render('SYNTHETIC food',[{category:'SYNTHETIC food',actual:2299,plan:6000},{category:'SYNTHETIC other',actual:9900,plan:10000}]);
-  expect(html).toContain('€22,99');expect(html).toContain('€60');expect(html).toContain('€37');
+  expect(html).toContain('€22,99');expect(html).toContain('€60,00');expect(html).toContain('€37,01');
   expect(html).toContain('Вересень 2090');expect(html).not.toContain('€99');expect(html).toContain('залишок');
  });
  it('shows an over-budget difference, keeps missing limits explicit and escapes category labels',()=>{

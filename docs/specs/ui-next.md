@@ -52,8 +52,9 @@ Status: release 3.
 
 Status: release 3. Refines UIV-02 layout.
 
+- Implemented category-only extension (2026-10-06): [BCI-01–07](budget-category-insights.md) places monthly history/top in the existing right column, selection subtotal under filters, and collapsed disclosures on phones. Unfiltered Operations retains this section's released behavior.
 - From 1180 px the list keeps a fixed column; the right column shows «Чисті витрати» (or «Сума вибірки») for the current selection — headline, count and unassigned refunds, replacing the results line — and the record panel takes that column, so opening, stepping or closing never reflows the list or moves the clicked row. From 701 to 1179 px the panel keeps covering the page's right side (UIV-02).
-- Filters sit on one line as styled selects next to the search. The list sits in a card with sticky day headers. Rows show the category tile (a neutral movement icon for currency purchases and excluded transfers), name and account, the category chip in its tone and the amount with the native original.
+- Filters sit on one line as styled selects next to the search. The list sits in a card with sticky day headers. Rows show the category tile (a neutral movement icon for currency purchases and excluded transfers), name and account, the category chip in its tone and the amount with the native original. Inside a category drill-down every row shares the category, so the chip is omitted there (owner decision, 2026-10-06); the record panel keeps the category field.
 - **Acceptance:** at 1440 px the clicked row keeps its position and size when the panel opens, steps and closes; at 1100 px the panel covers the right side; at 390 px the sheet opens over the dimmed page and closes; the summary equals the results line's figures; no overflow or console error.
 - Phones open the record as a bottom sheet with a grabber over a dimmed page; the chapter capsule hides while the sheet is open. UIV-02 history, focus, stepping and discard rules are unchanged.
 

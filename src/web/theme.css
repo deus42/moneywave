@@ -189,7 +189,7 @@ table.data.bg-table tbody tr:hover{background:#f6faf7}
 .tx-amount b{font-size:15px;font-weight:650}
 .has-record-panel #screen .tx-row.is-open{padding-inline:10px;background:linear-gradient(90deg,#e6f5ee,#f1f8f4);box-shadow:inset 3px 0 0 var(--mw-brand)}
 .has-record-panel .tx-row{grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"tile main amount" "tile cat amount" ". links links"}
-#page-aside{display:none}
+#page-aside{display:none;height:auto;padding:0;border:0;background:none}
 @media(min-width:1180px){
  body[data-page=transactions] .workspace,body[data-page=transactions].has-record-panel .workspace{display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:24px;align-items:start;max-width:1336px;padding-right:28px}
  body[data-page=transactions] .workspace>.masthead{grid-column:1/-1}

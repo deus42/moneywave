@@ -68,6 +68,8 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     '/cash-chart.js':{file:'cash-chart.js',type:'text/javascript'},
     '/account-updates.js':{file:'account-updates.js',type:'text/javascript'},
     '/account-updates.css':{file:'account-updates.css',type:'text/css'},
+    '/category-insights.js':{file:'category-insights.js',type:'text/javascript'},
+    '/category-insights.css':{file:'category-insights.css',type:'text/css'},
   };
   // Capital history values the capital at every observation date (thousands of ledger reads), so the last result stays in
   // memory under a key covering its inputs: the day, the store change stamp and the crypto quotes. A failed run is dropped.
@@ -248,9 +250,9 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         }finally{statementUploadPending=false;bytes?.fill(0);for(const chunk of chunks)chunk.fill(0);}
       }
       if (req.method === 'GET' && url.pathname === '/api/workspace') {
-        const {revision,report,state} = await options.store.read();
+        const {revision,report,state,digest} = await options.store.read();
         const rows=effectiveRows(report,state,(options.now?.()??new Date()).toISOString().slice(0,10));
-        return reply(res,200,{revision,purchaseLinkAudit:purchaseLinkAudit(state.collections,rows,report.rows),report:{...reportingCoverage(report,state),nearLedger:presentNearLedger(report.nearLedger)},calendar:workspaceCalendar(report,state),statementCoverage:report.coverage,state,rows:rows.map(r=>({...r,purchaseValue:purchaseValue(r)})),
+        return reply(res,200,{revision,reportDigest:digest,purchaseLinkAudit:purchaseLinkAudit(state.collections,rows,report.rows),report:{...reportingCoverage(report,state),nearLedger:presentNearLedger(report.nearLedger)},calendar:workspaceCalendar(report,state),statementCoverage:report.coverage,state,rows:rows.map(r=>({...r,purchaseValue:purchaseValue(r)})),
           collectionTotals:Object.fromEntries(state.collections.map(c=>[c.id,collectionTotals(c,rows)])),cashAccounts:await options.store.cashAccounts(),cashHistory:await options.store.cashHistory(state),csrf,sourceCurrent:options.sourceCurrent});
       }
       if(req.method==='GET'&&url.pathname==='/api/investments'){
@@ -292,6 +294,10 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         return reply(res,200,{...annualComparison(report,state,request),revision});
       }
       if (req.method === 'GET' && url.pathname === '/api/capital-history') return reply(res,200,await capitalHistory());
+      if(req.method==='POST'&&url.pathname==='/api/category-insights'){
+        if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
+        return reply(res,200,await options.store.categoryInsights(await body(req)));
+      }
       if (req.method === 'POST' && url.pathname === '/api/market-rates/refresh') {
         if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
         const input=await body(req);

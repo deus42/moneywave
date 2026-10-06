@@ -358,3 +358,5 @@ Cash ledger (month-end balances, regular cash expenses, monthly flow, cash outsi
 UI v2 presentation (five chapters with Budget tabs, detail panel, category drill-down context, Cash, trips and purchases): [UIV-01–05](specs/ui-v2.md). The 2026-09-30 increment preserves the existing Budget summary/comparison columns, Overview and Investments and completes the shared record panel for UX-02/05.
 
 MoneyWave Next visual language (tokens, chrome, category identity, Overview, Budget, Operations, pages, reports, forms and waiting states): [UIN-01–08](specs/ui-next.md), released in steps; each requirement states its status.
+
+Implemented category drill-down increment (2026-10-06): [BCI-01–07](specs/budget-category-insights.md). B compares matching-day known operations with explicit incomplete coverage, admits exact report-bound statement balances and identifies the limiting account. Full represented-account membership must be proven through recorded identity/source links before enabling the comparison; no statement-interval migration is included.
