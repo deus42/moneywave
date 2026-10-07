@@ -76,7 +76,7 @@ Status: steps 2–3 (released together with the Overview and Budget composition,
 - No draw-in or update animation.
 - Lines 2 px (component lines 1.75 px) without line or point shadows. A single-series chart may carry an area from 14 % opacity to transparent.
 - Grid: dashed hairlines `#e3ebe6`, no axis ticks; axis labels 11–11.5 px in muted ink `#7d8e8f`, amounts compact (€30k).
-- The latest point is a plain dot with a white ring, no halo. There is no value tag when a headline already states the latest value. A record (Макс/Рекорд) shows only where it is not the latest point, as a white label with a hairline `#d3d9d6` border.
+- The latest point is a plain dot with a white ring, no halo. There is no value tag when a headline already states the latest value. A record (Макс/Рекорд) shows only where it is not the latest point, as a white label with a hairline `#d3d9d6` border. The Investments capital chart shows no record (owner, 2026-10-07: «прибери рекорди»).
 - Tooltip: white, 1 px `#d3d9d6` border, radius 8, a soft shadow, 12 px text.
 - Colours: cash/brand `#0b7a5f`, IBKR `#d4651f`, crypto `#6450cf`, negative `#b4381f`, neutral `#8d9a97`. Hidden amounts render as `****` on axes, labels and tooltips.
 - The Investments charts (cash and NEAR) follow these rules (released 2026-10-06).
