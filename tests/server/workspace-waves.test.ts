@@ -21,6 +21,29 @@ beforeEach(async()=>{root=await mkdtemp(join(tmpdir(),'moneywave-waves-'));db=aw
 afterEach(async()=>{await db.close();await rm(root,{recursive:true,force:true});});
 
 describe('complete Waves read model',()=>{
+ it('retains every canonical foreign-bank entry for account tabs without adding synthetic cash or Ukrainian-bank activity',async()=>{
+  for(const provider of ['wise','revolut','erste','zen']){
+   await db.run('INSERT OR IGNORE INTO providers(id,code,display_name) VALUES(?,?,?)',[provider,provider,'SYNTHETIC '+provider]);
+   await account('synthetic-'+provider);
+   await db.run('UPDATE accounts SET provider_id=(SELECT id FROM providers WHERE code=?) WHERE id=?',[provider,'synthetic-'+provider]);
+   await entry(provider+'-purchase','synthetic-'+provider,'-1234','terminal_personal_expense');
+   await entry(provider+'-fee','synthetic-'+provider,'-25','explicit_fee');
+   await entry(provider+'-credit','synthetic-'+provider,'2000','transfer_in');
+   await entry(provider+'-earlier','synthetic-'+provider,'3000','transfer_in','2090-01-15');
+   await entry(provider+'-future','synthetic-'+provider,'4000','transfer_in','2091-01-15');
+  }
+  await entry('unrelated-purchase','a','-100','terminal_personal_expense');
+  const before=await db.all('SELECT * FROM ledger_entries'),r=await read('2090-02-01','2090-02-28');
+  expect(r.accountEntryIds).toHaveLength(16);expect(new Set(r.accountEntryIds).size).toBe(16);
+  for(const provider of ['wise','revolut','erste','zen']){
+   expect(r.accountEntryIds).toContain(provider+'-purchase');expect(r.accountEntryIds).not.toContain(provider+'-future');
+   expect(r.entries.find(e=>e.id===provider+'-purchase')).toMatchObject({amountMinor:'-1234',inPeriod:true});
+   expect(r.entries.find(e=>e.id===provider+'-earlier')?.inPeriod).toBe(false);
+  }
+  expect(r.accountEntryIds).not.toContain('unrelated-purchase');
+  expect(r.flow?.links.flatMap(l=>l.entryIds)).not.toContain('wise-purchase');
+  expect(await db.all('SELECT * FROM ledger_entries')).toEqual(before);
+ });
  it('exposes a cash-purchase overlay as presentation intent without inferring a receipt or changing records',async()=>{
   await entry('synthetic-fx','a','-12000','transfer_out');
   const r=report(),state=initialState(r);state.overrides['synthetic-fx']={operationType:'cash_fx',category:'synthetic',note:'',excluded:true};

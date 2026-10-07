@@ -2,6 +2,20 @@
 
 Accepted implementation contract, 2026-09-26. Extends MOV-01–04, WAV-01–11 and the common period/privacy contracts. Supersedes proximity-based wave identity and the amount-independent visible graph in WAV-07–11. Existing source disclosure, exact money and uncertainty requirements remain.
 
+## WAV-29 — Complete bank account views (owner, 2026-10-07)
+
+Add **Wise**, **Revolut**, **Erste** and **ZEN** to the existing Overview Waves switch. Rename only its **Приват** tab and diagram title to **Зарплата**; retain the existing route membership, internal key and actual bank names. Do not add Ukrainian-bank account tabs.
+
+Each bank view covers every canonical ledger credit and debit for its accounts within the shared selected period, including cash deposits/withdrawals, own-account transfers, purchases, explicit fees, interest, refunds and adjustments. Return the complete canonical account entry identities from the existing read-only Waves endpoint, independently of route/FIFO retention. Estimated cash legs, hypothetical matches and manual balances cannot create account activity. Show each entry once; preserve actual date, sign, currency and original evidence. For multiple accounts/currencies, show separate native totals and account identities; never add unlike currencies. Undated and out-of-period evidence cannot enter dated totals.
+
+Show incoming sources → account → outgoing destinations in the existing diagram style. Confirmed opposite movement legs or preserved owner/source annotations may name the other side; ambiguous multi-account groups remain a joint label without invented splits. Unmapped transfers remain explicit. Terminal purchases and fees are visible outflows. Native inflow, outflow and net movement are exact integer sums, while the latest canonical balance has its own date/source and is never inferred from ribbon width. EUR graph widths require saved valuations; unvalued operations remain accessible with native amounts and an explicit missing-valuation notice. Hidden amounts use equal ribbon widths and remove amounts from labels, tooltips and details.
+
+Owner correction, 2026-10-07: the default bank view is the diagram only. Do not render per-account headings, inflow/outflow/net/balance summaries, dates, missing-balance notices or inactive-currency rows above or below it. Details appear only after selection, matching the existing Waves presentation. Required empty, loading and error states stay brief.
+
+Clicking a source, account or destination opens all its operations in a compact paginated detail panel, with exact signed native amounts, date, counterparty and expandable original evidence. A selected account's evidenced balance appears on one compact line with its date and source inside that panel. Visually hidden keyboard controls provide access to every account and direction, including entries without a EUR value; missing-valuation notices appear in these details. Switching banks or periods preserves the shared privacy and calendar rules and never edits financial state.
+
+Acceptance: all four banks; no default-visible summary blocks or account metadata; complete canonical entry coverage including terminal outflows; unique membership and signed native conservation; confirmed vs unknown counterparties; cross-period counterparts without doubled activity; multiple currencies/accounts; missing valuation and balances in selected details; refund and fee semantics; unchanged ledger/FIFO/balances; bank switching, pagination, keyboard, privacy and desktop/mobile browser checks; verified private-stage delivery and restart.
+
 ## Pipeline and boundaries
 
 Immutable source evidence → audited normalization/matching → complete-history FIFO → period/view projection → local ECharts flow graph. Matching and owner confirmations persist in SQLCipher through an explicit operator with verified backup, preview and per-record readback. GET requests never mutate financial state. Original statements remain immutable. Repeated execution creates no duplicate entries, mappings or costs.

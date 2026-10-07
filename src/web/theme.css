@@ -165,9 +165,21 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 #overview-waves:not([data-show="in"]) .wv-flow[data-wave-flow="in"],
 #overview-waves:not([data-show="out"]) .wv-flow[data-wave-flow="out"],
 #overview-waves:not([data-show="cash"]) .wv-flow[data-wave-flow="cash"],
+#overview-waves:not([data-show="wise"]) [data-bank-wave="wise"],
+#overview-waves:not([data-show="revolut"]) [data-bank-wave="revolut"],
+#overview-waves:not([data-show="erste"]) [data-bank-wave="erste"],
+#overview-waves:not([data-show="zen"]) [data-bank-wave="zen"],
 #overview-waves:not([data-show="privat"]) .wv-flow[data-wave-flow="privat"]{position:absolute;top:0;left:0;right:0;visibility:hidden;pointer-events:none}
 #overview-waves[data-show="spending"] .mw-wave-stack>:is(.ov-waves-plot,.capital-failed){display:none}
 #overview-waves .wv-canvas{border:0;border-radius:0;background:none;box-shadow:none}
+
+/* WAV-29: bank diagrams; all account evidence opens on interaction. */
+.ov-waves .ov-card-head{flex-wrap:wrap}
+.ov-waves .mw-seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.wv-bank-chart{width:100%;min-width:0}
+.wv-bank-keys{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.wv-bank-keys:focus-within{position:relative;width:auto;height:auto;clip-path:none;display:flex;flex-wrap:wrap;gap:8px}
+.wv-bank .wv-op-route{min-width:0;overflow-wrap:anywhere}
 
 /* Shared headline, parts and accent blocks (UIP-02). */
 .mw-hero-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin-top:12px}

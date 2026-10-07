@@ -14,7 +14,7 @@ const institution=a=>a.visualInstitution?.id??(a.provider==='privatbank'?`privat
 const payerOf=r=>'payer:'+(r.label||'Зарплата');
 // WAV-23 (owner, 2026-09-27): three separate Sankeys by route — funding into crypto, proceeds out of crypto, and the Privat flow.
 const walletProviders=new Set(['near','ethereum']),exchangeProviders=new Set(['binance']),brokerProviders=new Set(['ibkr']);
-export const waveFlows=[['in','Заведено в крипту'],['out','Виведено з крипти'],['privat','Приват']];
+export const waveFlows=[['in','Заведено в крипту'],['out','Виведено з крипти'],['privat','Зарплата']];
 const cashFlow=['cash','Готівка'];
 const displayCache=new WeakMap();
 /** One displayed principal, with separate analytical attribution and canonical balances. */

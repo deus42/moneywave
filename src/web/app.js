@@ -1,3 +1,4 @@
+import {renderBankWaves,mountBankWaves,disposeBankWaves} from './wave-banks.js';
 import {renderAccountUpdates,mountAccountUpdates} from './account-updates.js';
 import {mountInvestmentAnalytics} from './investment-analytics.js';
 import {renderFlowWaves,mountWaveSankey,disposeWaveSankey,spendingFlow,renderSpendingFlow,mountSpendingSankey} from './wave-sankey.js';
@@ -382,19 +383,19 @@ function overview() {
 const wavesKey=()=>`${period}|${workspace.revision}`;
 const spendingData=()=>spendingFlow(view?.rows??[],{refunds:view?.refunds??0,category:categoryName,color:id=>categoryIdentity(categoryName(id),id).color,key:wavesKey()});
 // UIN-04: the card shows one diagram at a time; the choice lasts for the page session. Inactive diagrams stay laid out, so each keeps its size.
-const waveTabs=[['spending','Витрати'],['privat','Приват'],['cash','Готівка'],['in','У крипту'],['out','З крипти']];
+const waveTabs=[['spending','Витрати'],['privat','Зарплата'],['cash','Готівка'],['wise','Wise'],['revolut','Revolut'],['erste','Erste'],['zen','ZEN'],['in','У крипту'],['out','З крипти']];
 let waveShow='spending';
 function overviewWaves(){
  const state=waveKey===wavesKey()?waveState:'idle',routes=!(state==='unavailable'||state==='ready'&&!waveData.flow),loading=routes&&(state==='idle'||state==='loading');
  const show=routes?waveShow:'spending',tabs=routes?`<div class="mw-seg" role="group" aria-label="Діаграма">${waveTabs.map(([id,label])=>`<button type="button" data-wave-show="${id}" aria-pressed="${show===id}">${label}</button>`).join('')}</div>`:'';
  const head=`<div class="ov-card-head"><div class="ov-card-title"><h2 id="overview-waves-title">Хвилі</h2></div>${tabs}</div>`;
- const body=!routes?'':state==='ready'?renderFlowWaves(waveData):state==='failed'?'<div class="capital-failed" role="alert"><p>Не вдалося завантажити хвилі</p><button type="button" class="link" data-action="retryWaves">Повторити</button></div>':'<div class="ov-waves-plot"><div class="ov-waves-skeleton" aria-hidden="true"></div><p class="capital-loading" role="status"><i aria-hidden="true"></i>Завантаження хвиль</p></div>';
+ const body=!routes?'':state==='ready'?renderFlowWaves(waveData)+renderBankWaves(waveData):state==='failed'?'<div class="capital-failed" role="alert"><p>Не вдалося завантажити хвилі</p><button type="button" class="link" data-action="retryWaves">Повторити</button></div>':'<div class="ov-waves-plot"><div class="ov-waves-skeleton" aria-hidden="true"></div><p class="capital-loading" role="status"><i aria-hidden="true"></i>Завантаження хвиль</p></div>';
  return `<section id="overview-waves" class="ov-card ov-waves${loading?' is-loading':''}" data-show="${show}" aria-labelledby="overview-waves-title"${loading?' aria-busy="true"':''}>${head}<div class="mw-wave-stack">${body}<div class="wv wv-spending-block">${renderSpendingFlow(spendingData())}</div></div></section>`;
 }
 /** Mounts loaded Waves; otherwise the card keeps its previous height while the selected period loads. The spending Sankey mounts at once. */
 function showOverviewWaves(height=0){
  mountSpendingSankey(spendingData());
- if(waveKey===wavesKey()&&waveState==='ready'){if(waveData.flow)mountWaveSankey(waveData,{root:waveRoot});return;}
+ if(waveKey===wavesKey()&&waveState==='ready'){if(waveData.flow){mountWaveSankey(waveData,{root:waveRoot});mountBankWaves(waveData);}return;}
  const card=$('#overview-waves');if(card&&height)card.style.minHeight=`${height}px`;
  // The history chart comes first; its arrival renders the overview again, which then starts the Waves read.
  if(capitalHistoryState!=='loading')loadOverviewWaves();
@@ -416,8 +417,8 @@ function loadOverviewWaves(){
 function fillOverviewWaves(anchor=''){
  const card=$('#overview-waves');if(!card||page!=='overview'||!detailPage.hidden)return;
  const flow=()=>anchor?$(`#overview-waves .wv-flow[data-wave-flow="${CSS.escape(anchor)}"]`):null,y=window.scrollY,top=flow()?.getBoundingClientRect().top;
- disposeWaveSankey();card.outerHTML=overviewWaves();amountPrivacy.refresh();
- if(waveKey===wavesKey()&&waveState==='ready'&&waveData.flow)mountWaveSankey(waveData,{root:waveRoot});
+ disposeWaveSankey();disposeBankWaves();card.outerHTML=overviewWaves();amountPrivacy.refresh();
+ if(waveKey===wavesKey()&&waveState==='ready'&&waveData.flow){mountWaveSankey(waveData,{root:waveRoot});mountBankWaves(waveData);}
  mountSpendingSankey(spendingData());
  const next=top===undefined?null:flow();
  window.scrollTo(0,next?window.scrollY+next.getBoundingClientRect().top-top:y);
@@ -901,7 +902,7 @@ function render() {
  const chapters=$('.app-header .nav'),current=chapters?.querySelector('.active');
  if(chapters&&current&&chapters.scrollWidth>chapters.clientWidth)chapters.scrollLeft=current.offsetLeft-(chapters.clientWidth-current.offsetWidth)/2;
  renderNavigation();
- disposeWaveSankey();
+ disposeWaveSankey();disposeBankWaves();
  const wavesHeight=page==='overview'?$('#overview-waves')?.offsetHeight??0:0;
  const investmentHistory=page==='investments'?withBenchmarks(investmentPoints(capitalHistory,period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,view.capital.asOf),investmentData?.comparisons):[];
  document.body.dataset.page=page;

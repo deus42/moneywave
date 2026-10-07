@@ -142,6 +142,9 @@
 
 ## Project-Specific Rules
 
+- UI restraint (owner, 2026-10-07): do not add unrequested explanatory text, subtitles, helper panels, KPI/summary blocks, repeated figures or account metadata. A request for tabs or a chart authorizes those visuals, not extra visible content.
+- Waves must show the tab switch and diagram by default. Keep operations, balances, dates and source evidence in details opened by an explicit click or keyboard activation; never add summary rows above or below the graph. Keep necessary loading, empty and error states brief.
+- Before completing a UI change, inspect the actual default view and remove any unsolicited text or blocks, even if they seem useful. Do not make the owner repeat this preference or approve routine removal of such additions.
 - Treat the full finance hub as the product boundary but deliver it in small, independently verifiable phases.
 - Preserve imported source files as immutable evidence; normalization and correction must produce separate records or auditable changes.
 - Prefer deterministic, explainable calculations and explicit reconciliation over opaque inference.

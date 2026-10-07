@@ -61,6 +61,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     '/moneywave-mark.png':{file:'moneywave-mark.png',type:'image/png'},
     '/vendor/echarts.min.js':{file:'echarts.min.js',path:chartLibrary,type:'text/javascript'},
     '/wave-sankey.js':{file:'wave-sankey.js',type:'text/javascript'},
+    '/wave-banks.js':{file:'wave-banks.js',type:'text/javascript'},
     '/investments.js':{file:'investments.js',type:'text/javascript'},
     '/investments.css':{file:'investments.css',type:'text/css'},'/theme.css':{file:'theme.css',type:'text/css'},'/identity.js':{file:'identity.js',type:'text/javascript'},
     '/investment-analytics.js':{file:'investment-analytics.js',type:'text/javascript'},

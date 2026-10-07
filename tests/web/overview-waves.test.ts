@@ -7,12 +7,12 @@ import {describe,expect,it} from 'vitest';
 const source=readFileSync('src/web/app.js','utf8');
 const block=source.slice(source.indexOf('const wavesKey='),source.indexOf('let refreshingCrypto'));
 type State={period?:string;revision?:string;waveKey?:string;waveState?:string;waveData?:unknown};
-const spendingStubs=(models:unknown[]=[])=>({view:{rows:[{id:'synthetic-row'}],refunds:0},categoryName:(c:string)=>c,
+const spendingStubs=(models:unknown[]=[])=>({renderBankWaves:()=>'',mountBankWaves:()=>{},disposeBankWaves:()=>{},view:{rows:[{id:'synthetic-row'}],refunds:0},categoryName:(c:string)=>c,
  spendingFlow:(rows:unknown,options:{key:string})=>({rows,key:options.key}),renderSpendingFlow:()=>'<section data-spending-flow>synthetic spending</section>',mountSpendingSankey:(model:unknown)=>{models.push(model);}});
 const card=({period='2090',revision='r1',...state}:State)=>runInNewContext(`${block}\noverviewWaves()`,{waveKey:'',waveState:'idle',waveData:null,...state,period,workspace:{revision},renderFlowWaves:()=>'<div class="wv">synthetic flows</div>',...spendingStubs()}) as string;
 const flat=(value:unknown)=>JSON.parse(JSON.stringify(value)) as unknown;
 const spendingBlock='<div class="wv wv-spending-block"><section data-spending-flow>synthetic spending</section></div></div></section>';
-const tabs=(show:string)=>'<div class="mw-seg" role="group" aria-label="Діаграма">'+[['spending','Витрати'],['privat','Приват'],['cash','Готівка'],['in','У крипту'],['out','З крипти']].map(([id,label])=>`<button type="button" data-wave-show="${id}" aria-pressed="${show===id}">${label}</button>`).join('')+'</div>';
+const tabs=(show:string)=>'<div class="mw-seg" role="group" aria-label="Діаграма">'+[['spending','Витрати'],['privat','Зарплата'],['cash','Готівка'],['wise','Wise'],['revolut','Revolut'],['erste','Erste'],['zen','ZEN'],['in','У крипту'],['out','З крипти']].map(([id,label])=>`<button type="button" data-wave-show="${id}" aria-pressed="${show===id}">${label}</button>`).join('')+'</div>';
 
 /** Runs the loader with a scripted API; the card element records what the loader writes into the page. */
 function loader(responses:Array<()=>Promise<unknown>>){
