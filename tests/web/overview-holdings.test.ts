@@ -15,7 +15,7 @@ function render(){
   crypto:[{chain:'near',eurMinor:'2000000',market:{capturedAt:'2090-09-19T08:00:00Z'},observedAt:'2090-09-18T08:00:00Z'},{chain:'ethereum',eurMinor:'100000',historical:{quantityBasis:'unknown'},observedAt:'2090-09-18T08:00:00Z'}],
   cryptoMinor:'2100000',
  };
- const summary=runInNewContext(['esc','euro','date','providerNames','prettyProvider','cryptoValued','byValue'].map(line).join('\n')+'\n'+holdings+'\ncapitalHoldings(capital)',{capital,monogram,cryptoRefreshButton:()=>'<button class="crypto-refresh"></button>'}) as Summary;
+ const summary=runInNewContext(['esc','euro','shortMonths','date','providerNames','prettyProvider','cryptoValued','byValue'].map(line).join('\n')+'\n'+holdings+'\ncapitalHoldings(capital)',{capital,monogram,cryptoRefreshButton:()=>'<button class="crypto-refresh"></button>'}) as Summary;
  // Intl groups thousands with a no-break space; compare with plain spaces.
  return Object.fromEntries(Object.entries(summary).map(([key,value])=>[key,value.replace(/[\u00a0\u202f]/gu,' ')])) as Summary;
 }
@@ -52,9 +52,9 @@ describe('overview holdings',()=>{
  });
  it('summarises cash, IBKR and crypto above the allocation bar, keeping their detail links and the price refresh',()=>{
   const {groups}=render();
-  expect(groups).toContain('<button data-action="accounts" class="ov-group-cash"><span>Кеш ↗</span><strong data-account-total>€17 700</strong></button>');
-  expect(groups).toContain('<button class="ov-group-ibkr" data-provider="Interactive Brokers"><span>IBKR ↗</span><strong>€75</strong></button>');
-  expect(groups).toContain('<button data-action="crypto"><span>Крипто ↗</span><strong>€21 000</strong></button><button class="crypto-refresh"></button>');
+  expect(groups).toContain('<button data-action="accounts" class="ov-group-cash"><span>Гроші</span><strong data-account-total>€17 700</strong></button>');
+  expect(groups).toContain('<button class="ov-group-ibkr" data-provider="Interactive Brokers"><span>IBKR</span><strong>€75</strong></button>');
+  expect(groups).toContain('<button data-action="crypto"><span>Крипто</span><strong>€21 000</strong></button><button class="crypto-refresh"></button>');
  });
  it('keeps the price refresh a centred round button instead of stacking it like the crypto link',()=>{
   const css=readFileSync('src/web/style.css','utf8');
@@ -67,16 +67,13 @@ describe('overview holdings',()=>{
   expect(row(list,'IBKR')).toContain('data-provider="Interactive Brokers"');
   expect(row(list,'ПриватБанк')).toContain('<span class="ov-partial" title="Частина позицій без оцінки" aria-label="Частина позицій без оцінки">!</span><small>UAH · USD</small>');
   expect(row(list,'Готівка')).toContain('<small>EUR · USD</small>');
-  expect(row(list,'NEAR')).toContain('<small>ціна 19.09.2090</small>');
+  expect(row(list,'NEAR')).toContain('<small>ціна 19 вер 2090</small>');
   expect(row(list,'Ethereum')).toContain('<small>Кількість за період не підтверджена</small>');
   expect(list).not.toContain('Крипто ·');
  });
- it('draws each holding against the largest one, without inline styles (UIN-04)',()=>{
+ it('lists each holding on one line — tile, name and detail, amount, share — without size bars or inline styles (UIP-03)',()=>{
   const {list}=render();
-  const width=(name:string)=>row(list,name).match(/<rect class="k-[a-z0-9]+" width="([\d.]+)" height="6" rx="3"\/>/u)?.[1];
-  expect(width('NEAR')).toBe('100.00');expect(width('Revolut')).toBe('45.00');expect(width('Готівка')).toBe('20.00');
-  // Negative and unvalued holdings keep the track without a bar.
-  expect(row(list,'ПриватБанк')).toContain('<rect class="mw-share-track" width="100" height="6" rx="3"/></svg>');
-  expect(list).not.toContain('style=');
+  expect(list).not.toContain('mw-share');expect(list).not.toContain('style=');
+  expect(row(list,'Revolut')).toMatch(/<\/small><\/span><strong>€[^<]+<\/strong><span class="ov-share">\d+%<\/span><\/button>/u);
  });
 });

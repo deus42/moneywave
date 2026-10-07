@@ -179,7 +179,8 @@ export function mountCashChart(root,{points,currency,onSelect=()=>{}}){
  if(!targets.length)return;
  if(!window.echarts){for(const el of targets)el.closest('.cash-trend')?.classList.add('is-unavailable');return;}
  listen();
- const animation=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ // UIP-02: no chart draw-in.
+ const animation=false;
  for(const el of targets){
   const entry={el,points,currency,onSelect,animation,index:null,masked:false,chart:null};
   instances.set(el,entry);

@@ -2,6 +2,8 @@
 
 Owner-approved on 2026-09-30 («давай зроби так все класно») after the site-wide design audit and the clickable «MoneyWave Next» prototype on invented data. It extends [UI v2](ui-v2.md) and the [UX, OVR, BUD, COL and CASH](../specification.md) presentation. Every step keeps each chapter, element, chart and chart detail (axes, values, periods, estimate labels), function, route, calculation, privacy rule and data boundary unless it says otherwise. The theme stays bright. No new provider, external request, migration or financial mutation. Delivered in releases; each requirement states its status. Releases 1–5 reached the private stage on 2026-09-30 (last `stage-20260930193158080`).
 
+Words follow [UIP-01](ui-pro.md#uip-01--words) from 2026-10-06; [UIP-02](ui-pro.md#uip-02--look-and-chrome) supersedes the aurora, glass, shadows, pills, capsule and motion of UIN-01/02 when it ships.
+
 ## UIN-01 — One visual language
 
 Status: release 1.

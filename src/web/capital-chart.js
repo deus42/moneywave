@@ -5,14 +5,14 @@
 export const capitalComponents=[
  {field:'brokerMinor',label:'IBKR',tone:'ibkr'},
  {field:'cryptoMinor',label:'Крипто',tone:'crypto',count:'cryptoValuedCount'},
- {field:'bankMinor',label:'Кеш',tone:'banks',count:'bankValuedCount'},
+ {field:'bankMinor',label:'Гроші',tone:'banks',count:'bankValuedCount'},
 ];
-export const capitalNetWorth={field:'knownMinor',label:'Net Worth',tone:'net-worth',count:'valuedCount'};
+export const capitalNetWorth={field:'knownMinor',label:'Капітал',tone:'net-worth',count:'valuedCount'};
 export const capitalInvestmentTotal={field:'knownMinor',label:'Усього',tone:'net-worth',count:'valuedCount'};
 export const capitalInvestments=[...capitalComponents,capitalInvestmentTotal];
 // Investments only: the same external flows (for cash, the same stored euros) in the S&P 500 (CSPX), one dashed twin per
 // evidenced source scope in its component's colour (IPF-11). One chip shows or hides all; a twin also follows its component's chip.
-export const capitalBenchmarks=[{field:'brokerSpxMinor',label:'IBKR у S&P 500',tone:'ibkr',of:'brokerMinor'},{field:'nearSpxMinor',label:'NEAR у S&P 500',tone:'crypto',of:'cryptoMinor'},{field:'bankSpxMinor',label:'Кеш у S&P 500',tone:'banks',of:'bankMinor'}];
+export const capitalBenchmarks=[{field:'brokerSpxMinor',label:'IBKR у S&P 500',tone:'ibkr',of:'brokerMinor'},{field:'nearSpxMinor',label:'NEAR у S&P 500',tone:'crypto',of:'cryptoMinor'},{field:'bankSpxMinor',label:'Гроші в S&P 500',tone:'banks',of:'bankMinor'}];
 export const capitalBenchmarkToggle='spx';
 /** Visible rows with each shown twin right after its component, where the twin has a value on that date. */
 export function withTwins(series,point,hidden){
@@ -31,7 +31,7 @@ const locale={time:{
 // Legend visibility lasts for the page session, across period changes and re-renders.
 const hiddenFields=new Set();
 const hiddenInvestments=new Set(['knownMinor']);
-// The overview has one history chart: the Net Worth total or its components, chosen for the page session.
+// The overview has one history chart: the Капітал total or its components, chosen for the page session.
 let capitalMode='net-worth';
 const investmentMode='components';
 
@@ -71,7 +71,7 @@ function pointMeta(point,date){
 function pointDate(point,date){return date(point.asOf)+(point.cryptoQuoteAt?` · ${point.cryptoQuoteAt.slice(11,16)} UTC · пік NEAR`:'');}
 
 /** Tooltip body: exact visible values and an optional, independently sourced full total. */
-export function capitalTooltip(point,series,{money,date,masked=false,total=false,totalSeries=capitalNetWorth,context=true,records=new Set(),record='ATH'}){
+export function capitalTooltip(point,series,{money,date,masked=false,total=false,totalSeries=capitalNetWorth,context=true,records=new Set(),record='Рекорд'}){
  const amount=minor=>minor===null?'—':masked?'****':money(minor,2);
  const row=(s,isTotal=false)=>`<div class="capital-tip-row${isTotal?' capital-tip-total':''}"><span>${isTotal?'':`<i class="capital-line-${s.tone}${s.of?' capital-twin':''}"></i>`}${esc(s.label)}${records.has(s.field)?`<em class="capital-tip-record">${record}</em>`:''}</span><strong>${esc(amount(capitalValue(point,s)))}</strong></div>`;
  const meta=context?pointMeta(point,date):[];
@@ -89,11 +89,6 @@ function recordText(peak,{record,money,date,masked,detailed}){
  const amount=masked?'****':money(peak.minor,0);
  return detailed?{tag:`${record} · ${date(peak.asOf)}`,amount}:{tag:record,amount};
 }
-function tint(color,amount){
- const hex=/^#([0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(color.trim())?.[1];if(!hex)return '#fff';
- const full=hex.length===3?[...hex].map(c=>c+c).join(''):hex,n=Number.parseInt(full,16),mix=v=>Math.round(255-(255-v)*amount);
- return `rgb(${mix(n>>16)},${mix((n>>8)&255)},${mix(n&255)})`;
-}
 function alpha(color,opacity){
  const hex=/^#([0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(color.trim())?.[1];if(!hex)return null;
  const full=hex.length===3?[...hex].map(c=>c+c).join(''):hex,n=Number.parseInt(full,16);
@@ -101,18 +96,15 @@ function alpha(color,opacity){
 }
 
 /** ECharts option for one chart. Pure: no DOM access, so it is unit-tested directly. */
-export function capitalChartOption({points,kind,mode=investmentMode,colors=fallbackColors,allTime=true,hidden=kind==='investments'?hiddenInvestments:hiddenFields,money,date,masked=false,narrow=false,animation=true,onPoint=()=>{}}){
+export function capitalChartOption({points,kind,mode=investmentMode,colors=fallbackColors,allTime=true,hidden=kind==='investments'?hiddenInvestments:hiddenFields,money,date,masked=false,animation=true,onPoint=()=>{}}){
  const components=isComposition(kind,mode),series=kindSeries(kind,mode),totalSeries=kind==='investments'?capitalInvestmentTotal:capitalNetWorth;
  const shown=s=>!components||!hidden.has(s.field);
  const twins=kind==='investments'?capitalBenchmarks.filter(t=>points.some(p=>p[t.field]!=null)):[],twinShown=t=>!hidden.has(capitalBenchmarkToggle)&&!hidden.has(t.of);
- const times=points.map(p=>dayTime(p.asOf)),record=allTime?'ATH':'Макс';
+ const times=points.map(p=>dayTime(p.asOf)),record=allTime?'Рекорд':'Макс';
  const peaks=new Map(capitalPeaks(points,series).map(p=>[p.field,p])),totalPeak=kind==='components'?capitalPeaks(points,[capitalNetWorth]):[];
  const text={fontFamily:font};
- // A single-series overview chart marks its latest value with a dashed level line and, where the chart is wide enough,
- // a value tag right of the plot; the investments chart keeps its right-hand scale there instead.
- const latest=!components&&kind!=='investments'&&series.length===1?(()=>{for(let i=points.length-1;i>=0;i--){const minor=capitalValue(points[i],series[0]);if(minor!==null)return minor;}return null;})():null;
- const tag=latest===null||narrow?'':masked?'****':money(latest,0);
- const grid={...capitalChartLayout[kind],...(tag?{right:Math.max(capitalChartLayout[kind].right,Math.round(tag.length*7.3+36))}:{})};
+ // UIP-03: the headline above the chart states the latest value, so the chart adds no value tag or level line for it.
+ const grid={...capitalChartLayout[kind]};
  return {
   animation,animationDuration:650,animationDurationUpdate:320,animationEasing:'cubicOut',animationEasingUpdate:'cubicOut',
   useUTC:true,
@@ -122,7 +114,7 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
   tooltip:{trigger:'axis',confine:true,showDelay:0,hideDelay:60,transitionDuration:0,className:'capital-chart-tip',
    backgroundColor:'#fff',borderColor:'#dbe5df',borderWidth:1,padding:[11,14],textStyle:{...text,fontSize:12,color:ink},
    // ECharts writes these through CSSOM, which the page CSP allows; the border colour would otherwise follow the nearest series.
-   extraCssText:'border-color:#dbe5df;border-radius:12px;box-shadow:0 14px 34px -12px rgba(22,57,52,.28),0 2px 6px rgba(22,57,52,.06);',
+   extraCssText:'border-color:#d3d9d6;border-radius:8px;box-shadow:0 8px 24px -14px rgba(17,26,24,.3);',
    axisPointer:{type:'line',snap:true,animation:false,lineStyle:{color:'rgba(25,61,64,.3)',width:1,type:'solid'}},
    formatter:params=>{
     const list=Array.isArray(params)?params:[params],index=list[0]?.dataIndex;
@@ -139,32 +131,29 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
    axisLine:{show:false},axisTick:{show:false},splitLine:{lineStyle:{color:gridColor,type:[3,5]}},
    axisLabel:kind==='investments'?{...text,color:axisMuted,fontSize:11.5,margin:14,formatter:value=>masked?'****':compactEuro(value)}:{...text,margin:10,color:axisMuted,fontSize:11,formatter:value=>masked?'****':compactEuro(value)}},
   series:[...series.map((s,n)=>{
-   const color=colors[s.tone]||fallbackColors[s.tone],peak=peaks.get(s.field);
+   const color=colors[s.tone]||fallbackColors[s.tone];
+   const values=points.map((p,i)=>[times[i],eur(capitalValue(p,s))]),lastIndex=values.findLastIndex(v=>v[1]!==null),last=values[lastIndex];
+   // UIP-03: a record is marked only where it is not the latest point, which the headline or legend already states.
+   const peak=peaks.get(s.field)?.index===lastIndex?undefined:peaks.get(s.field);
    const label=peak&&recordText(peak,{record,money,date,masked,detailed:!components});
-   const values=points.map((p,i)=>[times[i],eur(capitalValue(p,s))]),last=values.findLast(v=>v[1]!==null);
-   // Latest observation: a solid point with a white ring on a soft halo; on a single-series chart it carries the value tag.
-   const end=last?[{coord:last,symbolSize:components?20:26,itemStyle:{color:alpha(color,.16)??color,borderWidth:0},label:{show:false}},
-    {coord:last,symbolSize:components?9:11,itemStyle:{color,borderColor:'#fff',borderWidth:2.5,shadowBlur:8,shadowColor:alpha(color,.45)??'transparent'},
-     label:tag&&n===0?{show:true,position:'right',distance:12,offset:[0,0],formatter:tag,backgroundColor:color,borderRadius:8,padding:[5,9],shadowBlur:0,...text,fontSize:12,fontWeight:650,color:'#fff'}:{show:false}}]:[];
+   const end=last?[{coord:last,symbolSize:components?8:9,itemStyle:{color,borderColor:'#fff',borderWidth:2},label:{show:false}}]:[];
    return {
     id:s.field,name:s.label,type:'line',z:10-n,
     data:values,
     showSymbol:false,symbol:'circle',symbolSize:components?9:10,connectNulls:false,smooth:false,
-    lineStyle:{color,width:components?1.75:2,cap:'round',join:'round',...(components?{}:{shadowBlur:6,shadowColor:alpha(color,.18)??'transparent',shadowOffsetY:3})},
-    itemStyle:{color,borderColor:'#fff',borderWidth:2.5,shadowBlur:8,shadowColor:alpha(color,.35)??'transparent'},
+    lineStyle:{color,width:components?1.75:2,cap:'round',join:'round'},
+    itemStyle:{color,borderColor:'#fff',borderWidth:2},
     emphasis:{focus:'none',scale:false},
     // Only a single-series chart gets an area: overlapping component fills would blur the lines.
-    ...(components?{}:{areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:alpha(color,.3)??color},{offset:1,color:alpha(color,0)??color}]},opacity:alpha(color,1)?1:.08}}),
+    ...(components?{}:{areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:alpha(color,.14)??color},{offset:1,color:alpha(color,0)??color}]},opacity:alpha(color,1)?1:.08}}),
     markPoint:peak||end.length?{
      silent:true,symbol:'circle',symbolSize:10,
-     itemStyle:{color:'#fff',borderColor:color,borderWidth:2.5},
-     label:{show:true,position:'top',distance:8,padding:components?[5,9]:[6,10],borderRadius:8,backgroundColor:tint(color,.1),borderWidth:0,
-      shadowBlur:10,shadowColor:'rgba(22,57,52,.10)',shadowOffsetY:3,
+     itemStyle:{color:'#fff',borderColor:color,borderWidth:2},
+     label:{show:true,position:'top',distance:8,padding:components?[4,8]:[5,9],borderRadius:6,backgroundColor:'#fff',borderColor:'#d3d9d6',borderWidth:1,
       formatter:label?components?`{tag|${label.tag}} {value|${label.amount}}`:`{tag|${label.tag}}\n{value|${label.amount}}`:'',
       rich:{tag:{...text,fontSize:10.5,fontWeight:700,color,lineHeight:components?16:15},value:{...text,fontSize:components?12.5:15,fontWeight:650,color:ink,lineHeight:components?16:20}}},
      data:[...(peak?[{coord:[times[peak.index],eur(peak.minor)]}]:[]),...end],
     }:undefined,
-    ...(latest!==null&&n===0&&last?{markLine:{silent:true,symbol:'none',animation:false,lineStyle:{color:alpha(color,.45)??color,type:[4,4],width:1},label:{show:false},data:[{yAxis:last[1]}]}}:{}),
    };
   }),...twins.map(t=>{
    // Monthly broker twins join across daily capital dates; a twin ends where its alternative ends.
@@ -224,9 +213,9 @@ export function placeRecordLabels(marks,bounds,paths=[]){
  });
 }
 
-const capitalModes=[['net-worth','Net Worth'],['components','Склад']];
-const capitalChartLabel=mode=>`${mode==='components'?'Склад капіталу':'Net Worth'}: лінійний графік. Стрілки вліво й вправо перемикають дати`;
-/** Switch between the Net Worth total and its components on the overview chart. */
+const capitalModes=[['net-worth','Разом'],['components','Склад']];
+const capitalChartLabel=mode=>`${mode==='components'?'Склад капіталу':'Капітал'}: лінійний графік. Стрілки вліво й вправо перемикають дати`;
+/** Switch between the Капітал total and its components on the overview chart. */
 export function capitalModeSwitch(current=capitalMode){
  return `<div class="capital-modes" role="group" aria-label="Вигляд графіка">${capitalModes.map(([mode,label])=>`<button type="button" data-capital-mode="${mode}" aria-pressed="${current===mode}">${label}</button>`).join('')}</div>`;
 }
@@ -234,14 +223,14 @@ export function capitalModeSwitch(current=capitalMode){
 export function capitalOverviewCard(current=capitalMode){
  const components=current==='components',allHidden=components&&capitalComponents.every(s=>hiddenFields.has(s.field));
  const legend=`<div class="capital-legend" role="group" aria-label="Лінії на графіку"${components?'':' hidden'}>${capitalComponents.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hiddenFields.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('')}</div>`;
- return `<figure class="capital-card capital-card-overview${allHidden?' is-empty':''}">${legend}<div class="capital-plot"><div class="capital-chart" data-capital-chart="${current}" data-capital-overview tabindex="0" role="img" aria-label="${capitalChartLabel(current)}"></div><p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p></div><p class="capital-live" aria-live="polite"></p></figure>`;
+ return `<figure class="capital-card capital-card-overview${allHidden?' is-empty':''}">${legend}<div class="capital-plot"><div class="capital-chart" data-capital-chart="${current}" data-capital-overview tabindex="0" role="img" aria-label="${capitalChartLabel(current)}"></div><p class="capital-empty"${allHidden?'':' hidden'}>Обери актив</p></div><p class="capital-live" aria-live="polite"></p></figure>`;
 }
 
 export function investmentHistoryHtml({hidden=hiddenInvestments,benchmark=false}={}){
  const allHidden=capitalInvestments.every(s=>hidden.has(s.field));
  const legend=capitalInvestments.map(s=>`<button type="button" class="capital-legend-item capital-line-${s.tone}" data-capital-toggle="${s.field}" aria-pressed="${!hidden.has(s.field)}"><i aria-hidden="true"></i>${esc(s.label)}</button>`).join('')
   +(benchmark?`<button type="button" class="capital-legend-item capital-legend-twin" data-capital-toggle="${capitalBenchmarkToggle}" aria-pressed="${!hidden.has(capitalBenchmarkToggle)}" title="Ті самі гроші в S&amp;P 500 (CSPX): пунктир біля IBKR, NEAR і кешу"><i aria-hidden="true"></i>S&amp;P 500</button>`:'');
- return `<figure class="capital-card capital-card-investments${allHidden?' is-empty':''}"><figcaption class="capital-card-head"><h3>Історія капіталу</h3></figcaption><div class="capital-legend invest-chart-legend" role="group" aria-label="Лінії інвестиційного графіка">${legend}</div><div class="capital-plot"><div class="capital-chart" data-capital-chart="investments" tabindex="0" role="img" aria-label="${investmentChartLabel()}"></div><p class="capital-empty"${allHidden?'':' hidden'}>Оберіть актив</p></div><p class="capital-live" aria-live="polite"></p></figure>`;
+ return `<figure class="capital-card capital-card-investments${allHidden?' is-empty':''}"><figcaption class="capital-card-head"><h3>Історія капіталу</h3></figcaption><div class="capital-legend invest-chart-legend" role="group" aria-label="Лінії інвестиційного графіка">${legend}</div><div class="capital-plot"><div class="capital-chart" data-capital-chart="investments" tabindex="0" role="img" aria-label="${investmentChartLabel()}"></div><p class="capital-empty"${allHidden?'':' hidden'}>Обери актив</p></div><p class="capital-live" aria-live="polite"></p></figure>`;
 }
 
 /* Browser runtime: one ECharts instance per chart element, disposed with its element. */
@@ -265,7 +254,7 @@ function textWidth(text,size,weight){
  measure.font=`${weight} ${size}px ${font}`;return measure.measureText(text).width;
 }
 function recordSize(peak,entry){
- const detailed=!isComposition(entry.kind,entry.mode),{tag,amount}=recordText(peak,{record:entry.allTime?'ATH':'Макс',money:entry.money,date:entry.date,masked:entry.masked,detailed});
+ const detailed=!isComposition(entry.kind,entry.mode),{tag,amount}=recordText(peak,{record:entry.allTime?'Рекорд':'Макс',money:entry.money,date:entry.date,masked:entry.masked,detailed});
  if(detailed)return {width:Math.max(textWidth(tag,10.5,700),textWidth(amount,15,650))+20,height:47};
  return {width:textWidth(tag,10.5,700)+textWidth(' ',12.5,400)+textWidth(amount,12.5,650)+18,height:26};
 }
@@ -294,7 +283,7 @@ function syncEmpty(entry){
 function draw(entry,animation){
  entry.masked=masked();
  entry.places=null;entry.focus=null;
- const option=capitalChartOption({points:entry.points,kind:entry.kind,mode:entry.mode,colors:entry.colors,allTime:entry.allTime,money:entry.money,date:entry.date,masked:entry.masked,narrow:entry.el.clientWidth<520,animation,onPoint:index=>{entry.index=index;}});
+ const option=capitalChartOption({points:entry.points,kind:entry.kind,mode:entry.mode,colors:entry.colors,allTime:entry.allTime,money:entry.money,date:entry.date,masked:entry.masked,animation,onPoint:index=>{entry.index=index;}});
  entry.grid=option.grid;entry.twins=capitalBenchmarks.filter(t=>option.series.some(s=>s.id===t.field));
  entry.chart.setOption(option,{notMerge:true});
  const live=entry.el.closest('.capital-card')?.querySelector('.capital-live');if(live)live.textContent='';
@@ -390,7 +379,8 @@ export function mountCapitalCharts(root,{points,allTime,money,date}){
  if(!targets.length)return;
  if(!window.echarts){for(const el of targets)el.closest('.capital-plot')?.classList.add('is-unavailable');return;}
  listen();
- const animation=!window.matchMedia('(prefers-reduced-motion: reduce)').matches,colors=toneColors(targets[0].parentElement);
+ // UIP-02: no chart draw-in.
+ const animation=false,colors=toneColors(targets[0].parentElement);
  for(const el of targets){
   const entry={el,kind:el.dataset.capitalChart,mode:investmentMode,points,allTime,money,date,colors,animation,index:null,masked:false,places:null,focus:null,chart:null};
   instances.set(el,entry);

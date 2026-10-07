@@ -12,7 +12,7 @@ describe('compact bank grouped accounts',()=>{
  });
  it('keeps source precision, removes all receipt clutter and escapes private display metadata',()=>{
   const html=accountRows([{id:'synthetic',name:'<script>synthetic</script>',provider:'test',currency:'EUR',dataThrough:'2090-04',precision:'month',source:'manual',upload:{filename:'<script>.csv',uploadedAt:'2090-05-16T12:00:00.000Z',through:'2090-05-10',status:'saved',currencies:['EUR','USD']}},{id:'empty',name:'Synthetic unknown',provider:'test',currency:'USD',dataThrough:null,precision:null,upload:null}]);
-  expect(html).toContain('04.2090 · місяць');expect(html).toContain('Немає даних');expect(html).not.toMatch(/<details|Вказана дата|Очікує обробки|Завантажено|Захищена копія|Валюти у файлі|\.csv/);expect(html).not.toContain('<script>');expect(html).toContain('&lt;script&gt;synthetic');
+  expect(html).toContain('кві 2090');expect(html).not.toContain('04.2090');expect(html).toContain('Немає даних');expect(html).not.toMatch(/<details|Вказана дата|Очікує обробки|Завантажено|Захищена копія|Валюти у файлі|\.csv/);expect(html).not.toContain('<script>');expect(html).toContain('&lt;script&gt;synthetic');
  });
 });
 

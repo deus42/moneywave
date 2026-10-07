@@ -85,7 +85,7 @@ describe('investment page cards (IPF-06)',()=>{
   const whole=(12345).toLocaleString('uk-UA');
   expect(html).toContain(`<div class="invest-capital" data-private><span class="invest-currency">€</span>${whole}<span class="invest-cents">,67</span></div>`);
   // The key repeats server subtotals; it never derives them from the headline.
-  for(const [label,value] of [['IBKR','100000'],['Крипто','200000'],['Кеш','300000']])expect(html).toContain(`${label}</span><strong data-private>${uk(value,0)}</strong>`);
+  for(const [label,value] of [['IBKR','100000'],['Крипто','200000'],['Гроші','300000']])expect(html).toContain(`${label}</span><strong data-private>${uk(value,0)}</strong>`);
   const unvalued=page.renderInvestments({journal:null},{...capital,crypto:[{...capital.crypto[0],eurMinor:null}]},{...options,money:uk});
   expect(unvalued).toContain('Крипто</span><strong data-private>—</strong>');
   expect(readFileSync('src/web/investments.css','utf8')).toContain('.amounts-hidden .invest-cents{display:none}');
@@ -104,7 +104,7 @@ describe('investment history views',()=>{
  const option=(extra:object={})=>chart.capitalChartOption({points,kind:'investments',money,date,...extra});
  it('defaults to component lines plus an independently hidden total, including cash',()=>{
   const o=option();expect(o.series.map(s=>s.id)).toEqual(['brokerMinor','cryptoMinor','bankMinor','knownMinor']);
-  expect(o.legend.selected).toEqual({IBKR:true,'Крипто':true,'Кеш':true,'Усього':false});
+  expect(o.legend.selected).toEqual({IBKR:true,'Крипто':true,'Гроші':true,'Усього':false});
   expect(o.series.some(s=>s.areaStyle)).toBe(false);
   const enabled=option({hidden:new Set()});expect(enabled.legend.selected['Усього']).toBe(true);
   const tip=enabled.tooltip.formatter([{dataIndex:0,seriesId:'knownMinor'}]);expect(tip.match(/Усього/gu)).toHaveLength(1);expect(tip).toContain('€9999.99');
@@ -133,7 +133,7 @@ describe('investment history views',()=>{
   // Cash gets its own twin (the same stored euros in CSPX) right after the cash row.
   const withCash=points.map((p,i)=>({...p,bankMinor:['5000','6000'][i],bankValuedCount:1,bankSpxMinor:['5100','6500'][i]}));
   const cashOption=chart.capitalChartOption({points:withCash,kind:'investments',money,date,hidden:new Set(['knownMinor'])}) as unknown as {series:Array<{id:string}>;tooltip:{formatter:(p:object[])=>string}};
-  expect(cashOption.series.map(s=>s.id)).toContain('bankSpxMinor');const cashTip=cashOption.tooltip.formatter([{dataIndex:1,seriesId:'bankMinor'}]);expect(cashTip.indexOf('Кеш у S&amp;P 500')).toBeGreaterThan(cashTip.indexOf('Кеш<'));expect(cashTip).toContain('€65.00');
+  expect(cashOption.series.map(s=>s.id)).toContain('bankSpxMinor');const cashTip=cashOption.tooltip.formatter([{dataIndex:1,seriesId:'bankMinor'}]);expect(cashTip.indexOf('Гроші в S&amp;P 500')).toBeGreaterThan(cashTip.indexOf('Гроші<'));expect(cashTip).toContain('€65.00');
  });
  it('uses chips with total off initially, no exclusive switch and a real all-hidden state',()=>{
   const html=chart.investmentHistoryHtml();expect(html.match(/data-capital-chart=/gu)).toHaveLength(1);expect(html).not.toContain('data-investment-mode');

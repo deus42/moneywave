@@ -5,7 +5,7 @@ import {describe,expect,it} from 'vitest';
 // UIV-04 (owner, 2026-09-29): purchases by year with a budget-style summary, and filters that list only what exists.
 const source=readFileSync('src/web/app.js','utf8');
 const declaration=(name:string)=>source.split('\n').find(line=>line.startsWith(`const ${name} =`)||line.startsWith(`const ${name}=`))!;
-const code=['esc','euro','date'].map(declaration).join('\n')+'\n'+source.slice(source.indexOf('function selectedCollections('),source.indexOf('const txDayFormat='));
+const code=['esc','euro','shortMonths','date','dateRange'].map(declaration).join('\n')+'\n'+source.slice(source.indexOf('function selectedCollections('),source.indexOf('const txDayFormat='));
 type Item={name:string;sourceTitle:string;category:string};
 type Purchase={id:string;kind:string;name:string;start:string;end:string;budget:number|null;note:string;season?:boolean;archived?:boolean;coverageNote?:string;purchaseDetails?:{category:string;paidInCash?:boolean;items:Item[]}};
 const purchase=(id:string,start:string,extra:Partial<Purchase>={}):Purchase=>({id,kind:'purchase',name:`SYNTHETIC ${id}`,start,end:start,budget:null,note:'',...extra});
@@ -65,7 +65,7 @@ describe('purchase list',()=>{
  it('groups purchases by year with the spending of each year and of the list',()=>{
   const html=text(run('collections("purchase")'));
   expect(html).toContain('<span class="bg-kicker">Великі покупки</span><div class="bg-total"><strong>€3 805</strong><span>із €3 000 · бюджет у 2 із 5</span></div>');
-  expect(html).toContain('<p class="bg-coverage">5 покупок · 01.01.2088 — 31.12.2090</p>');
+  expect(html).toContain('<p class="bg-coverage">5 покупок · 1 січ 2088 – 31 гру 2090</p>');
   expect([...html.matchAll(/<div class="col-year"><h2>(\d{4})<\/h2><strong>([^<]+)<\/strong><\/div><div class="buy-list">(.*?)<\/div><\/section>/gu)].map(m=>[m[1],m[2],[...m[3].matchAll(/data-collection="(\w+)"/gu)].map(x=>x[1])])).toEqual([
    ['2090','€2 639',['bike','laptop']],['2089','€1 166',['gift','sofa','coffee']]]);
  });

@@ -18,24 +18,24 @@ function render(fx:number|null,income=100000){
 describe('FX estimate share of period income',()=>{
  it('shows the FX component share separately from the combined cost share',()=>{
   const {html,overview}=render(1250);
-  expect(html).toMatch(/FX · оцінка[^<]*1,25% доходу/u);
+  expect(html).toMatch(/Курсова різниця[^<]*1,25% доходу/u);
   expect(html).toContain('7,25%');
-  expect(overview).toContain('FX €13 (1,25% доходу)');
+  expect(overview).toContain('7,25% доходу, з них курсова різниця 1,25%.');
  });
  it('retains a measured zero percentage',()=>{
   const {html,overview}=render(0);
-  expect(html).toMatch(/FX · оцінка[^<]*0% доходу/u);
-  expect(overview).toContain('FX €0 (0% доходу)');
+  expect(html).toMatch(/Курсова різниця[^<]*0% доходу/u);
+  expect(overview).toContain('з них курсова різниця 0%.');
  });
  it('does not present a missing estimate as zero',()=>{
   const {html,overview}=render(null);
-  expect(html).toMatch(/FX · оцінка[^<]*—/u);
-  expect(html).not.toMatch(/FX · оцінка[^<]*0%/u);
-  expect(overview).toContain('FX без оцінки');
+  expect(html).toMatch(/Курсова різниця[^<]*—/u);
+  expect(html).not.toMatch(/Курсова різниця[^<]*0%/u);
+  expect(overview).toContain('Курсову різницю ще не оцінено.');
  });
  it.each([0,-100000])('does not divide by nonpositive income %s',income=>{
   const {html,overview}=render(1250,income);
-  expect(html).toMatch(/FX · оцінка[^<]*—/u);
+  expect(html).toMatch(/Курсова різниця[^<]*—/u);
   expect(html).not.toMatch(/NaN|Infinity/u);
   expect(overview).toBe('');
  });

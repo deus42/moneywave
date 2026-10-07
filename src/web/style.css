@@ -1726,7 +1726,6 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .ov-history{grid-column:1/-1;grid-row:6;margin-top:20px}
 .ov-row{min-width:0}
 .ov-row-b{display:flex;align-items:flex-start;margin-top:16px}
-.ov-row-c{margin-top:20px}
 .ov-row-d{align-self:end;margin-top:20px}
 .ov-row-e{margin-top:8px}
 .ov-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
@@ -1750,8 +1749,6 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .ov-parts button.crypto-refresh svg{width:16px;height:16px;stroke-width:1.8}
 .ov-parts button.crypto-refresh:hover,.ov-parts button.crypto-refresh.is-loading{border-color:#bcd5c8;background:var(--ov-card-soft);color:var(--green)}
 @media(pointer:coarse){.ov-parts button.crypto-refresh{flex-basis:36px;width:36px;height:36px;margin-bottom:calc(var(--amount) * .575 - 18px)}}
-.ov-flow-legend span::before{content:none}
-.ov-flow-legend .ov-dot{width:8px;height:8px}
 .ov-dashboard .ov-alloc,.ov-dashboard .ov-flowbar{display:block;height:12px;margin:0}
 .ov-dashboard .ov-alloc rect,.ov-dashboard .ov-flowbar rect{stroke:#fff}
 .ov-capital .ov-holdings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px}

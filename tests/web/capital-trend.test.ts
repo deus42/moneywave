@@ -3,7 +3,7 @@ import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
 
 const source=readFileSync('src/web/app.js','utf8');
-const declarations=['euro','date','inPeriod','esc'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name}=`)||line.startsWith(`const ${name} =`))).join('\n');
+const declarations=['euro','shortMonths','date','inPeriod','esc'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name}=`)||line.startsWith(`const ${name} =`))).join('\n');
 const detail=source.slice(source.indexOf('function capitalPointDate('),source.indexOf('const cryptoValued'));
 const chartModule=readFileSync('src/web/capital-chart.js','utf8').replaceAll('export function','function').replaceAll('export const','const');
 const points=[
@@ -26,7 +26,7 @@ type Chart={
  capitalOverviewCard:(mode:string)=>string;
  capitalModeSwitch:(mode:string)=>string;
 };
-const formatters=['euro','date'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name}=`)||line.startsWith(`const ${name} =`))).join('\n');
+const formatters=['euro','shortMonths','date'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name}=`)||line.startsWith(`const ${name} =`))).join('\n');
 const chart=runInNewContext(formatters+'\n'+chartModule+'\n({capitalComponents,capitalNetWorth,hiddenFields,capitalValue,capitalPeaks,compactEuro,capitalTooltip,capitalAnnouncement,capitalChartOption,placeRecordLabels,capitalOverviewCard,capitalModeSwitch,euro,date})',{}) as Chart&{euro:(minor:unknown,digits?:number)=>string;date:(value:string)=>string};
 const format={money:chart.euro,date:chart.date};
 const option=(extra:object={})=>chart.capitalChartOption({points,kind:'components',...format,hidden:new Set(),...extra});
@@ -41,7 +41,7 @@ describe('capital history values',()=>{
   expect(chart.capitalValue({...points[0],cryptoValuedCount:0},crypto!)).toBeNull();
   expect(chart.capitalValue({...points[0],brokerMinor:null},broker!)).toBeNull();
   const cash=chart.capitalComponents[2]!;
-  expect(cash).toMatchObject({field:'bankMinor',label:'Кеш'});
+  expect(cash).toMatchObject({field:'bankMinor',label:'Гроші'});
   expect(chart.capitalValue(points[0],cash)).toBe('10000');
   expect(chart.capitalValue({...points[0],bankMinor:'0'},cash)).toBe('0');
   expect(chart.capitalValue({...points[0],bankValuedCount:0},cash)).toBeNull();
@@ -60,20 +60,20 @@ describe('capital history values',()=>{
 describe('capital tooltips',()=>{
  it('shows exact cents for each shown component and the full Net Worth, with compact provenance',()=>{
   const html=chart.capitalTooltip(points[2],chart.capitalComponents.slice(1,3),{...format,total:true});
-  expect(html).toContain('05.03.2090 · 14:05 UTC · пік NEAR');
+  expect(html).toContain('5 бер 2090 · 14:05 UTC · пік NEAR');
   expect(html).toContain('Крипто</span><strong>€200,00</strong>');
-  expect(html).toContain('Кеш</span><strong>€110,00</strong>');
+  expect(html).toContain('Гроші</span><strong>€110,00</strong>');
   expect(html).not.toContain('IBKR<');
-  expect(html).toContain('Net Worth</span><strong>€360,00</strong>');
+  expect(html).toContain('Капітал</span><strong>€360,00</strong>');
   expect(html).toContain('без оцінки: 1');
-  expect(chart.capitalTooltip(points[1],chart.capitalComponents,{...format,total:true})).toContain('IBKR на 31.01.2090');
+  expect(chart.capitalTooltip(points[1],chart.capitalComponents,{...format,total:true})).toContain('IBKR на 31 січ 2090');
  });
  it('marks record values, keeps missing values explicit and masks every amount in privacy mode',()=>{
-  expect(chart.capitalTooltip(points[0],[chart.capitalComponents[1]!],{...format,records:new Set(['cryptoMinor'])})).toContain('Крипто<em class="capital-tip-record">ATH</em>');
+  expect(chart.capitalTooltip(points[0],[chart.capitalComponents[1]!],{...format,records:new Set(['cryptoMinor'])})).toContain('Крипто<em class="capital-tip-record">Рекорд</em>');
   expect(chart.capitalTooltip({...points[0],brokerMinor:null},[chart.capitalComponents[0]!],format)).toContain('IBKR</span><strong>—</strong>');
   const hidden=chart.capitalTooltip(points[0],chart.capitalComponents,{...format,masked:true,total:true});
   expect(hidden).not.toMatch(/€/u);expect(hidden.match(/\*\*\*\*/gu)).toHaveLength(4);
-  expect(chart.capitalAnnouncement(points[0],[chart.capitalNetWorth],format)).toBe('31.01.2090; Net Worth €450,00');
+  expect(chart.capitalAnnouncement(points[0],[chart.capitalNetWorth],format)).toBe('31 січ 2090; Капітал €450,00');
  });
 });
 
@@ -91,23 +91,31 @@ describe('ECharts options',()=>{
  it('marks each record at its exact point and switches to a filtered-period label',()=>{
   const full=option();
   expect(full.series[1].markPoint.data[0].coord).toEqual([Date.parse('2090-01-31T00:00:00Z'),300]);
-  expect(full.series[1].markPoint.label.formatter).toBe('{tag|ATH} {value|€300}');
+  expect(full.series[1].markPoint.label.formatter).toBe('{tag|Рекорд} {value|€300}');
   expect(full.series[2].markPoint.data[0].coord).toEqual([Date.parse('2090-02-28T00:00:00Z'),120]);
   expect(option({allTime:false}).series[1].markPoint.label.formatter).toBe('{tag|Макс} {value|€300}');
   const worth=chart.capitalChartOption({points,kind:'net-worth',...format});
   expect(worth.tooltip.formatter([{dataIndex:0,seriesId:'knownMinor'}])).toContain('<strong>€450,00</strong>');
   expect(worth.series).toHaveLength(1);expect(worth.series[0].areaStyle).toBeTruthy();
-  expect(worth.series[0].markPoint.label.formatter).toBe('{tag|ATH · 31.01.2090}\n{value|€450}');
+  expect(worth.series[0].markPoint.label.formatter).toBe('{tag|Рекорд · 31 січ 2090}\n{value|€450}');
+ });
+ it('leaves the latest value to the headline: no value tag or level line, and a record only where it is not the latest point (UIP-03)',()=>{
+  const rising=points.map((p,i)=>({...p,knownMinor:String(30000+i*1000)}));
+  const worth=chart.capitalChartOption({points:rising,kind:'net-worth',...format}) as unknown as {series:Array<{markLine?:unknown;markPoint:{data:unknown[];label:{formatter:string}}}>};
+  expect(worth.series[0].markLine).toBeUndefined();
+  expect(worth.series[0].markPoint.data).toHaveLength(1);expect(worth.series[0].markPoint.label.formatter).toBe('');
+  // A record before the latest point stays marked.
+  expect(chart.capitalChartOption({points,kind:'net-worth',...format}).series[0].markPoint.data).toHaveLength(2);
  });
  it('keeps legend state, masks axis and record amounts, and keeps the tooltip total complete',()=>{
   let shown=-1;
   const hidden=option({hidden:new Set(['cryptoMinor']),masked:true,onPoint:(index:number)=>{shown=index;}});
-  expect(hidden.legend).toMatchObject({show:false,selected:{IBKR:true,'Крипто':false,'Кеш':true}});
+  expect(hidden.legend).toMatchObject({show:false,selected:{IBKR:true,'Крипто':false,'Гроші':true}});
   expect(hidden.yAxis.axisLabel.formatter(250000)).toBe('****');
-  expect(hidden.series[0].markPoint.label.formatter).toBe('{tag|ATH} {value|****}');
+  expect(hidden.series[0].markPoint.label.formatter).toBe('{tag|Рекорд} {value|****}');
   const html=option({hidden:new Set(['cryptoMinor'])}).tooltip.formatter([{dataIndex:0,seriesId:'brokerMinor'},{dataIndex:0,seriesId:'bankMinor'}]);
   expect(html).not.toContain('Крипто');expect(html).toContain('<strong>€450,00</strong>');
-  expect(html).toContain('Net Worth<em class="capital-tip-record">ATH</em></span><strong>€450,00</strong>');
+  expect(html).toContain('Капітал<em class="capital-tip-record">Рекорд</em></span><strong>€450,00</strong>');
   hidden.tooltip.formatter([{dataIndex:2,seriesId:'brokerMinor'}]);expect(shown).toBe(2);
   expect(option().yAxis.axisLabel.formatter(250000)).toBe('€250k');
  });
@@ -149,7 +157,7 @@ describe('capital history markup',()=>{
   expect(mix).toContain('<p class="capital-empty" hidden>');
   for(const field of ['brokerMinor','cryptoMinor','bankMinor'])chart.hiddenFields.add(field);
   const empty=chart.capitalOverviewCard('components');
-  expect(empty).toContain('capital-card-overview is-empty');expect(empty).toContain('<p class="capital-empty">Оберіть актив</p>');
+  expect(empty).toContain('capital-card-overview is-empty');expect(empty).toContain('<p class="capital-empty">Обери актив</p>');
   expect(chart.capitalOverviewCard('net-worth')).not.toContain('is-empty');
   chart.hiddenFields.clear();
  });
@@ -157,9 +165,9 @@ describe('capital history markup',()=>{
 
 describe('account history chart',()=>{
  it('labels the unfinished current month and omits later points from a historical selection',()=>{
-  expect(accounts()).toContain('<title>05.03.2090 · місяць не завершено: €110</title>');
+  expect(accounts()).toContain('<title>5 бер 2090 · місяць не завершено: €110</title>');
   const historical=accounts('2090-02-28');
-  expect(historical).toContain('28.02.2090');expect(historical).not.toContain('05.03.2090');expect(historical).not.toContain('місяць не завершено');
+  expect(historical).toContain('28 лют 2090');expect(historical).not.toContain('5 бер 2090');expect(historical).not.toContain('місяць не завершено');
   expect(accounts('2090-03-05',[points[2]!])).toBe('');
  });
 });

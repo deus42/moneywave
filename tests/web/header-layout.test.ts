@@ -24,17 +24,21 @@ describe('header layout (owner, 2026-09-27)',()=>{
   // Older narrow-screen rules sized the bar for eight or seven scrolling chapters.
   expect(readFileSync('src/web/investments.css','utf8')).not.toContain('.app-header .nav');
  });
- it('loads the MoneyWave Next theme last with one token set, a sticky translucent header and a floating phone capsule (UIN-01, UIN-02)',()=>{
+ it('loads the theme last with one neutral token set, a white sticky header with text tabs and a full-width phone tab bar (UIP-02)',()=>{
   const theme=readFileSync('src/web/theme.css','utf8');
   const links=[...html.matchAll(/<link rel="stylesheet" href="\/([a-z]+\.css)">/gu)].map(m=>m[1]);
   expect(links).toEqual(['style.css','investments.css','theme.css']);
   expect(theme.match(/^:root\{/gmu)).toHaveLength(1);
-  expect(theme).toContain('.app-header{position:sticky;top:0;');expect(theme).toMatch(/\.app-header::before\{[^}]*backdrop-filter:saturate\(1\.8\) blur\(20px\)/u);
-  expect(theme).toMatch(/\.app-header \.nav :is\(a,button\)\.active\{background:#fff;/u);
-  expect(theme).toMatch(/@media\(max-width:700px\)\{[\s\S]*\.app-header \.nav\{left:12px;right:12px;bottom:calc\(12px \+ env\(safe-area-inset-bottom\)\)/u);
-  expect(theme).toMatch(/\.workspace\{padding-bottom:calc\(108px \+ env\(safe-area-inset-bottom\)\)\}/u);
-  // Muted text keeps 4.5:1 (UX-05); the light glyph tone is only for large currency signs.
-  expect(theme).toContain('--mw-ink-3:#5f7376;');expect(theme).toMatch(/\.ov-currency\{[^}]*color:var\(--mw-glyph\)/u);
+  expect(theme).toContain('.app-header{position:sticky;top:0;z-index:30;isolation:isolate;background:var(--mw-surface);border-bottom:1px solid var(--mw-hair)}');
+  // No aurora, glass, glow or card shadows: cards carry a hairline ring.
+  expect(theme).not.toMatch(/backdrop-filter:saturate|radial-gradient|body::before|mw-rise|linear-gradient\(180deg/u);
+  expect(theme).toContain('--mw-shadow:0 0 0 1px var(--mw-hair);');
+  expect(theme).toMatch(/\.app-header \.nav :is\(a,button\)\.active\{background:none;color:var\(--mw-ink\);font-weight:600;box-shadow:inset 0 -2px 0 var\(--mw-brand\)\}/u);
+  expect(theme).toMatch(/@media\(max-width:700px\)\{[\s\S]*\.app-header \.nav\{position:fixed;left:0;right:0;bottom:0;/u);
+  expect(theme).toMatch(/\.workspace\{padding-bottom:calc\(84px \+ env\(safe-area-inset-bottom\)\)\}/u);
+  // Muted text keeps 4.5:1 on white and on the canvas (UX-05); the € is set like the number.
+  expect(theme).toContain('--mw-ink-3:#63716e;');expect(theme).toContain('--mw-bg:#f5f6f5;');
+  expect(theme).toContain('.ov-currency{margin-right:0;font-size:1em;font-weight:inherit;letter-spacing:inherit;color:inherit}');
   expect(theme).toMatch(/@media\(prefers-reduced-motion:reduce\)\{[^}]*animation:none\}/u);
  });
  it('shows a skeleton of cards with one screen-reader status line before the first render (UIN-08)',()=>{

@@ -12,7 +12,7 @@ function render(rows:Row[],filters:Record<string,unknown>={}){
  const html=runInNewContext(declarations+'\n'+renderer+'\ntransactions()',{
   allRows:()=>rows,workspace:{report:{rows}},view:{refunds:50},category:'',query:'',transactionProvider:'',transactionStatus:'all',transactionLimit:80,
   inPeriod:(date:string)=>date.startsWith('2090-02'),cashflowRow:(r:Row)=>!r.excluded&&r.reportingScope!=='purchase_only',rowOperationType:(r:Row)=>r.excluded?'excluded':'expense',
-  heading:()=>'',transactionContext:()=>'',categoryBlocks:()=>'',categoryOptions:()=>'',subscriptionTable:()=>'',euro:(v:number)=>String(v),transactionList:(selected:Row[])=>{visible=selected;return '<div>SYNTHETIC rows</div>';},...filters,
+  displayName:(r:Row)=>r.description,bankText:()=>null,heading:()=>'',transactionContext:()=>'',categoryBlocks:()=>'',categoryOptions:()=>'',subscriptionTable:()=>'',euro:(v:number)=>String(v),transactionList:(selected:Row[])=>{visible=selected;return '<div>SYNTHETIC rows</div>';},...filters,
  }) as string;
  return {html,ids:visible.map(r=>r.id)};
 }

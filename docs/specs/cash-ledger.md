@@ -80,7 +80,7 @@ No database migration, provider, external request or import. New facts live in t
 - **Null flow fields:**
   - the first observation of an account starts the series;
   - a conflicting observation is excluded from the chain.
-- The cumulative difference since the zero opening is no longer a page figure; the Waves cash lens keeps its own residual measures.
+- The cumulative difference since the zero opening is no longer a page figure; the Waves cash lens shows no residuals (owner, 2026-10-07).
 - There is no valuation, carry-forward, inferred movement or write.
 - «Без запису» is a neutral remainder, never named spending or a fee.
 

@@ -67,12 +67,14 @@ describe('category drill-down context',()=>{
  it('uses the exact category read-model actual and plan, including refunds, independently of list search',()=>{
   const html=render('SYNTHETIC food',[{category:'SYNTHETIC food',actual:2299,plan:6000},{category:'SYNTHETIC other',actual:9900,plan:10000}]);
   expect(html).toContain('€22,99');expect(html).toContain('€60,00');expect(html).toContain('€37,01');
-  expect(html).toContain('Вересень 2090');expect(html).not.toContain('€99');expect(html).toContain('залишок');
+  expect(html).toContain('Вересень 2090');expect(html).not.toContain('€99');
+  // UIP-05: «Лишилось» is signed; no «залишок» or «понад бюджет» words.
+  expect(html).toContain('<span>Лишилось</span><strong class="">€37,01</strong>');expect(html).not.toMatch(/залишок|понад бюджет/u);
  });
  it('shows an over-budget difference, keeps missing limits explicit and escapes category labels',()=>{
-  expect(render('SYNTHETIC food',[{category:'SYNTHETIC food',actual:8000,plan:6000}])).toContain('+€20');
+  expect(render('SYNTHETIC food',[{category:'SYNTHETIC food',actual:8000,plan:6000}])).toContain('<strong class="ci-over">−€20,00</strong>');
   expect(render('SYNTHETIC food',[{category:'SYNTHETIC food',actual:8000,plan:0}])).toContain('<strong>—</strong>');
-  const html=render('SYNTHETIC <food>',[]);expect(html).toContain('SYNTHETIC &lt;food&gt;');expect(html).not.toContain('Витрачено за період');
+  const html=render('SYNTHETIC <food>',[]);expect(html).toContain('SYNTHETIC &lt;food&gt;');expect(html).not.toContain('Витрачено');
  });
  it('adds no category block to the ordinary Operations chapter',()=>{expect(render('',[])).toBe('');});
 });

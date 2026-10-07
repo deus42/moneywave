@@ -70,6 +70,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     '/account-updates.css':{file:'account-updates.css',type:'text/css'},
     '/category-insights.js':{file:'category-insights.js',type:'text/javascript'},
     '/category-insights.css':{file:'category-insights.css',type:'text/css'},
+    '/merchant-name.js':{file:'merchant-name.js',type:'text/javascript'},
   };
   // Capital history values the capital at every observation date (thousands of ledger reads), so the last result stays in
   // memory under a key covering its inputs: the day, the store change stamp and the crypto quotes. A failed run is dropped.

@@ -24,7 +24,7 @@ async function render(first=2089,second=2090){
 describe('annual monthly budget visibility',()=>{
  it('shows the full-year monthly plan even for partial and future years, separately from monthly actual',async()=>{
   const {summary}=await render();
-  expect(summary).toContain('Бюджет / міс.');expect(summary).toContain('Факт / міс.');
+  expect(summary).toContain('Бюджет на місяць');expect(summary).toContain('Витрачено на місяць');
   expect(summary).toContain('class="by-monthly-plan">€15</td>');
   expect(summary).toContain('class="by-monthly-plan">€20</td>');
   expect(summary).toContain('class="by-monthly-plan">€30</td>');
@@ -33,11 +33,11 @@ describe('annual monthly budget visibility',()=>{
  });
  it.each([[2089,2089,9],[2089,2090,8],[2090,2091,8]])('aligns both category and total monthly plans for %s and %s',async(first,second,columns)=>{
   const {comparison}=await render(first,second);
-  expect(comparison.match(/title="Річний план ÷ 12"/gu)).toHaveLength(2);
+  expect(comparison.match(/title="Річний бюджет, поділений на 12"/gu)).toHaveLength(2);
   expect(comparison.match(/class="by-monthly-plan"/gu)).toHaveLength(4);
   expect(comparison).toContain('colspan="3"');expect(comparison).toContain(`col span="${columns-1}"`);
   for(const row of comparison.matchAll(/<tr><th class="by-cat">[\s\S]*?<\/tr>/gu))expect(row[0].match(/<td[ >]/gu)).toHaveLength(columns-1);
-  expect(comparison).toContain('Бюджет / міс. — річний план ÷ 12.');
+  expect(comparison).toContain('Бюджет на місяць — річний бюджет, поділений на 12.');
  });
  it('keeps an unset plan as a dash without NaN or fabricated monthly actuals',async()=>{
   const {summary,comparison}=await render(2091,2092);

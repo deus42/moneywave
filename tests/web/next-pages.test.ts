@@ -12,7 +12,7 @@ const purchase=(extra:Record<string,unknown>={})=>({id:'synthetic-buy',kind:'pur
  purchaseDetails:{category:'Техніка',items:[{id:'i1',name:'SYNTHETIC ноутбук',category:'Техніка',classification:'source',sourceTitle:'SYNTHETIC ноутбук 14',quantity:1,displayedUnitPrice:185000}],sources:[{kind:'workbook',label:'SYNTHETIC таблиця',reference:'syn-ref',amounts:[{label:'Total',eur:189900}]}]},...extra});
 function render(c:Record<string,unknown>,rows:Row[],status='matched',extra:Record<string,unknown>={}){
  const net=rows.reduce((n,r)=>n+r.eur,0),paid=rows.filter(r=>r.eur>0).reduce((n,r)=>n+r.eur,0);
- const code=['esc','euro','date','fullMonths','paymentDate','providerNames','prettyProvider','tripDates','shareBar','pencilIcon'].map(declaration).join('\n')+'\n'
+ const code=['esc','euro','shortMonths','date','dateRange','fullMonths','paymentDate','providerNames','prettyProvider','tripDates','shareBar','pencilIcon'].map(declaration).join('\n')+'\n'
   +slice('function purchaseLinkInfo(','function operationPurchaseLinks(')+slice('function purchaseReference(','function purchaseItemsEdit(')+slice('/** Two cards of a trip or event','function collections(kind) {')+'\npurchasePage(c)';
  return plain(runInNewContext(code,{c,Intl,workspace:{purchaseLinkAudit:{links:{[String(c.id)]:{status,reason:status==='unmatched'?'no_transaction':null,transactionCount:rows.length,amountVerified:true}}}},
   totals:()=>({net,paid,recovered:paid-net,count:rows.length,rows,types:[]}),purchaseRowMoney:(r:Row)=>'€'+(r.eur/100).toFixed(2).replace('.',','),purchaseMoney:(t:Record<string,number>,k:string)=>'€'+(t[k]/100).toFixed(2),nativeAmount:()=>'',
@@ -23,11 +23,11 @@ describe('purchase page (UIN-07)',()=>{
   const html=render(purchase(),[{id:'p1',date:'2090-03-05',eur:189900,description:'SYNTHETIC оплата',provider:'wise'}]);
   expect(html).toContain('<h1>SYNTHETIC ноутбук</h1><nav class="budget-tabs"></nav><div class="trip-actions">');
   expect(html).toContain('data-trip-settings="synthetic-buy" aria-label="Редагувати"');expect(html).toMatch(/class="button budget-add" data-payment="synthetic-buy">\+<span class="budget-add-label"> Оплата<\/span>/u);
-  expect(html).toContain('<h2 id="purchase-title">SYNTHETIC ноутбук</h2><span>05.03.2090 · Техніка</span>');
+  expect(html).toContain('<h2 id="purchase-title">SYNTHETIC ноутбук</h2><span>5 бер 2090 · Техніка</span>');
   expect(html).toContain('<strong data-private><span class="ov-currency">€</span>1 899</strong>');
-  expect(html).toContain('<button type="button" class="trip-pay" data-row="p1"><i class="ov-dot k-b0" aria-hidden="true"></i><span class="trip-pay-name">SYNTHETIC оплата<small>05.03.2090 · Wise</small></span><strong class="">€1899,00</strong></button>');
+  expect(html).toContain('<button type="button" class="trip-pay" data-row="p1"><i class="ov-dot k-b0" aria-hidden="true"></i><span class="trip-pay-name">SYNTHETIC оплата<small>5 бер 2090 · Wise</small></span><strong class="">€1899,00</strong></button>');
   expect(html).toContain('<section class="ov-card mw-purchase-items"><section class="purchase-items"><h2 title="Ціни товарів наведені з джерела.');
-  expect(html).toContain('<h2 id="trip-budget-title">Бюджет покупки</h2><span>план</span>');expect(html).toContain('<div class="trip-accent"><span><b>Залишок</b><small>5% бюджету</small></span><strong>€101</strong></div>');
+  expect(html).toContain('<h2 id="trip-budget-title">Бюджет покупки</h2></div>');expect(html).toContain('<div class="trip-accent"><span><b>Лишилось</b><small>5% бюджету</small></span><strong>€101</strong></div>');
   // Matched evidence needs no flag.
   expect(html).not.toContain('mw-flag');
  });
@@ -40,30 +40,31 @@ describe('purchase page (UIN-07)',()=>{
  });
  it('lists additional payments, keeping deposits and others’ payments marked as outside',()=>{
   const html=render(purchase({payments:[{id:'x1',date:'2090-03-06',eur:5000,description:'SYNTHETIC доставка'},{id:'x2',date:'2090-03-07',eur:3000,description:'SYNTHETIC застава',disposition:'deposit'}]}),[]);
-  expect(html).toContain('class="trip-pay" data-payment="synthetic-buy" data-payment-id="x1"');expect(html).toContain('06.03.2090 · власна оплата');
-  expect(html).toContain('class="trip-pay is-outside" data-payment="synthetic-buy" data-payment-id="x2"');expect(html).toContain('07.03.2090 · депозит');
+  expect(html).toContain('class="trip-pay" data-payment="synthetic-buy" data-payment-id="x1"');expect(html).toContain('6 бер 2090 · власна оплата');
+  expect(html).toContain('class="trip-pay is-outside" data-payment="synthetic-buy" data-payment-id="x2"');expect(html).toContain('7 бер 2090 · депозит');
  });
  it('opens a purchase as a page of its tab; the collection form puts fields and payments in two cards',()=>{
   expect(source).toContain("if(c)await navigate({page:c.kind==='purchase'?'purchases':'events',openCollection:c.id});");
   expect(source).toContain("const purchase=kind==='purchase'&&openCollection?workspace.state.collections.find(c=>c.id===openCollection&&c.kind==='purchase'):null;if(purchase)return purchasePage(purchase);");
   expect(source).not.toContain('function purchaseView(');
   expect(source).toMatch(/<form id="collection-form" data-id="\$\{esc\(c\.id\)\}" data-reference="\$\{c\.referenceAmount\?\?''\}"><div class="mw-form-main">/u);
-  expect(source).toMatch(/Ця сума сама не створює витрат\.<\/p>`:''\}<div class="form-actions">.*<\/div><\/div><div class="mw-form-side">\$\{c\.manualPayment\?/u);
+  expect(source).toMatch(/\(довідково\)\.<\/p>`:''\}<div class="form-actions">.*<\/div><\/div><div class="mw-form-side">\$\{c\.manualPayment\?/u);
  });
 });
 
 describe('reports in words (UIN-07)',()=>{
  function monthly(months:Record<string,unknown>[]){
   const html:string[]=[];
-  runInNewContext(['esc','euro','fullMonths','paymentDate','date'].map(declaration).join('\n')+'\n'+slice('function showMonthly(','function showCosts(')+'\nshowMonthly()',{Intl,view:{months},monthSpending:()=>100,open:(_t:string,body:string)=>html.push(body)});
+  runInNewContext(['esc','euro','fullMonths','paymentDate','shortMonths','date','dateRange','infoIcon','infoTip'].map(declaration).join('\n')+'\n'+slice('function showMonthly(','function showCosts(')+'\nshowMonthly()',{Intl,view:{months},monthSpending:()=>100,open:(_t:string,body:string)=>html.push(body)});
   return plain(html[0]);
  }
  it('names months in words and prints a note shared by every month once, in its column heading',()=>{
   const all=monthly([{month:'2090-01',income:520000,tax:1,bank:1,fx:null},{month:'2090-02',income:520000,tax:1,bank:1,fx:null}]);
   expect(all).toContain('<td>Січень 2090</td>');expect(all).toContain('<td>Лютий 2090</td>');expect(all).not.toContain('<td>2090-01</td>');
-  expect(all.match(/FX без оцінки/gu)).toHaveLength(1);expect(all).toContain('<th>Податки, комісії й FX<small class="subline display-block">FX без оцінки</small></th>');
+  // UIP-01: a note shared by every month moves into the heading's tooltip; a single month keeps its own short note.
+  expect(all.match(/Курсову різницю ще не оцінено/gu)?.length).toBeGreaterThan(0);expect(all).toContain('<th>Податки й комісії<span class="mw-tip"');expect(all).not.toContain('курсова різниця не оцінена');expect(all).toContain('<th>Не витрачено</th>');
   const mixed=monthly([{month:'2090-01',income:1,tax:1,bank:1,fx:null},{month:'2090-02',income:1,tax:1,bank:1,fx:5}]);
-  expect(mixed.match(/FX без оцінки/gu)).toHaveLength(1);expect(mixed).toContain('<th>Податки, комісії й FX</th>');
+  expect(mixed.match(/курсова різниця не оцінена/gu)).toHaveLength(1);expect(mixed).toContain('<th>Податки й комісії</th>');
  });
  it('shows edit reasons in words, with the internal code only as a title',()=>{
   const block=slice('async function showHistory(','function tripPrintReport(');

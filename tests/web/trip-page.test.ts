@@ -14,7 +14,7 @@ type Totals={net:number;paid:number;recovered:number;count:number;bankNet:number
 const row=(id:string,date:string,eur:number,spendingType:string,price=eur,estimated=false):Row=>({id,date,eur,description:`SYNTHETIC ${id}`,provider:'wise',spendingType,purchaseValue:{eur:price,estimated}});
 const trip=(extra:Partial<Trip>={}):Trip=>({id:'synthetic-trip',kind:'trip',name:'SYNTHETIC місто',start:'2090-05-09',end:'2090-05-16',budget:180000,note:'',...extra});
 function evaluate(expression:string,totals:Totals,extra:object={}) {
- const code=['esc','euro','date','fullMonths','paymentDate','tripTypes','providerNames','prettyProvider','tripDates','pencilIcon'].map(declaration).join('\n')+'\n'+helpers+pages+'\n'+expression;
+ const code=['esc','euro','shortMonths','date','dateRange','fullMonths','paymentDate','tripTypes','providerNames','prettyProvider','tripDates','pencilIcon'].map(declaration).join('\n')+'\n'+helpers+pages+'\n'+expression;
  // Number formatting uses no-break spaces; the assertions read them as plain spaces.
  return (runInNewContext(code,{Intl,totals:()=>totals,view:{currentCapital:{asOf:'2090-09-28'}},heading:(title:string,action:string)=>`<h1>${title}</h1>${action}`,budgetTabs:()=>'<nav class="budget-tabs"></nav>',...extra}) as string).replace(/[\u00a0\u202f]/gu,' ');
 }
@@ -44,14 +44,14 @@ describe('trip page',()=>{
  const cards=(c:Trip,totals:Totals)=>evaluate('tripCards(c)',totals,{c});
  it('lists own payments at the purchase price so that they add up to the headline',()=>{
   const html=cards(trip(),spending);
-  expect(html).toContain('<h2 id="trip-title">SYNTHETIC місто</h2><span>09.05.2090 — 16.05.2090 · 8 днів</span>');
+  expect(html).toContain('<h2 id="trip-title">SYNTHETIC місто</h2><span>9 тра 2090 – 16 тра 2090 · 8 днів</span>');
   expect(html).toContain('<strong data-private><span class="ov-currency">€</span>1 088</strong>');
   const lines=[...html.matchAll(/class="trip-pay" data-row="(\w+)"><i class="ov-dot (k-b\d)"[^>]*><\/i><span class="trip-pay-name">[^<]*<small>([^<]*)<\/small><\/span><strong class="(\w*)">([^<]+)<\/strong>/gu)].map(m=>m.slice(1));
   expect(lines).toEqual([
-   ['flight','k-b1','02.03.2090 · Wise','','€395,00'],
-   ['hotel','k-b0','09.05.2090 · Wise','','€610,00'],
-   ['dinner','k-b2','11.05.2090 · Wise · історична оцінка','','€108,00'],
-   ['refund','k-b1','20.05.2090 · Wise','green','−€25,00'],
+   ['flight','k-b1','2 бер 2090 · Wise','','€395,00'],
+   ['hotel','k-b0','9 тра 2090 · Wise','','€610,00'],
+   ['dinner','k-b2','11 тра 2090 · Wise · історична оцінка','','€108,00'],
+   ['refund','k-b1','20 тра 2090 · Wise','green','−€25,00'],
   ]);
   expect(61000+39500-2500+10800).toBe(spending.net);
   // Shares of the positive spending, largest first, in the payments' colours.
@@ -67,14 +67,14 @@ describe('trip page',()=>{
  it('keeps payments by others and deposits outside the spending and editable',()=>{
   const html=cards(trip({payments:[{id:'friend',date:'2090-05-10',eur:12000,description:'SYNTHETIC вечеря',payer:'other',payerName:'SYNTHETIC друг'},{id:'deposit',date:'2090-05-09',eur:30000,description:'SYNTHETIC депозит',disposition:'deposit'},{id:'own',date:'2090-05-12',eur:500,description:'SYNTHETIC власна'}]}),spending);
   expect([...html.matchAll(/class="trip-pay is-outside" data-payment="synthetic-trip" data-payment-id="(\w+)">.*?<small>([^<]*)<\/small><\/span><strong>([^<]+)<\/strong>/gu)].map(m=>m.slice(1))).toEqual([
-   ['friend','10.05.2090 · SYNTHETIC друг · поза витратами','€120,00'],['deposit','09.05.2090 · депозит · поза витратами','€300,00']]);
+   ['friend','10 тра 2090 · SYNTHETIC друг · поза витратами','€120,00'],['deposit','9 тра 2090 · депозит · поза витратами','€300,00']]);
  });
  it('shows the budget with the spent share and the remainder, or the excess in red',()=>{
   const within=cards(trip(),spending);
-  expect(within).toContain('<h2 id="trip-budget-title">Бюджет поїздки</h2><span>план</span>');
+  expect(within).toContain('<h2 id="trip-budget-title">Бюджет поїздки</h2></div>');
   expect(within).toContain('<strong data-private><span class="ov-currency">€</span>1 800</strong>');
-  expect(within).toContain('Витрачено</span><strong>60%</strong>');expect(within).toContain('Залишок</span><strong>40%</strong>');
-  expect(within).toContain('<div class="trip-accent"><span><b>Залишок</b><small>40% бюджету</small></span><strong>€712</strong></div>');
+  expect(within).toContain('Витрачено</span><strong>60%</strong>');expect(within).toContain('Лишилось</span><strong>40%</strong>');
+  expect(within).toContain('<div class="trip-accent"><span><b>Лишилось</b><small>40% бюджету</small></span><strong>€712</strong></div>');
   const over=cards(trip({budget:100000}),spending);
   expect(over).toContain('<div class="trip-accent is-over"><span><b>Понад бюджет</b><small>9% бюджету</small></span><strong>€88</strong></div>');
   expect(over).toContain('class="trip-bar is-over"');
@@ -87,7 +87,7 @@ describe('trip page',()=>{
   expect(event).toContain('Бюджет події');expect(event).toContain('<span>SYNTHETIC свято</span>');
   expect(event).toContain('<strong class="">€623,00</strong>');expect(event).not.toContain('історична оцінка');expect(event).not.toContain('За списаннями банку');
   expect(cards(trip(),none)).toContain('Оплат ще немає.');
-  expect(cards(trip({start:'2090-05-09',end:'2090-05-09'}),spending)).toContain('09.05.2090 · 1 день');
+  expect(cards(trip({start:'2090-05-09',end:'2090-05-09'}),spending)).toContain('9 тра 2090 · 1 день');
  });
  it('keeps the Бюджет tabs and offers edit and add-payment beside them',()=>{
   const html=evaluate('tripPage(c)',spending,{c:trip()});

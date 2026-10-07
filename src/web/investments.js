@@ -37,7 +37,7 @@ function capitalParts(capital,{money}){
  const parts=[];
  if(brokers.length)parts.push(['IBKR','ibkr',brokers.some(p=>p.reportMinor!=null)?capital.brokerMinor:null]);
  if(crypto.length)parts.push(['Крипто','crypto',crypto.some(p=>p.eurMinor!=null)?capital.cryptoMinor:null]);
- if(cash.length)parts.push(['Кеш','banks',cash.some(p=>p.reportMinor!=null)?capital.bankNetMinor:null]);
+ if(cash.length)parts.push(['Гроші','banks',cash.some(p=>p.reportMinor!=null)?capital.bankNetMinor:null]);
  if(!parts.length)return '';
  return `<div class="invest-parts">${parts.map(([label,tone,value])=>`<div class="invest-part capital-line-${tone}"><span><i aria-hidden="true"></i>${label}</span><strong data-private>${esc(value==null?'—':money(value,0))}</strong></div>`).join('')}</div>`;
 }

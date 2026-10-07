@@ -255,7 +255,7 @@ it('shows one business Privat and one personal Privat regardless of currency',()
 it('reads intermediary and salary labels from evidence instead of source-code fallbacks',()=>{
  const data=syntheticFlow();data.accounts.push({id:'boundary:olya',name:'SYNTHETIC intermediary',provider:'olya',currency:'MULTI',scope:'OWNER_CONFIRMED_ROUTE',type:'declared_custody'});
  expect(invoke('bankLabel("olya",data)',{data})).toBe('SYNTHETIC intermediary');
- expect(invoke('rootName({kind:"salary",label:"",date:"2090-02-10"})')).toBe('Зарплата · 10.02.2090');
+ expect(invoke('rootName({kind:"salary",label:"",date:"2090-02-10"})')).toBe('Зарплата · 10 лют 2090');
  expect(invoke('accountName(data,"boundary:olya")',{data})).toBe('SYNTHETIC intermediary');
 });
 
@@ -367,14 +367,14 @@ it('shows evidenced balances with date and source beside, not inside, bank volum
   {id:'b',currency:'EUR',nativeMinor:null,observedAt:null,precision:'day',source:null,status:'missing_balance',carriedForward:false,manualEvidence:null}]} as WavesView['balances'];
  const bank=invoke('renderWaveExpansion(data,{kind:"bank",id:"privatbank:fop"})',{data}) as string;
  expect(bank).toContain('Залишок');
- expect(bank).toContain('10.02.2090 · виписка · останнє відоме');expect(bank).toContain('<b data-private>543,21 EUR</b>');
+ expect(bank).toContain('10 лют 2090 · виписка · останнє відоме');expect(bank).toContain('<b data-private>543,21 EUR</b>');
  expect(bank).toContain('02.2090 · документ');expect(bank).toContain(`<b data-private>${(1500).toLocaleString('uk-UA')} UAH</b>`);
  expect(bank).not.toContain('data-wave-balance="b"');
  const wise=invoke('renderWaveExpansion(data,{kind:"account",id:"b"})',{data}) as string;
  expect(wise).toContain('<b data-private>не підтверджено</b>');expect(wise).not.toContain('data-wave-balance="a"');
  expect(invoke('renderWaveExpansion(data,{kind:"links",ids:[]})',{data})).not.toContain('wave-balances');
  // A balance observed with a time of day still reads as a plain date.
- data.balances!.positions[0]!.observedAt='2090-02-10T13:22:03Z';expect(invoke('renderWaveExpansion(data,{kind:"bank",id:"privatbank:fop"})',{data})).toContain('10.02.2090 · виписка');
+ data.balances!.positions[0]!.observedAt='2090-02-10T13:22:03Z';expect(invoke('renderWaveExpansion(data,{kind:"bank",id:"privatbank:fop"})',{data})).toContain('10 лют 2090 · виписка');
 });
 
 it('keeps IBKR in one place: declared hops and account-less IBKR legs join the institution',()=>{

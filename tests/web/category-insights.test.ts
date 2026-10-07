@@ -26,7 +26,7 @@ describe('category insights presentation',()=>{
   const comparison={available:true,basis:'known_payments',current:{from:'2026-10-01',to:'2026-10-03',actual:6500},previous:{from:'2026-09-01',to:'2026-09-03',actual:0},delta:6500,percent:null,
     limiters:['SYNTHETIC A','SYNTHETIC B'].map(name=>({provider:'SYNTHETIC bank',name,currency:'EUR',multiple:true,through:'2026-10-03'}))};
   const html=ui.renderCategoryComparison(comparison,{money});
-  expect(html).toContain('1–3 жовт. проти 1–3 вер.');expect(html).toContain('повнота виписок не підтверджена');
+  expect(html).toContain('1–3 жов проти 1–3 вер');expect(html).toContain('повнота виписок не підтверджена');
   expect(html).toContain('SYNTHETIC A');expect(html).toContain('SYNTHETIC B');expect(html).toContain('href="/accounts"');expect(html).not.toContain('%');
   const unavailable=ui.renderCategoryComparison({available:false,reason:'account_scope_unknown',limiters:[]},{money});
   expect(unavailable).toContain('<strong>—</strong>');expect(unavailable).toContain('не підтверджено, що звіт охоплює всі рахунки');
@@ -36,7 +36,7 @@ describe('category insights presentation',()=>{
   const lead=[{month:'2026-03',actual:null,plan:null,excess:null,status:'missing',edge:false},{month:'2026-04',actual:null,plan:40000,excess:null,status:'missing',edge:false},...months];
   const html=ui.renderCategoryInsights({...data,months:lead},format);
   expect(html).not.toContain('data-ci-month="2026-03"');expect(html).not.toContain('data-ci-month="2026-04"');
-  expect(html).toContain('data-ci-month="2026-07"');expect(html).toContain('>Тра</span>');expect(html).not.toContain('трав.</span>');
+  expect(html).toContain('data-ci-month="2026-07"');expect(html).toContain('>Тра</span>');expect(html).not.toContain('тра</span>');
   const selected=html.match(/data-ci-month="([^"]+)" aria-pressed="true"/u)?.[1];
   expect(selected).toBe([...months].reverse().find(p=>p.actual!==null)?.month);
  });

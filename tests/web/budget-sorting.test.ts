@@ -19,7 +19,8 @@ describe('budget column sorting',()=>{
   ['spent',['В','Б','А'],['А','Б','В']],
   ['usage',['А','Б','В'],['Б','А','В']],
   ['plan',['Б','А','В'],['А','Б','В']],
-  ['difference',['А','Б','В'],['Б','А','В']],
+  // UIP-04: the column reads «Лишилось» (budget − spent), so the most left comes first in descending order.
+  ['difference',['Б','А','В'],['А','Б','В']],
   ['comparison',['В','А','Б'],['Б','А','В']],
  ])('sorts %s in both directions with missing limits last',(key,desc,asc)=>{
   expect(sort(key as string)).toEqual((desc as string[]).map(c=>'SYNTHETIC '+c));

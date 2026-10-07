@@ -11,21 +11,25 @@ type Category={category:string;actual:number;plan:number};
 function summary(categories:Category[],net:number,plan:number){
  const renderers=source.slice(source.indexOf('function budgetSummary('),source.indexOf('function budgetMonthlyCell('));
  const view={categories,net,plan,months:[{partial:false},{partial:false}]};
- return plain(runInNewContext(euro+'\n'+renderers+'\nbudgetSummary()',{view,budgetPeriodRange:()=>({from:'2090-01-01',to:'2090-02-28'}),date:(v:string)=>v,budgetBar:()=>'<span class="ov-budget-bar"></span>'}) as string);
+ return plain(runInNewContext(euro+'\n'+renderers+'\nbudgetSummary()',{view,budgetPeriodRange:()=>({from:'2090-01-01',to:'2090-02-28'}),date:(v:string)=>v,budgetBar:()=>'<span class="ov-budget-bar"></span>',infoTip:(text:string)=>`<i data-tip="${text}"></i>`}) as string);
 }
 describe('Budget summary cards (UIN-05)',()=>{
  it('adds the categories over plan with their excess, the same figures as the difference column',()=>{
   const html=summary([{category:'A',actual:45000,plan:18000},{category:'B',actual:40000,plan:36000},{category:'C',actual:16000,plan:53000},{category:'D',actual:9000,plan:0}],110000,107000);
-  expect(html).toContain('<div class="mw-accent is-over"><span><b>Понад план</b><small>2 з 3 категорій</small></span><strong>+€310</strong></div>');
+  // UIP-04: one card of facts; the excess fact equals the categories over budget, the count agrees with its noun.
+  expect(html).toContain('<div class="mw-kpi is-over"><div class="mw-title-line"><h2 id="bg-over-title">Понад бюджет</h2></div><strong class="mw-kpi-value" data-private><span class="ov-currency">€</span>310</strong><span class="mw-kpi-sub">2 категорії з 3</span></div>');
   expect(45000-18000+40000-36000).toBe(31000);
-  expect(html).toContain('<h2 id="bg-spent-title">Витрачено за період</h2>');expect(html).toContain('<span class="mw-of">із €1 070</span>');
-  expect(html).toContain('<span>Понад план</span><strong class="red">€30</strong>');
+  expect(html).toContain('<h2 id="bg-spent-title">Витрачено</h2>');expect(html).toContain('<span class="mw-kpi-sub">з €1 070</span>');
+  // The whole budget is exceeded too: «Лишилось» is signed and red, like the table's column.
+  expect(html).toContain('<div class="mw-kpi is-over"><div class="mw-title-line"><h2 id="bg-left-title">Лишилось</h2></div><strong class="mw-kpi-value" data-private><span class="ov-currency">−€</span>30</strong></div>');
+  expect(html).toContain('<h2 id="bg-month-title">Бюджет на місяць</h2><i data-tip="Сума бюджетів за 2 міс., поділена на 2"></i>');
  });
  it('shows the used share and the remainder, and no accent while every category is within its plan',()=>{
   const html=summary([{category:'A',actual:10000,plan:18000}],10000,18000);
-  expect(html).toContain('<span>Використано</span><strong>56%</strong>');expect(html).toContain('<span>Залишок</span><strong class="">€80</strong>');
-  expect(html).not.toContain('mw-accent');
-  expect(summary([{category:'A',actual:100,plan:0}],100,0)).not.toContain('Використано');
+  expect(html).toContain('<span class="ov-budget-bar"></span>');expect(html).toContain('<h2 id="bg-left-title">Лишилось</h2></div><strong class="mw-kpi-value" data-private><span class="ov-currency">€</span>80</strong>');
+  expect(html).not.toContain('Понад бюджет');expect(html.match(/class="mw-kpi"/gu)).toHaveLength(3);
+  // Without a budget there is no bar and no «Лишилось».
+  const none=summary([{category:'A',actual:100,plan:0}],100,0);expect(none).not.toContain('ov-budget-bar');expect(none).not.toContain('Лишилось');
  });
 });
 
@@ -40,7 +44,8 @@ describe('Operations rows and summary (UIN-03, UIN-06)',()=>{
   expect(tile).toMatch(/^<span class="mw-cat mw-tone-green tx-tile is-small" aria-hidden="true"><svg class="mw-icon"/u);
   expect(fx).toMatch(/^<span class="mw-cat mw-tone-gray tx-tile is-small" aria-hidden="true">/u);expect(fx).not.toBe(out);
   expect(runInNewContext('rowTone({type:"expense",group:"Кафе та ресторани"})+"/"+rowTone({type:"fx",group:"x"})',c)).toBe('orange/gray');
-  expect(source).toContain('<button type="button" class="tx-cat mw-tone-${rowTone(r)}" data-row="${esc(r.id)}" aria-label="Змінити категорію: ${esc(r.description)}"><i aria-hidden="true"></i>${esc(rowCategoryLabel(r))}</button>');
+  // UIP-05: the category is a text button named after the row's display name; phones show the account before it.
+  expect(source).toContain('<button type="button" class="tx-cat mw-tone-${rowTone(r)}" data-row="${esc(r.id)}" aria-label="Змінити категорію: ${esc(name)}"><span class="tx-cat-acc">${esc(account)} · </span><i aria-hidden="true"></i>${esc(rowCategoryLabel(r))}</button>');
   // Inside a category drill-down every row has the same category, so the chip is omitted there.
   expect(source).toContain("${category?'':`<button type=\"button\" class=\"tx-cat mw-tone-");
   // The selection amount repeats the category card's «Витрачено» until filters narrow the list.
@@ -62,8 +67,8 @@ describe('Operations rows and summary (UIN-03, UIN-06)',()=>{
   expect(html).toContain('<aside id="page-aside" aria-label="Підсумок" hidden></aside>\n    <section id="detail-page"');
   expect(source).toContain(" document.body.dataset.page=page;");
   expect(theme).toMatch(/body\[data-page=transactions\] \.workspace,body\[data-page=transactions\]\.has-record-panel \.workspace\{display:grid;grid-template-columns:minmax\(0,1fr\) 400px;/u);
-  expect(theme).toMatch(/body\[data-page=transactions\]\.has-record-panel #detail-page\.record-panel\{position:sticky;top:88px;grid-column:2;grid-row:2;/u);
-  expect(theme).toContain('body[data-page=transactions].has-record-panel .tx-row{grid-template-columns:28px minmax(0,1fr) minmax(120px,220px) 130px;grid-template-areas:"tile main cat amount" "tile links cat amount";gap:0 14px}');
+  expect(theme).toMatch(/body\[data-page=transactions\]\.has-record-panel #detail-page\.record-panel\{position:sticky;top:72px;grid-column:2;grid-row:2;/u);
+  expect(theme).toContain('body[data-page=transactions].has-record-panel .tx-row{grid-template-columns:20px minmax(0,1fr) auto 168px 150px;grid-template-areas:"tile main links cat amount";gap:0 12px;padding:0 10px}');
   // Phones: a bottom sheet over a dimmed page; the chapter capsule steps aside.
   expect(theme).toMatch(/\.has-record-panel #detail-page\.record-panel\{top:auto;bottom:0;height:auto;max-height:88vh;/u);
   expect(theme).toContain('.has-record-panel .app::after{content:"";position:fixed;inset:0;z-index:79;');expect(theme).toContain('body.has-record-panel .app-header .nav{display:none}');

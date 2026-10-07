@@ -17,7 +17,7 @@ export function createAmountPrivacy({root, button, storage, window}) {
  let hidden = amountPreference(storage);
  const texts = new Map(), attributes = new Map();
  const observer = new window.MutationObserver(refresh);
- const observe = () => observer.observe(root, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['title','aria-label']});
+ const observe = () => observer.observe(root, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['title','aria-label','data-tip']});
  const skip = node => node.parentElement?.closest('script,style,input,textarea,.privacy-mask,#amount-privacy');
  const masked = (value, element) => element?.closest('[data-private]') && /\d/.test(value) ? '****' : maskFinancialText(value);
 
@@ -61,10 +61,10 @@ export function createAmountPrivacy({root, button, storage, window}) {
      texts.set(node, {original:current, masked:next}); node.nodeValue = next;
     } else texts.delete(node);
    }
-   for (const element of root.querySelectorAll('[title],[aria-label]')) {
+   for (const element of root.querySelectorAll('[title],[aria-label],[data-tip]')) {
     if (element === button || element.closest('.privacy-mask')) continue;
     const saved = attributes.get(element) ?? {};
-    for (const key of ['title','aria-label']) {
+    for (const key of ['title','aria-label','data-tip']) {
      const current = element.getAttribute(key);
      if (current === null || saved[key]?.masked === current) continue;
      const next = maskFinancialText(current);

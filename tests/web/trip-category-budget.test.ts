@@ -10,7 +10,7 @@ const category='Відпустки та подорожі';
 const trips:{id:string;budget:number|null;end:string;net:number}[]=[{id:'SYNTHETIC TRIP',budget:1000,end:'2090-03-12',net:2500}];
 function render(plan:number|null,selected=trips,categoryBudget=true){
  const context={view:{categories:plan===null?[]:[{category,plan}]},totals:(c:{net:number})=>({net:c.net}),selected,category,collectionKind:'all',
-  budgetPeriodRange:()=>({from:'2090-01-01',to:'2090-12-31'}),date:(value:string)=>value,categoryName:(value:string)=>value,purchasesWord:()=>'покупки',
+  budgetPeriodRange:()=>({from:'2090-01-01',to:'2090-12-31'}),date:(value:string)=>value,dateRange:(from:string,to:string)=>`${from} – ${to}`,categoryName:(value:string)=>value,purchasesWord:()=>'покупки',
   budgetBar:({plan,actual}:{plan:number;actual:number})=>`<bar ${actual}/${plan}>`};
  return runInNewContext(['esc','euro'].map(declaration).join('\n')+'\n'+summary+`\ncollectionSummary(selected${categoryBudget?',category':''});`,context) as string;
 }
@@ -25,7 +25,7 @@ describe('trip summary category budget',()=>{
   expect(html).not.toContain('Залишилось');
   // The bar sets the listed trips' spending against the category plan; a trip's own budget plays no part.
   expect(html).toContain('<strong>€25</strong><span>із <button');expect(html).toContain('<bar 2500/90000>');expect(html).not.toContain('€10');
-  expect(html).toContain('План категорії «Відпустки та подорожі» · 2090-01-01 — 2090-12-31');
+  expect(html).toContain('План категорії «Відпустки та подорожі» · 2090-01-01 – 2090-12-31');
  });
  it('keeps the category budget when filtering trips or when no trips match',()=>{
   expect(render(90000,[])).toContain('€900');

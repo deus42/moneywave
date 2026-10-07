@@ -47,7 +47,7 @@ describe('spending Sankey model',()=>{
   expect(m.netMinor).toBe(BigInt(view.net));expect(m.drawnMinor-m.refundMinor).toBe(BigInt(view.net));
   expect(m.refundMinor).toBe(4000n);expect(m.drawnMinor).toBe(101900n);
   // Sources face the categories they pay: Erste pays only the top category, so it leads; ties keep the larger source first.
-  expect(m.sources.map(s=>[s.id,s.label,s.minor])).toEqual([['erste','Erste',50000n],['privatbank','Приват',15000n],['monobank','Mono',17000n],['wise','Wise',7000n],['revolut','Revolut',4000n],['cash','Готівка',3000n],['zen','ZEN',900n],['manual','Ручна оплата',5000n]]);
+  expect(m.sources.map(s=>[s.id,s.label,s.minor])).toEqual([['erste','Erste',50000n],['privatbank','Приват',15000n],['monobank','monobank',17000n],['wise','Wise',7000n],['revolut','Revolut',4000n],['cash','Готівка',3000n],['zen','ZEN',900n],['manual','Ручна оплата',5000n]]);
   expect(m.categories.map(c=>[c.id,c.label,c.minor,c.refundMinor])).toEqual([['Житло','Житло',50000n,0n],['Продукти','Продукти',27000n,0n],['Подорожі','Подорожі',11000n,0n],['Кафе','Кафе та ресторани',5900n,2500n],['Покупки, техніка, одяг, подарунки, дім','Покупки, техніка, одяг, подарунки, дім',5000n,0n],['Дім','Дім',3000n,0n]]);
   // A category equals its budget line once its own refunds are subtracted.
   const actual=(category:string)=>view.categories.find(c=>c.category===category)!.actual;
@@ -117,7 +117,7 @@ describe('spending Sankey graph',()=>{
   const m=model(),key=m.links.find(l=>l.source==='monobank'&&l.category==='Продукти')!.key,o=option(m,{focus:[key]}),s=o.series[0]!;
   expect(s.links.find(l=>l.key===key)!.lineStyle.opacity).toBe(.82);expect(s.links.filter(l=>l.key!==key).every(l=>l.lineStyle.opacity===.1)).toBe(true);
   expect(option(m).series[0]!.links.every(l=>l.lineStyle.opacity===.46)).toBe(true);
-  expect(o.tooltip.formatter({dataType:'edge',data:s.links.find(l=>l.key===key)})).toBe('Mono → Продукти\n140,00 EUR\n2 операції\nНатисни — операції');
+  expect(o.tooltip.formatter({dataType:'edge',data:s.links.find(l=>l.key===key)})).toBe('monobank → Продукти\n140,00 EUR\n2 операції\nНатисни — операції');
   expect(o.tooltip.formatter({dataType:'node',data:s.data.find(n=>n.name==='c:Продукти')})).toBe('Продукти\n270,00 EUR\n4 операції\nНатисни — операції');
   // A category names its own refunds beside its payments.
   expect(o.tooltip.formatter({dataType:'node',data:s.data.find(n=>n.name==='c:Кафе')})).toBe('Кафе та ресторани\n59,00 EUR\n3 операції\nПовернення −25,00 EUR\nНатисни — операції');
@@ -162,9 +162,9 @@ describe('spending Sankey card section and details',()=>{
   expect(category.title).toBe('Продукти');
   expect([...category.html.matchAll(/data-row="([^"]+)"/gu)].map(x=>x[1])).toEqual(['cash:c2','split:s1:a','m1','p1']);
   expect(category.html).toContain('<p class="wv-spend-total">4 операції · <b data-private>€270,00</b></p>');
-  expect(category.html).toContain('<button type="button" class="wv-spend-op" data-row="m1"><time>12.03.2090</time><span>SYNTHETIC m1<em>Mono</em></span><b data-private>€80,00</b></button>');
+  expect(category.html).toContain('<button type="button" class="wv-spend-op" data-row="m1"><time>12 бер 2090</time><span>SYNTHETIC m1<em>monobank</em></span><b data-private>€80,00</b></button>');
   const link=detail(m,{kind:'link',id:m.links.find(l=>l.source==='monobank'&&l.category==='Продукти')!.key})!;
-  expect(link.title).toBe('Mono → Продукти');expect(link.html).not.toContain('<em>');
+  expect(link.title).toBe('monobank → Продукти');expect(link.html).not.toContain('<em>');
   const bank=detail(m,{kind:'source',id:'privatbank'})!;
   expect(bank.title).toBe('Приват');expect(bank.html).toContain('<em>Кафе та ресторани</em>');
   const paged=detail(m,{kind:'source',id:'monobank'},{limit:2})!;
@@ -174,7 +174,7 @@ describe('spending Sankey card section and details',()=>{
   const cafe=detail(m,{kind:'category',id:'Кафе'})!;
   expect([...cafe.html.matchAll(/data-row="([^"]+)"/gu)].map(x=>x[1])).toEqual(['m2','cash:c1','p2','z1']);
   expect(cafe.html).toContain('<p class="wv-spend-total">4 операції · <b data-private>€59,00</b> · повернення <b data-private class="green">−€25,00</b></p>');
-  expect(cafe.html).toContain('<span>SYNTHETIC m2<em>Mono</em></span><b data-private class="green">−€25,00</b>');
+  expect(cafe.html).toContain('<span>SYNTHETIC m2<em>monobank</em></span><b data-private class="green">−€25,00</b>');
   expect(detail(m,{kind:'source',id:'monobank'})!.html).not.toContain('data-row="m2"');
  });
  it('marks refunds in a category and escapes descriptions',()=>{

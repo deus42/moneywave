@@ -94,7 +94,7 @@ describe('cash page',()=>{
  const declaration=(name:string)=>app.split('\n').find(line=>line.startsWith(`const ${name} =`)||line.startsWith(`const ${name}=`))!;
  const section=app.slice(app.indexOf('function cashMonth('),app.indexOf('function categoryKeys('));
  // The chart module keeps its own helpers; only the functions the page uses are shared with it.
- const code=`const {cashAmount,cashPoints,presentParts}=(()=>{${chartSource}\nreturn {cashAmount,cashPoints,presentParts};})();\n`+['esc','euro','date','fullMonths','rowOperationType'].map(declaration).join('\n')+'\n'+section+'\ncash()';
+ const code=`const {cashAmount,cashPoints,presentParts}=(()=>{${chartSource}\nreturn {cashAmount,cashPoints,presentParts};})();\n`+['esc','euro','shortMonths','date','fullMonths','rowOperationType','infoIcon','infoTip'].map(declaration).join('\n')+'\n'+section+'\ncash()';
  type Position={type:string;accountId:string;currency:string;nativeMinor:string|null;reportMinor:string|null;precision:string;observedAt:string|null;status:string;manualEvidence?:{amountMinor:string|null;origin?:string}|null};
  const position=(currency:string,nativeMinor:string|null,reportMinor:string|null,extra:Partial<Position>={}):Position=>({type:'cash',accountId:`synthetic-${currency.toLowerCase()}`,currency,nativeMinor,reportMinor,precision:'month',observedAt:'2090-08',status:'known',manualEvidence:{amountMinor:nativeMinor},...extra});
  const expense=(n:number,date:string,currency='EUR')=>({id:`cash:synthetic-${n}`,date,eur:1000+n,nativeMinor:String(-(1000+n)*(currency==='EUR'?1:40)),currency,group:'SYNTHETIC група',description:n%2?`SYNTHETIC витрата ${n}`:'SYNTHETIC група',
@@ -111,15 +111,18 @@ describe('cash page',()=>{
  }
  it('shows current cash by currency with its month basis, parts for several currencies and no cumulative gap',()=>{
   const html=render();
-  expect(html).toContain('<h2 id="cash-now-title">Готівка</h2><span>на 28.09.2090</span></div><button type="button" class="button outline cash-new" data-action="cashBalance">Залишок</button>');
+  expect(html).toContain('<h2 id="cash-now-title">Готівка</h2><span>на 28 вер 2090</span></div><button type="button" class="button outline cash-new" data-action="cashBalance">Оновити залишок</button>');
   expect(html).toContain('<strong data-private><span class="ov-currency">€</span>3 274</strong>');
-  expect([...html.matchAll(/<div><span><i class="ov-dot (k-b\d)" aria-hidden="true"><\/i>(\w+)<\/span><strong>([^<]+)<\/strong><\/div>/gu)].map(m=>m.slice(1))).toEqual([['k-b0','EUR','82%'],['k-b2','USD','15%'],['k-b4','UAH','3%']]);
+  // UIP-07: each wallet is one row with its currency, own balance, EUR value and share; no separate share tiles.
+  expect([...html.matchAll(/<span class="cash-wallet-name">([^<]+)<\/span><span class="cash-native" data-private>[^<]+<\/span><strong>[^<]+<\/strong><span class="cash-share">([^<]*)<\/span>/gu)].map(m=>m.slice(1))).toEqual([['Євро','82%'],['Долар','15%'],['Гривня','3%']]);
+  expect(html).not.toContain('class="cash-parts"');
   expect(html.match(/<rect class="k-b\d"/gu)).toHaveLength(3);
   expect(html).not.toContain('не пояснено');
   // EUR has records after the August balance; USD is exactly the August balance.
   expect(html).toContain('<div class="cash-wallet" title="Залишок за серпень 2090 і записами після · з таблиці">');
-  expect(html).toContain('<span data-private>2 670,96 €</span><small>за серпень 2090 і записами після</small>');
-  expect(html).toContain('<span data-private>587,34 $</span><small>за серпень 2090</small>');
+  // UIP-07: the basis stays in the wallet's title instead of a line under each balance.
+  expect(html).toContain('<span class="cash-native" data-private>2 670,96 €</span>');expect(html).toContain('<span class="cash-native" data-private>587,34 $</span>');
+  expect(html).not.toContain('<small>за серпень 2090');
   // A single currency needs no parts or bar.
   const single=render({positions:[position('EUR','550000','550000',{manualEvidence:{amountMinor:'550000',origin:'owner'}})]});
   expect(single).not.toContain('class="cash-parts"');expect(single).not.toContain('class="cash-stack"');
@@ -150,16 +153,16 @@ describe('cash page',()=>{
  });
  it('totals one-off and regular cash outside the budget, lists the regular ones and the latest five one-off expenses',()=>{
   const html=render({rows:[...[1,2,3,4,5,6,7].map(n=>expense(n,`2090-09-${String(n).padStart(2,'0')}`,n===7?'UAH':'EUR')),occurrence('2090-08'),occurrence('2090-09')],recurring:[gym,{...gym,id:'synthetic-old',startDate:'2089-01-01',endMonth:'2089-12'}]});
-  expect(html).toContain('<span>01.01.2090 — 31.12.2090 · поза бюджетом</span>');
+  expect(html).toContain('<h2 id="cash-spent-title">Витрати готівкою</h2><span>поза бюджетом</span>');
   expect(html).toContain('<strong data-private><span class="ov-currency">€</span>150</strong>');
   expect(html).toContain('<div class="cash-regular"><h3>Щомісяця</h3><button type="button" class="cash-regular-row" data-cash-recurring="synthetic-gym">');
-  expect(html).toContain('SYNTHETIC зал<small><span data-private>40,00 €</span> щомісяця · з 08.2090</small></span><span class="cash-recent-value"><strong>€80,00</strong>');
+  expect(html).toContain('SYNTHETIC зал<small><span data-private>40,00 €</span> щомісяця з сер 2090</small></span><span class="cash-recent-value"><strong>€80,00</strong>');
   expect(html).not.toContain('synthetic-old');
   expect([...html.matchAll(/class="cash-recent-row" data-row="cash:synthetic-(\d)"/gu)].map(m=>m[1])).toEqual(['7','6','5','4','3']);
-  expect(html).toContain('<span class="cash-recent-date">07.09</span>');
+  expect(html).toContain('<span class="cash-recent-date">7 вер</span>');
   expect(html).toContain('<strong>€10,07</strong><small data-private>402,80 ₴</small>');
   expect(html).toContain('<span class="cash-recent-name">SYNTHETIC група</span>');expect(html).toContain('SYNTHETIC витрата 5<small>SYNTHETIC група</small>');
-  expect(html).toContain('<span>9 записів за період</span><button type="button" class="link" data-action="newRecurring">+ Щомісячна</button><button type="button" class="link" data-action="cashOperations">Усі ↗</button>');
+  expect(html).toContain('<span>9 записів</span><button type="button" class="link" data-action="newRecurring">+ Щомісячна</button><button type="button" class="link" data-action="cashOperations">Усі</button>');
   expect(html).toContain('data-action="newExpense">+ Витрата</button>');
   const empty=render({rows:[]});
   expect(empty).toContain('За цей період витрат готівкою немає.');expect(empty).not.toContain('data-action="cashOperations"');
@@ -167,16 +170,16 @@ describe('cash page',()=>{
   // A regular expense active in the period is listed even before its first occurrence there.
   const upcoming=render({rows:[],recurring:[{...gym,startDate:'2090-12-20'}]});
   expect(upcoming).toContain('data-cash-recurring="synthetic-gym"');expect(upcoming).not.toContain('витрат готівкою немає');
-  expect(render({rows:[expense(1,'2090-12-30')],asOf:'2091-01-05'})).toContain('<span class="cash-recent-date">30.12.90</span>');
+  expect(render({rows:[expense(1,'2090-12-30')],asOf:'2091-01-05'})).toContain('<span class="cash-recent-date">30 гру 2090</span>');
   for(const [count,word] of [[1,'запис'],[2,'записи'],[5,'записів'],[11,'записів'],[21,'запис'],[22,'записи']] as const)
-   expect(render({rows:Array.from({length:count},(_,n)=>expense(n,'2090-09-01'))})).toContain(`<span>${count} ${word} за період</span>`);
+   expect(render({rows:Array.from({length:count},(_,n)=>expense(n,'2090-09-01'))})).toContain(`<span>${count} ${word}</span>`);
  });
  it('charts the currency with the most observed months with its flow legend, offers the others and links currency purchases',()=>{
   const html=render({rows:[{id:'synthetic-fx',date:'2090-05-05',eur:5000,operationType:'cash_fx',excluded:true,source:'synthetic'}]});
   expect([...html.matchAll(/data-cash-currency="(\w+)" aria-pressed="(\w+)"/gu)].map(m=>m.slice(1))).toEqual([['EUR','true'],['USD','false']]);
   expect(html).toContain('<figure class="cash-trend has-flow"><div class="cash-trend-chart" data-cash-chart tabindex="0" role="img" aria-label="Залишок готівки EUR на кінець місяця і рух за місяць.');
-  expect(html).toContain('<span class="cash-legend"><span><i class="cash-swatch is-in" aria-hidden="true"></i>З рахунків</span><span><i class="cash-swatch is-recorded" aria-hidden="true"></i>Витрати</span><span><i class="cash-swatch is-unrecordedOut" aria-hidden="true"></i>Без запису</span></span>');
-  expect(html).toContain('data-action="cashFxOperations">Купівля валюти готівкою · 1 ↗</button>');
+  expect(html).toContain('<span class="cash-legend"><span><i class="cash-swatch is-in" aria-hidden="true"></i>З рахунків</span><span><i class="cash-swatch is-recorded" aria-hidden="true"></i>Витрати</span><span><i class="cash-swatch is-unrecordedOut" aria-hidden="true"></i>Без запису<span class="mw-tip" tabindex="0" role="note" aria-label="Зміна залишку, для якої немає записів" data-tip="Зміна залишку, для якої немає записів">');
+  expect(html).toContain('data-action="cashFxOperations">Купівля валюти · 1</button>');
   const usd=render({cashCurrency:'USD'});
   expect(usd).toContain('data-cash-currency="USD" aria-pressed="true"');expect(usd).toContain('aria-label="Залишок готівки USD');
   expect(usd).not.toContain('class="cash-legend"');expect(usd).not.toContain('has-flow');expect(usd).not.toContain('cashFxOperations');

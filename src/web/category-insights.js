@@ -1,10 +1,11 @@
 /* Presentation only. All monetary facts and eligibility come from the category reader. */
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const months=['січ.','лют.','бер.','квіт.','трав.','черв.','лип.','серп.','вер.','жовт.','лист.','груд.'];
+// Dates in short words like the rest of the site (UIP-01): «5 жов», «жов 2026», ranges with an en dash.
+const months=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
 const axisMonths=['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'];
 const monthLabel=m=>`${months[Number(m.slice(5,7))-1]} ${m.slice(0,4)}`;
 const dayLabel=d=>`${Number(d.slice(8))} ${months[Number(d.slice(5,7))-1]}`;
-const rangeLabel=(from,to)=>from===to?monthLabel(from):from.slice(0,4)===to.slice(0,4)?`${months[Number(from.slice(5,7))-1]} — ${monthLabel(to)}`:`${monthLabel(from)} — ${monthLabel(to)}`;
+const rangeLabel=(from,to)=>from===to?monthLabel(from):from.slice(0,4)===to.slice(0,4)?`${months[Number(from.slice(5,7))-1]} – ${monthLabel(to)}`:`${monthLabel(from)} – ${monthLabel(to)}`;
 const provider=v=>({erste:'Erste',wise:'Wise',privatbank:'ПриватБанк',monobank:'monobank',revolut:'Revolut',zen:'ZEN'})[v]??v;
 const reasons={previous_incomplete:'немає повних даних за попередній місяць',current_incomplete:'немає повних даних за цей місяць',account_scope_unknown:'не підтверджено, що звіт охоплює всі рахунки Бюджету',account_evidence_missing:'для рахунку немає датованих даних у звіті',account_evidence_stale:'дані рахунку ще не охоплюють цей місяць',day_precision_missing:'є оплата без точної дати'};
 const knownNote='Пораховано лише відомі операції за однакові дні. Вікно закінчується найранішою датою даних серед рахунків Бюджету. Повнота виписок не підтверджена.';
@@ -14,7 +15,7 @@ export function renderCategoryComparison(comparison,{money}){
  if(!comparison.available&&comparison.reason==='monthly_only')return '';
  const accounts=(comparison.limiters??[]).map(a=>`${esc(provider(a.provider))}${a.multiple?` · ${esc(a.name)} (${esc(a.currency)})`:''}`).join(', ');
  const through=comparison.limiters?.[0]?.through;
- const limiter=accounts?`<small class="ci-limiter">дані <a href="/accounts" data-page="accounts" title="Відкрити Рахунки">${accounts}</a>${through?' до '+dayLabel(through):' · дата невідома'}</small>`:'';
+ const limiter=accounts?`<small class="ci-limiter">дані <a href="/accounts" data-page="accounts" title="Відкрити Виписки">${accounts}</a>${through?' до '+dayLabel(through):' · дата невідома'}</small>`:'';
  if(!comparison.available)return `<div class="ci-comparison ci-unavailable"><span>До минулого місяця</span><strong>—</strong><small>${esc(reasons[comparison.reason]??'порівняння недоступне')}</small>${limiter}</div>`;
  const c=comparison,known=c.basis==='known_payments';
  const percent=c.percent===null?'':`<em data-private>${c.percent>0?'+':''}${c.percent.toLocaleString('uk-UA',{maximumFractionDigits:1})}%</em>`;
@@ -45,7 +46,7 @@ function chart(points,selected,money){
   return `<button type="button" class="ci-month${p.status==='partial'?' is-partial':''}${p.month===selected?' is-selected':''}" data-ci-month="${p.month}" aria-pressed="${p.month===selected}" aria-label="${esc(monthLabel(p.month))}: ${p.actual===null?'даних немає':money(p.actual,2)}, бюджет ${p.plan===null?'не задано':money(p.plan,2)}"><svg class="ci-column" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect class="ci-bar${value<0?' is-refund':''}" x="22" y="${top}" width="56" height="${p.actual===null?0:Math.max(height,0.7)}" rx="3"/>${cap>0?`<rect class="ci-cap" x="22" y="${top}" width="56" height="${cap}" rx="3"/>`:''}</svg>${p.actual===null?'<em class="ci-gap">—</em>':''}<span class="ci-month-name">${axisMonths[Number(p.month.slice(5,7))-1]}</span></button>`;
  }).join('')}</div></div>`;
 }
-export function renderCategoryInsights(data,{money,title,prefix='ci-side',inline=false,selected,open={}}){
+export function renderCategoryInsights(data,{money,title,prefix='ci-side',inline=false,selected,open={},name=r=>r.description}){
  if(!data)return '<div class="ci-pending" role="status">Завантаження історії…</div>';
  if(data.error)return '<div class="ci-pending"><p>Історію не вдалося завантажити. Операції залишаються доступними.</p><button type="button" class="link" data-action="retryCategoryInsights">Повторити</button></div>';
  // Months before the first data are outside the history, not gaps; gaps inside it stay visible.
@@ -59,7 +60,7 @@ export function renderCategoryInsights(data,{money,title,prefix='ci-side',inline
   :`<section class="ci-block ci-${kind}" aria-labelledby="${prefix}-${kind}"><h3 id="${prefix}-${kind}">${label}</h3><div class="ci-body">${body}</div></section>`;
  const range=points.length?rangeLabel(points[0].month,points.at(-1).month):'';
  const history=`<p class="ci-sub">${esc(range)}</p>${chart(points,selected,money)}<div class="ci-legend"><span><i></i>Витрати</span><span><em></em>Бюджет</span>${points.some(p=>p.excess>0)?'<span><i class="ci-excess"></i>Перевищення</span>':''}</div><p class="ci-inspection" aria-live="polite">${inspection(point,money)}</p>`;
- const payments=`<p class="ci-sub">${esc(title)}${top.partial?' · неповні дані':''}</p>${top.items.map((r,i)=>`<div class="ci-payment"><button type="button" id="${prefix}-top-${i}" class="ci-toprow" data-ci-row="${esc(r.rowId)}"><span class="ci-rank">${i+1}</span><span class="ci-topname"><b>${esc(r.description)}</b><small>${esc(dayLabel(r.date))} · ${esc(provider(r.provider))}${r.split?' · частка категорії':''}</small></span><strong data-private>${money(r.amount,2)}</strong></button>${r.findings.map(f=>`<button type="button" class="ci-topflag" data-outlier="${esc(f.id)}">Незвична сума${r.rowIds.length>1?' · окрема частина':''}</button>`).join('')}</div>`).join('')}${!top.items.length?'<p class="ci-sub">Підтверджених оплат за цей період немає.</p>':''}${top.count>3?`<div class="ci-topend"><span>Решта оплат</span><strong data-private>${money(top.remaining,2)}</strong></div>`:''}`;
+ const payments=`<p class="ci-sub">${esc(title)}${top.partial?' · неповні дані':''}</p>${top.items.map((r,i)=>`<div class="ci-payment"><button type="button" id="${prefix}-top-${i}" class="ci-toprow" data-ci-row="${esc(r.rowId)}"><span class="ci-rank">${i+1}</span><span class="ci-topname"><b>${esc(name(r))}</b><small>${esc(dayLabel(r.date))} · ${esc(provider(r.provider))}${r.split?' · частка категорії':''}</small></span><strong data-private>${money(r.amount,2)}</strong></button>${r.findings.map(f=>`<button type="button" class="ci-topflag" data-outlier="${esc(f.id)}">незвична${r.rowIds.length>1?' · окрема частина':''}</button>`).join('')}</div>`).join('')}${!top.items.length?'<p class="ci-sub">Підтверджених оплат за цей період немає.</p>':''}${top.count>3?`<div class="ci-topend"><span>Решта оплат</span><strong data-private>${money(top.remaining,2)}</strong></div>`:''}`;
  return `<div class="ci-blocks${inline?' ci-inline':''}">${block('history','Витрати по місяцях',history)}${block('top','Найбільші оплати',payments)}</div>`;
 }
 export function mountCategoryInsights(root,data,{money,onSelect,onDisclosure,onOpen}){
