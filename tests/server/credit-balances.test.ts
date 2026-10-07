@@ -38,6 +38,21 @@ it('rejects incompatible closing evidence and never extrapolates an old limit',(
  const x=fixture();x.statement.closingMinor='4001';const p=projectCreditBalances(x.entries,x.proofs,[x.statement],x.changes);
  expect(p.byEntry.size).toBe(0);expect(p.unavailableSnapshots.size).toBe(4);
 });
+it('retains the proved statement period when later balances have no compatible credit header',()=>{
+ const x=fixture(),later=entry('later','-200',8);
+ const p=projectCreditBalances([...x.entries,later],[...x.proofs,proof(later,'3800'),{...proof(later,'3801'),id:'later-conflict'}],[x.statement],x.changes);
+ expect(p.byEntry.get('b')?.netMinor).toBe('-1500');expect(p.byEntry.get('d')?.netMinor).toBe('-1000');
+ expect(p.byEntry.has('later')).toBe(false);
+ expect(p.blockedOpeningAccounts.has('synthetic-card')).toBe(false);
+ for(const id of ['proof:later','later-conflict'])expect(p.unavailableSnapshots.has(id)).toBe(true);
+ expect(p.snapshots).toHaveLength(4);
+});
+it('does not derive an opening across entries preceding the available credit context',()=>{
+ const x=fixture(),before=entry('before','500',0,{occurredAt:'2098-12-31T12:00:00'});
+ const p=projectCreditBalances([before,...x.entries],[proof(before,'9000'),...x.proofs],[x.statement],x.changes);
+ expect(p.byEntry.get('d')?.netMinor).toBe('-1000');expect(p.byEntry.has('before')).toBe(false);
+ expect(p.blockedOpeningAccounts.has('synthetic-card')).toBe(true);
+});
 it('requires the header debt to agree with the closing available balance and limit',()=>{
  const x=fixture();x.statement.debtMinor='999';const p=projectCreditBalances(x.entries,x.proofs,[x.statement],x.changes);
  expect(p.byEntry.size).toBe(0);expect(p.blockedOpeningAccounts.has('synthetic-card')).toBe(true);

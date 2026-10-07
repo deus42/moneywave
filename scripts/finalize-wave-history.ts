@@ -8,6 +8,7 @@ import {ValuationService} from '../src/server/fx/valuation-service';
 import {WorkspaceStore,ledgerFingerprint} from '../src/server/workspace/store';
 import {reportSchema,stateSchema,isCashflowRow} from '../src/server/workspace/model';
 import Decimal from 'decimal.js';
+import {projectWaveReimbursements} from '../src/server/workspace/wave-reimbursements';
 
 /** Reconcile the saved spending projection with explicit history corrections; retain edits/IDs. */
 async function main(){
@@ -34,13 +35,7 @@ async function main(){
    row.sourceRefs.push({source:'canonical_statement',ledgerEntryId:e.id,sourceRecordId:e.sourceId,parser:e.parser,row:e.sourceRow});bound++;
   }
   for(const e of zen){if(claimed.has(e.id)||report.rows.some(r=>r.id===e.id)||e.date<report.coverage.start||e.date>report.coverage.end)continue;report.rows.push({id:e.id,date:e.date,eur:-Number(e.minor),group:'Інше',description:e.description,provider:'zen',source:'ledger',sourceRefs:[{sourceRecordId:e.sourceId,parser:e.parser,row:e.sourceRow}],nativeMinor:e.minor,nativeEur:Number(e.minor),currency:'EUR',excluded:false,unresolved:true});added++;}
-  for(const e of canonical){
-   if(!e.refundReportRowId||report.rows.some(r=>r.id===e.id))continue;
-   const purchase=report.rows.filter(r=>r.id===e.refundReportRowId);
-   if(purchase.length!==1||purchase[0]!.eur<=0||e.provider!=='revolut'||BigInt(e.minor)<=0n||e.currency!=='EUR'||e.date<report.coverage.start||e.date>report.coverage.end)throw new Error('WAVE_REIMBURSEMENT_LINK_INVALID');
-   report.rows.push({id:e.id,date:e.date,eur:-Number(e.minor),group:purchase[0]!.group,description:'Компенсація спільної витрати',provider:'revolut',source:'ledger',sourceRefs:[{source:'canonical_statement',ledgerEntryId:e.id,sourceRecordId:e.sourceId,parser:e.parser,row:e.sourceRow}],nativeMinor:e.minor,nativeEur:Number(e.minor),currency:'EUR',purchaseId:purchase[0]!.id,excluded:false,unresolved:false});
-   reimbursements++;
-  }
+  reimbursements=projectWaveReimbursements(report,canonical);
   for(const e of canonical){
    if(e.parserVersion!=='revolut-consolidated@1'||e.date<'2026-09-01'||e.direction!=='debit'||e.groupId||BigInt(e.minor)>=0n||e.currency!=='EUR'||report.rows.some(r=>r.id===e.id)||e.date<report.coverage.start||e.date>report.coverage.end)continue;
    report.rows.push({id:e.id,date:e.date,eur:-Number(e.minor),group:'Інше',description:e.description,provider:'revolut',source:'ledger',sourceRefs:[{source:'canonical_statement',ledgerEntryId:e.id,sourceRecordId:e.sourceId,parser:e.parser,row:e.sourceRow}],nativeMinor:e.minor,nativeEur:Number(e.minor),currency:'EUR',excluded:false,unresolved:true});
@@ -69,7 +64,7 @@ async function main(){
   for(const e of zen.filter(e=>claimed.has(e.id)||e.date>=report.coverage.start&&e.date<=report.coverage.end)){const rows=after.report.rows.filter(r=>r.id===e.id||r.sourceRefs.some(s=>s.ledgerEntryId===e.id));if(rows.length!==1||rows[0]!.eur!==-Number(e.minor))throw new Error('ZEN_PROJECTION_READBACK');}
   for(const e of canonical.filter(e=>e.refundReportRowId||e.parserVersion==='revolut-consolidated@1'&&e.date>='2026-09-01'&&BigInt(e.minor)<0n&&e.currency==='EUR')){
    const row=after.report.rows.find(r=>r.id===e.id);
-   if(!row||row.eur!==-Number(e.minor)||e.refundReportRowId&&row.purchaseId!==e.refundReportRowId)throw new Error('REVOLUT_PROJECTION_READBACK');
+   if(!row||row.eur!==-Number(e.currency==='EUR'?e.minor:e.eur)||e.refundReportRowId&&row.purchaseId!==e.refundReportRowId)throw new Error('REVOLUT_PROJECTION_READBACK');
   }
   if(JSON.stringify(after.state.collections)!==JSON.stringify(before.state.collections)||JSON.stringify(after.state.budgets)!==JSON.stringify(before.state.budgets)||JSON.stringify(after.report.brokerage)!==JSON.stringify(before.report.brokerage)||JSON.stringify(after.report.nearLedger)!==JSON.stringify(before.report.nearLedger))throw new Error('WAVE_PROJECTION_SCOPE');
   process.stdout.write('wave_finalize_readback PASS\n');

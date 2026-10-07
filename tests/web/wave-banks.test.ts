@@ -17,6 +17,11 @@ const fixture=():WavesView=>{
 const read=(expression:string,data=fixture(),extra:Record<string,unknown>={})=>invoke('const model=bankWaveModel(data,"erste");'+expression,{data,...extra});
 
 describe('complete bank Waves (WAV-29)',()=>{
+ it('labels statement card debits, owner settlements and exchanges without unknown counterparties',()=>{
+  const d=fixture();d.entries=d.entries.filter(e=>e.id!=='purchase');
+  for(const e of [entry('card','-901',{kind:'unclassified'}),entry('settlement','17',{purpose:'personal_settlement',description:'from SYNTHETIC payer'}),entry('exchange','23',{purpose:'personal_settlement',description:'Exchanged to EUR'}),entry('unpaired-own','55',{transferLike:true,purpose:'own_transfer',counterpartyAccountId:'synthetic-wise'})]){d.entries.push(e);d.accountEntryIds!.push(e.id);}
+  expect(read('Object.fromEntries(model.entries.map(e=>[e.id,e.peer.label]))',d)).toMatchObject({card:'Витрати',settlement:'SYNTHETIC payer',exchange:'Обмін валют','unpaired-own':'Wise'});
+ });
  it('includes every dated credit and debit exactly once, independently of transfer graph membership',()=>{
   const data=fixture(),before=structuredClone(data);
   expect(read('model.entries.map(e=>e.id).sort()',data)).toEqual(['cash','fee','interest','purchase','refund','transfer','unvalued','usd-in']);

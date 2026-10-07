@@ -21,6 +21,31 @@ beforeEach(async()=>{root=await mkdtemp(join(tmpdir(),'moneywave-waves-'));db=aw
 afterEach(async()=>{await db.close();await rm(root,{recursive:true,force:true});});
 
 describe('complete Waves read model',()=>{
+ it('uses explicit merchant evidence when a later import is absent from the saved report, preserving transfer priority',async()=>{
+  await db.run("INSERT INTO import_artifacts(id,sha256,encrypted_bytes,size_bytes,parser_kind,parser_version) VALUES('merchant-artifact',?,X'01',1,'synthetic','1')",['7'.repeat(64)]);
+  await db.run("INSERT INTO import_batches(id,artifact_id,status,row_count) VALUES('merchant-batch','merchant-artifact','committed',4)");
+  const cases=[['merchant',{sourceCategory:'Цифрові товари'}],['mcc-merchant',{mcc:'5734'}],['p2p-priority',{sourceCategory:'Цифрові товари',mcc:'4829'}],['unclassified-unknown',{}]] as const;
+  for(const [i,[id,metadata]] of cases.entries()){
+   await entry(id,'a','-18000','unclassified',undefined,'EUR','SYNTHETIC '+id);
+   await db.run("INSERT INTO source_records(id,batch_id,source_row_number,dedupe_fingerprint,row_state,source_metadata_json) VALUES(?,?,?,?, 'posted', ?)",[id+'-source','merchant-batch',i+1,String(i+2).repeat(64),JSON.stringify(metadata)]);
+   await db.run("INSERT INTO transaction_evidence(id,ledger_entry_id,source_record_id,observed_amount_minor,observed_currency,observed_direction) VALUES(?,?,?,-18000,'EUR','debit')",[id+'-evidence',id,id+'-source']);
+  }
+  const before=await db.all('SELECT * FROM ledger_entries'),result=await read();
+  expect(result.mapping?.unresolvedTransfers.map(x=>x.entryId).sort()).toEqual(['p2p-priority','unclassified-unknown']);
+  expect(await db.all('SELECT * FROM ledger_entries')).toEqual(before);
+ });
+ it('discloses an owner salary origin of an uncovered debit without minting income or removing the funding gap',async()=>{
+  await db.run("UPDATE accounts SET owner_scope='SOLE_PROPRIETOR' WHERE id='a'");
+  await entry('salary-draw','a','-7000','transfer_out');await entry('salary-received','b','7000','transfer_in');await group('salary-route',['salary-draw','salary-received']);
+  await db.run("INSERT INTO import_artifacts(id,sha256,encrypted_bytes,size_bytes,parser_kind,parser_version) VALUES('salary-artifact',?,X'01',1,'synthetic','1')",['8'.repeat(64)]);
+  await db.run("INSERT INTO import_batches(id,artifact_id,status,row_count) VALUES('salary-batch','salary-artifact','committed',1)");
+  await db.run("INSERT INTO source_records(id,batch_id,source_row_number,dedupe_fingerprint,row_state,source_metadata_json) VALUES('salary-source','salary-batch',1,?,'posted',?)",['9'.repeat(64),JSON.stringify({waveFundingOrigin:'SYNTHETIC salary',waveFundingProvenance:'owner_confirmed',waveFundingMissing:'SYNTHETIC incoming statement absent',wavePurpose:'own_transfer'})]);
+  await db.run("INSERT INTO transaction_evidence(id,ledger_entry_id,source_record_id,observed_amount_minor,observed_currency,observed_direction) VALUES('salary-evidence','salary-draw','salary-source',-7000,'EUR','debit')");
+  const result=await read(),gap=result.flow!.roots.find(r=>r.id.startsWith('gap:'))!;
+  expect(gap).toMatchObject({kind:'unknown',amountMinor:'7000',label:'SYNTHETIC salary · поза покриттям виписки',provenance:'owner_confirmed_missing_statement',missing:'SYNTHETIC incoming statement absent'});
+  expect(result.flow!.totals.sourceEurMinor).toBe('0');expect(result.mapping?.unresolvedTransfers).toEqual([]);expect(result.mapping?.status).toBe('needs_evidence');
+  expect(result.entries.find(e=>e.id==='salary-draw')).toMatchObject({purpose:'own_transfer',fundingOrigin:'SYNTHETIC salary'});
+ });
  it('retains every canonical foreign-bank entry for account tabs without adding synthetic cash or Ukrainian-bank activity',async()=>{
   for(const provider of ['wise','revolut','erste','zen']){
    await db.run('INSERT OR IGNORE INTO providers(id,code,display_name) VALUES(?,?,?)',[provider,provider,'SYNTHETIC '+provider]);

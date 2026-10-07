@@ -37,6 +37,7 @@ export interface WaveEntry {
  declaredDestination?:'cash';
  cashIntent?:'exchange';
  financing?:'statement_credit';financingEvidence?:string;
+ fundingOrigin?:string;fundingMissing?:string;
  occurredAt?:string;sourceOrder?:number;origin?:string;provenance?:string;missing?:string;purpose?:string;ownerDate?:string;ownerMoney?:{currency:string;sentMinor:string;receivedMinor:string};
 }
 export interface WaveFundingCandidate {accountId:string;entryIds:string[];days:number}
@@ -155,6 +156,7 @@ export class WorkspaceWavesReader {
   const entries:WaveEntry[]=raw.map(row=>{
    const {sourceCategory,mcc,...entry}=row,ownSources=sourcesById.get(row.id)??[],money=ownSources.filter(s=>s.minor!==null||s.currency!==null);
    const meta=Object.assign({},...ownSources.map(s=>JSON.parse(s.metadata))) as Record<string,string>;
+   if(meta.waveFundingProvenance==='owner_confirmed'&&meta.waveFundingOrigin){entry.fundingOrigin=meta.waveFundingOrigin;entry.fundingMissing=meta.waveFundingMissing;}
    const sourceConflict=money.some(s=>s.minor===null||!s.currency||BigInt(s.minor)===0n)||new Set(money.map(s=>`${s.currency}:${s.minor===null?'':abs(BigInt(s.minor))}`)).size>1;
    const sourceMoney=!sourceConflict&&money.length?{minor:abs(BigInt(money[0]!.minor!)).toString(),currency:money[0]!.currency!}:null;
    const signal={direction:row.direction,mcc,description:`${sourceCategory??''} ${row.description}`};
@@ -164,7 +166,9 @@ export class WorkspaceWavesReader {
    const explicitMovement=operation==='cash_fx'||operation==='fx'||operation==='excluded'||Boolean(reportRow?.excluded);
    const establishedFinal=Boolean(reportRow&&!reportRow.excluded&&finalPaymentGroups.has(reportRow.group))||(!reportRow&&(finalPatterns.get(finalPattern(row))??0)>=3);
    const statementTransfer=!establishedFinal&&(sourceCategory==='Перекази'||mcc==='4829'||(meta.statementCategory==='transfer'&&(!reportRow||reportRow.excluded)));
-   const correctedExpense=Boolean(correction&&(correction.operationType==='expense'||correction.excluded===false))||Boolean(reportRow&&!reportRow.excluded&&!explicitMovement&&!statementTransfer);
+   const merchantEvidence=/^Card payment$/iu.test(meta.providerType??'')||sourceCategory==='Merchant'||['Авто','Супермаркети та продукти','Платежі до бюджету','Цифрові товари','Ресторани, кафе, бари','Готелі','АЗС'].includes(sourceCategory??'')||/^\d{4}$/u.test(mcc??'')&&!/^(?:4829|60\d\d|65\d\d)$/u.test(mcc!);
+   const terminalPayment=row.direction==='debit'&&merchantEvidence&&!row.groupId&&!explicitMovement&&!statementTransfer&&!cashSignal&&!hasFxSignal(signal.description)&&meta.wavePurpose!=='cash_fx';
+   const correctedExpense=terminalPayment||Boolean(correction&&(correction.operationType==='expense'||correction.excluded===false))||Boolean(reportRow&&!reportRow.excluded&&!explicitMovement&&!statementTransfer);
    const transferLike=meta.wavePresentation==='account_detail'?false:meta.wavePurpose==='cash_fx'?true:!correctedExpense&&(explicitMovement||statementTransfer||(!expenseKinds.has(row.kind)&&!hasMobileTopUpSignal(signal.description)&&!hasMerchantFxPaymentSignal(signal.description)&&(transferKinds.has(row.kind)||hasTransferSignal(signal.description)||hasExternalAccountTransferSignal(signal.description)||(hasFxSignal(signal.description)&&!hasMerchantFxPaymentSignal(signal.description))||cashSignal!==null||row.kind==='unclassified'||(row.kind==='personal_income'&&row.direction==='credit'))));
    const creditKind=row.direction==='credit'&&(meta.wavePurpose==='refund'||/refund/iu.test(meta.providerType??'')||/^(?:Refund from|Скасування\.|ПОВЕРНЕННЯ КОШТІВ)/iu.test(entry.description)||(/Temporary Hold/iu.test(entry.description)&&meta.detailsType==='CARD'))?'refund':row.direction==='credit'&&meta.statementCategory==='interest'?'income':row.direction==='credit'&&!explicitMovement?(correctedExpense?'refund':row.kind==='business_income'?'income':statementTransfer?null:expenseKinds.has(row.kind)?'refund':null):null;
    const fees=[...new Set(ownSources.flatMap(s=>{const m=JSON.parse(s.metadata);return /^\d+$/u.test(String(m.explicitFeeMinor))&&BigInt(m.explicitFeeMinor)>0n&&m.explicitFeeCurrency?[JSON.stringify({minor:m.explicitFeeMinor,currency:m.explicitFeeCurrency})]:[];}))];
@@ -257,15 +261,17 @@ export class WorkspaceWavesReader {
   for(const r of flow.roots.filter(r=>r.id.startsWith('gap:'))){
    r.entryIds.forEach(id=>retained.add(id));
    const a=accountMap.get(r.accountId);if(a?.scope==='SOLE_PROPRIETOR'){const journal=entries.filter(e=>e.accountId===a.id&&e.date&&e.sources.some(s=>s.parser==='privat_fop_journal')).map(e=>e.date!).sort();if(journal.length&&r.date&&(r.date<journal[0]!||r.date>journal.at(-1)!)){r.label='Приват ФОП · поза покриттям виписки';r.provenance='statement_coverage_gap';r.missing=`Операція відома; журнал ФОП покриває ${journal[0]} — ${journal.at(-1)}, а це списання поза його межами`;}}
+   const origin=entries.find(e=>r.entryIds.includes(e.id)&&e.direction==='debit'&&e.fundingOrigin);
+   if(origin){r.label=origin.fundingOrigin!+' · поза покриттям виписки';r.provenance='owner_confirmed_missing_statement';r.missing=origin.fundingMissing??r.missing;}
   }
   for(const r of flow.repayments??[])retained.add(r.entryId);
   const estimatedFlow=estimateCashLineage([...entries,...cashConsumption],accounts,routes,flow,range,openings,ownerRates,policies.get('cash'));
   const cashReconstruction=reconstructCash(entries,accounts,estimatedFlow,allCash,policies.get('cash'));
-  if(estimatedFlow)for(const r of estimatedFlow.flow.roots){const known=flow.roots.find(x=>x.id===r.id);if(known?.provenance==='statement_coverage_gap')Object.assign(r,{label:known.label,provenance:known.provenance,missing:known.missing});}
+  if(estimatedFlow)for(const r of estimatedFlow.flow.roots){const known=flow.roots.find(x=>x.id===r.id);if(known&&['statement_coverage_gap','owner_confirmed_missing_statement'].includes(known.provenance))Object.assign(r,{label:known.label,provenance:known.provenance,missing:known.missing});}
   const bankProviders=new Set(['wise','revolut','erste','zen']);
   const accountEntryIds=raw.filter(e=>bankProviders.has(accountMap.get(e.accountId)?.provider??'')).map(e=>e.id);
   const accountEntries=new Set(accountEntryIds);
-  const kept=[...entries,...cashConsumption].filter(e=>retained.has(e.id)||e.presentation==='account_detail'||accountEntries.has(e.id));
+  const kept=[...entries,...cashConsumption].filter(e=>retained.has(e.id)||e.presentation==='account_detail'||accountEntries.has(e.id)||e.fundingOrigin);
   const visibleRange=includeUndated?{from:[...entries.flatMap(e=>e.date?[e.date]:[]),...observations.map(o=>o.period+'-01')].sort()[0]??today,to:range.to}:range;
   routes.sort((a,b)=>{const latest=(r:WaveRoute)=>r.entryIds.map(id=>entryMap.get(id)?.date??'').sort().at(-1)??'';return latest(b).localeCompare(latest(a))||a.id.localeCompare(b.id);});
   const bankCoverage=[...new Set(raw.map(e=>accountMap.get(e.accountId)?.provider).filter((p):p is string=>!!p&&p!=='cash'))].map(provider=>{const es=raw.filter(e=>accountMap.get(e.accountId)?.provider===provider),dates=es.flatMap(e=>e.date?[e.date]:[]).sort();return {kind:provider,from:dates[0]??'',to:dates.at(-1)??'',records:es.length,flows:entries.filter(e=>accountMap.get(e.accountId)?.provider===provider&&(e.direction==='credit'||e.transferLike)).length,status:'available_statements'};});

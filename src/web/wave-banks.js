@@ -24,10 +24,16 @@ export function bankWaveModel(data,provider){
   if(peers.length)return {key:'accounts:'+peers.map(a=>a.id).sort().join(','),label:[...new Set(peers.map(a=>names[a.provider]??a.name))].join(' + ')};
   if(e.origin)return {key:'origin:'+e.origin,label:e.origin};
   if(e.counterpartyProvider)return {key:'provider:'+e.counterpartyProvider,label:names[e.counterpartyProvider]??e.counterpartyProvider};
+  if(e.counterpartyAccountId&&allAccounts.has(e.counterpartyAccountId)){const a=allAccounts.get(e.counterpartyAccountId);return {key:'accounts:'+a.id,label:names[a.provider]??a.name};}
   if(e.counterpartyName)return {key:'named:'+e.counterpartyName,label:e.counterpartyName};
   if(e.purpose==='compensation')return {key:'compensation',label:'Компенсації'};
   if(e.purpose==='account_adjustment')return {key:'adjustment',label:'Відсотки й коригування'};
-  if(!e.transferLike&&e.direction==='debit'&&e.kind==='terminal_personal_expense')return {key:'spending',label:'Витрати'};
+  if(e.purpose==='personal_settlement'){
+   if(/^Exchanged to\b/iu.test(e.description))return {key:'exchange',label:'Обмін валют'};
+   const source=/^from\s+(.{1,120})$/iu.exec(e.description.trim());
+   return source?{key:'settlement:'+source[1],label:source[1]}:{key:'settlement',label:'Особисті розрахунки'};
+  }
+  if(!e.transferLike&&e.direction==='debit')return {key:'spending',label:'Витрати'};
   return {key:e.direction==='credit'?'unknown-in':'unknown-out',label:e.direction==='credit'?'Невідоме джерело':'Отримувача не зіставлено'};
  };
  const seen=new Set(),entries=data.entries.filter(e=>ids.has(e.id)&&own.has(e.accountId)&&!e.pending&&e.date&&e.date>=data.range.from&&e.date<=data.range.to&&!seen.has(e.id)&&seen.add(e.id))

@@ -43,21 +43,25 @@ export function projectCreditBalances(entries:BalanceEntry[],proofs:BalanceProof
     const es=entries.filter(e=>e.accountId===accountId&&!neutral.has(e.id)).sort(order),index=new Map(es.map((e,i)=>[e.id,i]));
     const sums=[0n];for(const e of es)sums.push(sums.at(-1)!+BigInt(e.amountMinor));
     const raw=proofs.filter(p=>p.accountId===accountId&&!neutral.has(p.entryId??''));
+    const context=statements.filter(s=>s.accountId===accountId).sort((a,b)=>b.to.localeCompare(a.to)||b.observedAt.localeCompare(a.observedAt))[0];
+    const bounded=es[0]?.provider==='monobank'&&context;
+    const covered=(p:BalanceProof)=>!bounded||p.date.slice(0,10)>=context.from&&p.date.slice(0,10)<=context.to;
+    if(bounded&&es.some(e=>e.occurredAt.slice(0,10)<context.from))result.blockedOpeningAccounts.add(accountId);
+    for(const p of raw)if(!covered(p))result.unavailableSnapshots.add(p.id);
     const indexed=raw.filter(p=>p.entryId&&index.has(p.entryId)).sort((a,b)=>index.get(a.entryId!)!-index.get(b.entryId!)!);
     const unique:BalanceProof[]=[];
-    for(const p of indexed){const last=unique.at(-1);if(last?.entryId===p.entryId){if(last.minor!==p.minor){indexed.filter(v=>v.entryId===p.entryId).forEach(v=>result.unavailableSnapshots.add(v.id));result.blockedOpeningAccounts.add(accountId);}continue;}unique.push(p);}
+    for(const p of indexed){const last=unique.at(-1);if(last?.entryId===p.entryId){if(last.minor!==p.minor){indexed.filter(v=>v.entryId===p.entryId).forEach(v=>result.unavailableSnapshots.add(v.id));if(covered(p))result.blockedOpeningAccounts.add(accountId);}continue;}unique.push(p);}
     const net=new Map<string,{value:bigint;limit:bigint|null;sourceIds:string[]}>();
-    const context=statements.filter(s=>s.accountId===accountId).sort((a,b)=>b.to.localeCompare(a.to)||b.observedAt.localeCompare(a.observedAt))[0];
     if(es[0]?.provider==='monobank'&&context){
-      const last=unique.at(-1);
+      const period=unique.filter(covered),last=period.at(-1);
       const closingNet=BigInt(context.closingMinor)-BigInt(context.limitMinor),closingDebt=closingNet<0n?-closingNet:0n;
       // An old limit cannot explain a newer balance or an incompatible statement close.
       if(!last||last.minor!==context.closingMinor||context.debtMinor!==null&&BigInt(context.debtMinor)!==closingDebt||last.date.slice(0,10)>context.to||context.observedAt<context.to||Date.parse(context.observedAt)-Date.parse(context.to)>86400000){
         raw.forEach(p=>result.unavailableSnapshots.add(p.id));result.blockedOpeningAccounts.add(accountId);
       }else{
         let limit=BigInt(context.limitMinor),valid=limit>=0n;
-        for(let i=unique.length-1;i>=0;i--){
-          const p=unique[i]!,next=unique[i+1];
+        for(let i=period.length-1;i>=0;i--){
+          const p=period[i]!,next=period[i+1];
           if(result.unavailableSnapshots.has(p.id))valid=false;
           if(next&&valid){
             const difference=BigInt(next.minor)-BigInt(p.minor)-(sums[index.get(next.entryId!)!+1]!-sums[index.get(p.entryId!)!+1]!);
