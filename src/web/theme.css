@@ -128,7 +128,6 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .mw-networth .ov-parts>button,.mw-networth .ov-parts>.ov-crypto-group>button[data-action=crypto]{flex-direction:row;align-items:baseline;gap:6px}
 .mw-networth .ov-parts span{font-size:13px;color:var(--mw-ink-2)}
 .mw-networth .ov-parts strong{font-size:14px;font-weight:600;letter-spacing:0}
-.mw-networth .ov-parts button.crypto-refresh{width:28px;height:28px;flex-basis:28px;margin-bottom:-6px;border-radius:var(--mw-r-ctl)}
 .mw-networth .capital-card-overview{margin-top:12px}
 .mw-networth .capital-card-overview .capital-chart{height:250px}
 .mw-networth>.capital-failed{margin-top:16px}

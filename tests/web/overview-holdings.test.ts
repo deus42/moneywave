@@ -15,12 +15,12 @@ function render(){
   crypto:[{chain:'near',eurMinor:'2000000',market:{capturedAt:'2090-09-19T08:00:00Z'},observedAt:'2090-09-18T08:00:00Z'},{chain:'ethereum',eurMinor:'100000',historical:{quantityBasis:'unknown'},observedAt:'2090-09-18T08:00:00Z'}],
   cryptoMinor:'2100000',
  };
- const summary=runInNewContext(['esc','euro','shortMonths','date','providerNames','prettyProvider','cryptoValued','byValue'].map(line).join('\n')+'\n'+holdings+'\ncapitalHoldings(capital)',{capital,monogram,cryptoRefreshButton:()=>'<button class="crypto-refresh"></button>'}) as Summary;
+ const summary=runInNewContext(['esc','euro','shortMonths','date','providerNames','prettyProvider','cryptoValued','byValue'].map(line).join('\n')+'\n'+holdings+'\ncapitalHoldings(capital)',{capital,monogram}) as Summary;
  // Intl groups thousands with a no-break space; compare with plain spaces.
  return Object.fromEntries(Object.entries(summary).map(([key,value])=>[key,value.replace(/[\u00a0\u202f]/gu,' ')])) as Summary;
 }
 const row=(html:string,name:string)=>html.split('<button class="ov-holding"').find(part=>part.includes(`<span class="ov-holding-title">${name}</span>`))!;
-const placeholder=(state:string)=>runInNewContext(source.slice(source.indexOf('function historyPlaceholder('),source.indexOf('function cryptoRefreshButton('))+`\nhistoryPlaceholder(${JSON.stringify(state)})`,{}) as string;
+const placeholder=(state:string)=>runInNewContext(source.slice(source.indexOf('function historyPlaceholder('),source.indexOf('function cryptoRefreshState('))+`\nhistoryPlaceholder(${JSON.stringify(state)})`,{}) as string;
 
 describe('overview history placeholder',()=>{
  it('holds the chart place inside the Net Worth block with a skeleton and one status line while capital history loads (UIN-04)',()=>{
@@ -50,17 +50,17 @@ describe('overview holdings',()=>{
   expect(row(list,'NEAR')).toContain('<span class="mw-mono k-c0" aria-hidden="true">N</span>');expect(row(list,'Ethereum')).toContain('>Ξ</span>');
   expect(bar).toContain('<rect class="k-b2"');expect(bar).not.toContain('k-cash');
  });
- it('summarises cash, IBKR and crypto above the allocation bar, keeping their detail links and the price refresh',()=>{
+ it('summarises cash, IBKR and crypto above the allocation bar with their detail links; prices refresh from the header (owner, 2026-10-08)',()=>{
   const {groups}=render();
   expect(groups).toContain('<button data-action="accounts" class="ov-group-cash"><span>Гроші</span><strong data-account-total>€17 700</strong></button>');
   expect(groups).toContain('<button class="ov-group-ibkr" data-provider="Interactive Brokers"><span>IBKR</span><strong>€75</strong></button>');
-  expect(groups).toContain('<button data-action="crypto"><span>Крипто</span><strong>€21 000</strong></button><button class="crypto-refresh"></button>');
+  expect(groups).toContain('<div class="ov-crypto-group"><button data-action="crypto"><span>Крипто</span><strong>€21 000</strong></button></div>');expect(groups).not.toContain('crypto-refresh');
  });
- it('keeps the price refresh a centred round button instead of stacking it like the crypto link',()=>{
+ it('stacks the crypto link like the others, with no refresh button beside it (owner, 2026-10-08)',()=>{
   const css=readFileSync('src/web/style.css','utf8');
   expect(css).toContain('.ov-parts>.ov-crypto-group>button[data-action=crypto]{display:flex;flex-direction:column;');
   expect(css).not.toContain('.ov-parts>.ov-crypto-group>button{');
-  expect(css).toContain('.ov-parts button.crypto-refresh{display:inline-flex;align-items:center;justify-content:center;');
+  expect(css).not.toContain('.ov-parts button.crypto-refresh');expect(source).not.toContain('cryptoRefreshButton');
  });
  it('keeps the provider key for detail, flags partial valuation and shortens crypto provenance',()=>{
   const {list}=render();

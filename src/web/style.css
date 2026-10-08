@@ -1745,10 +1745,6 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 .ov-parts .ov-crypto-group span::before{background:var(--ov-c0)}
 .ov-parts strong{font-size:var(--amount);font-weight:650;letter-spacing:-.5px;line-height:1.15;font-variant-numeric:tabular-nums}
 .ov-parts>button:hover span,.ov-parts>.ov-crypto-group>button[data-action=crypto]:hover span{color:var(--green)}
-.ov-parts button.crypto-refresh{display:inline-flex;align-items:center;justify-content:center;flex:0 0 30px;width:30px;height:30px;padding:0;margin-bottom:calc(var(--amount) * .575 - 15px);border:1px solid #d9e4dd;background:#fff;color:var(--muted);box-shadow:0 1px 2px rgba(24,57,66,.06)}
-.ov-parts button.crypto-refresh svg{width:16px;height:16px;stroke-width:1.8}
-.ov-parts button.crypto-refresh:hover,.ov-parts button.crypto-refresh.is-loading{border-color:#bcd5c8;background:var(--ov-card-soft);color:var(--green)}
-@media(pointer:coarse){.ov-parts button.crypto-refresh{flex-basis:36px;width:36px;height:36px;margin-bottom:calc(var(--amount) * .575 - 18px)}}
 .ov-dashboard .ov-alloc,.ov-dashboard .ov-flowbar{display:block;height:12px;margin:0}
 .ov-dashboard .ov-alloc rect,.ov-dashboard .ov-flowbar rect{stroke:#fff}
 .ov-capital .ov-holdings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px}
