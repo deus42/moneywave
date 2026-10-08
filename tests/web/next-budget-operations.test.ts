@@ -73,4 +73,12 @@ describe('Operations rows and summary (UIN-03, UIN-06)',()=>{
   expect(theme).toMatch(/\.has-record-panel #detail-page\.record-panel\{top:auto;bottom:0;height:auto;max-height:88vh;/u);
   expect(theme).toContain('.has-record-panel .app::after{content:"";position:fixed;inset:0;z-index:79;');expect(theme).toContain('body.has-record-panel .app-header .nav{display:none}');
  });
+ it('keeps the operation name readable: a note tag shortens first, then the account column (QA, 2026-10-07)',()=>{
+  expect(theme).toContain('.tx-main>.mw-tag{display:block;flex:0 1000 auto;min-width:4.5em;overflow:hidden;line-height:20px;text-overflow:ellipsis}');
+  expect(theme).toContain('.tx-meta{display:block;flex:0 1 112px;min-width:56px;margin:0 0 0 auto;');
+  // A phone category view stacks the row, where a flex basis would become a height.
+  expect(theme).toContain(' .tx-list.no-cat .tx-meta{display:block;flex:none;width:auto;margin:0;font-size:12.5px}');
+  // The trip tag carries its full name in the title for the shortened case.
+  expect(source).toContain('r.trip?`<span class="mw-tag" title="Поїздка: ${esc(r.trip)}">${esc(r.trip)}</span>`');
+ });
 });

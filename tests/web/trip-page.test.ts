@@ -105,3 +105,16 @@ describe('open trip in tab memory',()=>{
   expect(navigation).not.toContain('openCollection');
  });
 });
+
+describe('trip dates (COL-01, QA 2026-10-07)',()=>{
+ const line=source.split('\n').find(l=>l.startsWith('function collectionDates('))!;
+ const {collectionDates}=runInNewContext(line+'\n({collectionDates})',{}) as {collectionDates:(form:object)=>void};
+ const form=(start:string,end:string)=>{const messages:string[]=[];const f={elements:{start:{value:start},end:{value:end,min:'',setCustomValidity:(m:string)=>messages.push(m)}}};return {f,messages};};
+ it('marks an end before the start on the field before sending, and keeps the picker from offering earlier days',()=>{
+  const reversed=form('2090-08-10','2090-08-01');collectionDates(reversed.f);
+  expect(reversed.f.elements.end.min).toBe('2090-08-10');expect(reversed.messages).toEqual(['Дата завершення раніше за початок. Вибери пізнішу дату.']);
+  for(const [start,end] of [['2090-08-01','2090-08-01'],['2090-08-01','2090-08-05'],['','2090-08-05'],['2090-08-01','']]){const ok=form(start,end);collectionDates(ok.f);expect(ok.messages).toEqual(['']);}
+  expect(source).toContain('<input name="end" type="date" value="${c.end}" min="${c.start}" required>');
+  expect(source).toContain("['start','end'].includes(event.target.name)){collectionDates(event.target.form);");
+ });
+});

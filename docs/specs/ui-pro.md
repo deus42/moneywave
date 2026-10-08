@@ -65,6 +65,7 @@ Status: steps 2–3 (released together with the Overview and Budget composition,
 - A white sticky bar with a hairline.
 - The brand, then the five chapters as text tabs; the current one has a 2 px brand underline (`aria-current` unchanged).
 - The period control is an outlined button with its steppers.
+- The period picker stays on screen at every width (QA, 2026-10-07): from 1024 px it opens in two columns under the trigger; on tablets (701–1023 px) in one column under the trigger; on phones at full width under the header.
 - Then «Виписки» with its icon, the edit history and the privacy button.
 - The ticker is one thin line: quotes in secondary ink, changes coloured, source and date in each quote's title (OVR-04 unchanged).
 
@@ -160,6 +161,7 @@ Status: step 1 for words; step 4 for rows, tags, day totals and the record panel
 - Cash rows show the account «Готівка ₴/€/$» in secondary ink; their outside-the-budget rule is in the account's title.
 - A day header shows its total only when the day has two or more counted rows.
 - **Phones:** two lines (name; account · category), with the amount and native amount on the right.
+- **The name keeps its line** (QA, 2026-10-07). When a row is tight, a tag beside the name (a trip, «частина переказу») shortens first, down to a few letters with an ellipsis; its full text stays in its title. Then the account column shortens, down to 56 px. Before this, phone, tablet and 1180 px rows showed two letters of the name beside a whole trip name.
 
 **Toolbar and summary:**
 - The search placeholder reads «Назва, рахунок або дата» and the bank filter's first option «Усі рахунки».
@@ -179,7 +181,7 @@ The category drill-down follows [BCI-01–07](budget-category-insights.md) with 
 Status: step 4.
 
 **Clean names:**
-- Bank-sourced rows show a clean name derived deterministically from the bank text by `merchantName()` in `src/web/merchant-name.js`. Card-processor prefixes are resolved and wrappers dropped; bank wording around a counterparty («Sent money to …», «Received money from …», «Card transaction of … issued by …») goes. Card masks, long reference numbers, generic payment words and trailing location codes go.
+- Bank-sourced rows show a clean name derived deterministically from the bank text by `merchantName()` in `src/web/merchant-name.js`. Card-processor prefixes are resolved and wrappers dropped; bank wording around a counterparty («Sent money to …», «Received money from …», «Card transaction of … issued by …») goes. Card masks, long reference numbers, generic payment words and trailing location codes go. A reference code goes with a comma, semicolon or colon right after it (QA, 2026-10-07).
 - When the whole text is upper case, words of five or more letters are title-cased; shorter ones (acronyms) keep their case.
 - When the result would keep fewer than two letters, the original text is shown.
 
@@ -212,5 +214,6 @@ Status: step 1 for Cash words; step 5 for Cash composition and the words of repo
 - **History:** «Історія залишків · на кінець місяця» with EUR/USD/UAH and the legend «Залишок · Витрати · Без запису». «Без запису» carries ⓘ «Зміна залишку, для якої немає записів». The link «Купівля валюти · N» stays.
 
 **Reports and forms:** the same tokens, tables, signed differences and words.
+- Form errors say what is wrong (QA, 2026-10-07): «Вкажи суму цифрами, наприклад 12,50.» for a malformed amount, «Вкажи суму, більшу за нуль.» for a zero expense (a zero month-end balance stays valid), and a trip end before its start is marked on the end field before sending (COL-01).
 
 **Investments:** the same tokens and words. The page's composition stays the owner's call.

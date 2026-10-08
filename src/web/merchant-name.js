@@ -22,7 +22,7 @@ export function merchantName(description){
  text=text.replace(/(?:^|\s)\d{0,6}[*Xx•]{3,}\d{2,6}(?=\s|$)/gu,' ');
  text=text.replace(/(?:^|\s)\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?(?=\s|$)/gu,' ').replace(/(?:^|\s)\d{1,2}:\d{2}(?::\d{2})?(?=\s|$)/gu,' ');
  text=text.replace(/(?:^|\s)(?:#|nr\.?\s?|no\.?\s?)\d+(?=\s|$)/giu,' ').replace(/(?:^|\s)\d{4,}(?=\s|$)/gu,' ');
- text=text.replace(/(?:^|\s)(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9-]{6,}(?=\s|$)/gu,' ');
+ text=text.replace(/(?:^|\s)(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9-]{6,}[,;:]?(?=\s|$)/gu,' ');
  for(let i=0;i<3&&leading.test(text.trim());i++)text=text.trim().replace(leading,'');
  text=text.replace(noise,' ');
  // Any word that still carries four or more digits in a row is a reference: a phone, an account, a code or a date.

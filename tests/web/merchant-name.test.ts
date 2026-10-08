@@ -41,6 +41,11 @@ describe('merchant names',()=>{
   expect(merchantName('SYNTHAIR BOOKING TX99812A')).toBe('Synthair Booking');
   expect(merchantName('Synth Air booking')).toBe('Synth Air booking');
  });
+ it('drops a reference code followed by a comma, semicolon or colon (QA, 2026-10-07)',()=>{
+  expect(merchantName('SYNTH9B5GQA9Z6G958Y, synthpay.example Amsterdam')).toBe('synthpay.example');
+  expect(merchantName('SYNTHAB12CD34; Synth Market')).toBe('Synth Market');
+  expect(merchantName('Synth Store X5M50D, Graz')).toBe('Synth Store');
+ });
  it('falls back to the bank text when too little would remain',()=>{
   expect(merchantName('1234 5678')).toBe('1234 5678');
   expect(merchantName('POS')).toBe('POS');

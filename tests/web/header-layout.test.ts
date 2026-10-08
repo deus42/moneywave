@@ -41,6 +41,12 @@ describe('header layout (owner, 2026-09-27)',()=>{
   expect(theme).toContain('.ov-currency{margin-right:0;font-size:1em;font-weight:inherit;letter-spacing:inherit;color:inherit}');
   expect(theme).toMatch(/@media\(prefers-reduced-motion:reduce\)\{[^}]*animation:none\}/u);
  });
+ it('keeps the period picker on screen: one column under its trigger on tablets, full width from the header on phones (QA, 2026-10-07)',()=>{
+  const theme=readFileSync('src/web/theme.css','utf8');
+  expect(theme).toContain('@media(max-width:1023px) and (min-width:701px){\n .app-header .period-popover{grid-template-columns:1fr;width:min(360px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 160px);overflow-y:auto;left:auto;right:0}');
+  expect(theme).toContain(' .app-header .period-years{grid-template-columns:1fr}');
+  expect(theme).toContain('@media(max-width:700px){\n .app-header #periods,.app-header .period-toolbar,.app-header .period-control{position:static}\n .app-header .period-popover{left:16px;right:16px;width:auto;max-width:none}\n}');
+ });
  it('shows a skeleton of cards with one screen-reader status line before the first render (UIN-08)',()=>{
   const screen=html.slice(html.indexOf('<div id="screen"'),html.indexOf('<section id="detail-page"'));
   expect(screen).toContain('<div class="mw-skeleton" aria-hidden="true">');expect(screen).toContain('<p class="mw-status">Завантаження…</p>');

@@ -249,7 +249,11 @@ button.mw-tag:hover{text-decoration:underline}
 .tx-row:hover{background:#f7f9f8}
 .tx-tile{grid-area:tile}
 .tx-name{display:block;flex:0 1 auto;min-width:0;overflow:hidden;font-size:14px;font-weight:500;color:var(--mw-ink);white-space:nowrap;text-overflow:ellipsis}
-.tx-meta{display:block;flex:none;width:112px;margin:0 0 0 auto;overflow:hidden;font-size:13px;color:var(--mw-ink-3);white-space:nowrap;text-overflow:ellipsis}
+/* QA, 2026-10-07: the name keeps its line. A note tag beside it (a trip, «частина переказу») shortens first, down to a few
+   letters with an ellipsis and its full text in the title, then the account column; phone, tablet and 1180 px rows showed
+   two letters of the name beside a whole trip name. */
+.tx-main>.mw-tag{display:block;flex:0 1000 auto;min-width:4.5em;overflow:hidden;line-height:20px;text-overflow:ellipsis}
+.tx-meta{display:block;flex:0 1 112px;min-width:56px;margin:0 0 0 auto;overflow:hidden;font-size:13px;color:var(--mw-ink-3);white-space:nowrap;text-overflow:ellipsis}
 .tx-cat{grid-area:cat;justify-self:start;display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:0;padding:0;overflow:hidden;border-radius:0;background:none;color:var(--mw-ink-2);font-size:13px;font-weight:500;white-space:nowrap;text-overflow:ellipsis}
 .tx-cat i{flex:none;width:6px;height:6px;border-radius:99px;background:var(--c,#8f9d9e)}
 .tx-cat:hover{background:none;color:var(--mw-ink)}
@@ -396,7 +400,7 @@ button.mw-tag:hover{text-decoration:underline}
  .tx-cat i{display:none}
  .tx-cat-acc{display:inline}
  .tx-list.no-cat .tx-main{flex-direction:column;align-items:flex-start;gap:1px}
- .tx-list.no-cat .tx-meta{display:block;width:auto;margin:0;font-size:12.5px}
+ .tx-list.no-cat .tx-meta{display:block;flex:none;width:auto;margin:0;font-size:12.5px}
  .tx-amount{flex-direction:column-reverse;align-items:flex-end;gap:0}
  .col-summary .bg-summary-side{padding-left:0;border-left:0}
  .col-summary .bg-total strong{font-size:26px}
@@ -424,3 +428,20 @@ button.mw-tag:hover{text-decoration:underline}
 .bg-left{color:var(--mw-ink-2)}
 .mw-title-line{display:flex;align-items:center;gap:6px;min-width:0}
 .mw-title-line .mw-tip .mw-info{margin-left:0}
+
+/* Period picker (QA, 2026-10-07): it stays on screen at every width. Below 1024 px a trigger-aligned two-column popover ran
+   past the left (tablet) or right (phone) edge. A tablet gets the one-column picker under its trigger; a phone hangs it
+   from the header at full width. */
+@media(max-width:1023px) and (min-width:701px){
+ .app-header .period-popover{grid-template-columns:1fr;width:min(360px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 160px);overflow-y:auto;left:auto;right:0}
+ .app-header .period-presets{display:grid;grid-template-columns:1fr 1fr;padding:0 0 8px;border-right:0;border-bottom:1px solid var(--line)}
+ .app-header .period-label{grid-column:1/-1}
+ .app-header .period-calendar{padding:10px 2px 2px}
+ .app-header .period-years{grid-template-columns:1fr}
+ .app-header .period-presets .period-preset{grid-template-columns:minmax(0,1fr)}
+ .app-header .period-presets .period-preset small,.app-header .period-presets .period-preset .period-check{display:none}
+}
+@media(max-width:700px){
+ .app-header #periods,.app-header .period-toolbar,.app-header .period-control{position:static}
+ .app-header .period-popover{left:16px;right:16px;width:auto;max-width:none}
+}

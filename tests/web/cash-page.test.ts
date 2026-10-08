@@ -191,3 +191,13 @@ describe('cash page',()=>{
   expect(none).toContain('У цьому періоді немає помісячних залишків.');expect(none).not.toContain('data-cash-chart');
  });
 });
+
+describe('cash amount messages (QA, 2026-10-07)',()=>{
+ const app=readFileSync('src/web/app.js','utf8');
+ it('says what is wrong: a malformed amount, or zero for an expense, while a zero month-end balance stays valid',()=>{
+  expect(app).toContain("AMOUNT_INVALID:'Вкажи суму цифрами, наприклад 12,50.',AMOUNT_NOT_POSITIVE:'Вкажи суму, більшу за нуль.'");
+  // One-off and regular expenses need a positive amount; a balance may be zero (an empty wallet at month end).
+  expect(app.split("if(!Number.isSafeInteger(amountMinor)||amountMinor>1e12)throw new Error('AMOUNT_INVALID');if(amountMinor<=0)throw new Error('AMOUNT_NOT_POSITIVE');")).toHaveLength(3);
+  expect(app).toContain("const minor=toCents(text);if(!Number.isSafeInteger(minor)||minor<0||minor>1e12)throw new Error('AMOUNT_INVALID');");
+ });
+});
