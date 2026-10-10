@@ -2,22 +2,29 @@
 const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash',accounts:'/accounts'};
 // Поїздки and Покупки are tabs of Бюджет (owner, 2026-09-29, UIV-01); each tab keeps its own path.
 const budgetTabPages=['budget','events','purchases'];
+const transactionTypes=new Set(['all','expenses','spending','cash','refunds','cash_fx','excluded','review']);
 /** A header chapter's aria-current for the open page: Бюджет stays current on its other tabs. */
 export function chapterCurrent(chapter,page) {
  return chapter===page?'page':chapter==='budget'&&budgetTabPages.includes(page)?'true':null;
 }
-/** Chapter paths and safe query selections are shareable; private filters stay in memory. */
+/** Restorable route, record and category/type selections; other filters stay in memory (MW-016). */
 export function navigationUrl(state) {
  const path=Object.hasOwn(pagePaths,state.page)?pagePaths[state.page]:pagePaths.overview;
  const params=new URLSearchParams({period:state.period});
+ if(state.page==='transactions'&&typeof state.category==='string'&&state.category.length>0&&state.category.length<=240){
+  params.set('category',state.category);
+  if(transactionTypes.has(state.transactionStatus)&&state.transactionStatus!=='all')params.set('type',state.transactionStatus);
+ }
  if(['row','operationSplit'].includes(state.panel?.type)&&state.panel.id)params.set('transaction',state.panel.id);
  return path+'?'+params;
 }
-export function readNavigationUrl(address,{defaults,pages,validPeriod}) {
+export function readNavigationUrl(address,{defaults,pages,validPeriod,validCategory=()=>true}) {
  const [path,search='']=address.split('?'),pathPage=Object.keys(pagePaths).find(page=>pagePaths[page]===path.replace(/\/$/u,''));
  const params=new URLSearchParams(search),requested=params.get('period'),id=params.get('transaction');
  const page=pathPage&&Object.hasOwn(pages,pathPage)?pathPage:Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview';
- return {...defaults,page,period:validPeriod(requested)?requested:page==='overview'?'last12':'all',panel:id?{type:'row',id}:null};
+ const selected=params.get('category'),type=params.get('type');
+ const category=page==='transactions'&&selected&&selected.length<=240&&validCategory(selected)?selected:'';
+ return {...defaults,page,category,transactionStatus:category&&transactionTypes.has(type)?type:'all',period:validPeriod(requested)?requested:page==='overview'?'last12':'all',panel:id?{type:'row',id}:null};
 }
 /** Leave browser link gestures alone, including keyboard-modified and auxiliary clicks. */
 export function shouldNavigateInPlace(event) {

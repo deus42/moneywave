@@ -133,6 +133,7 @@ Current presentation scope is defined by MW-030, MW-031, MW-032 and MW-037. MW-0
 - **Decision:** Search free-form transaction descriptions through a same-origin, CSRF-protected POST with parameterized SQL and bounded server pagination. Do not encode search text in GET parameters or navigation state that reaches access logs.
 - **Consequence:** the transaction screen can search the complete local ledger while private descriptions stay out of URLs, browser history, analytics, and standard request logs.
 - **Navigation clarification — 2026-09-22:** at the requester's explicit direction, operation clicks put the existing record ID in `transaction` so a copied URL or reload reopens the detail. This permits the record reference in browser URL history, not private descriptions, amounts, category filters or drafts. Existing owner-only access and no-referrer behavior remain required.
+- **Category navigation clarification — 2026-10-10:** the owner authorized restoring category drill-down after direct opening, reload and copied links. Operations URLs may carry `category` as its exact existing identity and `type` as an allowlisted operation-type filter. This narrowly supersedes the earlier category-filter exclusion; display aliases, search, account/source filters, amounts and drafts remain private. Browser history state still contains only opaque stamps. The protected category-insight read keeps its POST body; no financial endpoint moves private fields into a query string.
 
 ## MW-017: A ledger entry belongs to at most one movement group
 
