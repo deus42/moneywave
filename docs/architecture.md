@@ -24,6 +24,8 @@ MoneyWave is a local TypeScript financial workspace on pinned Node 24 and pnpm. 
 
 MW-036 adds explicit public crypto-price refresh only: a protected POST requests fixed Binance market symbols from the macOS host. The existing unlogged attach channel exposes fixed quote read/refresh commands, with no caller URLs or financial payload; container egress and database permissions stay unchanged. The host keeps a bounded public-only quote cache alongside runtime state. Offline projections revalue identified captured quantities for current capital and preserve dated snapshot components, historical periods and all financial records.
 
+CRY-04's 2026-10-12 correction makes SQLCipher authoritative for refreshed valuation inputs. The existing workspace journal appends a `crypto_quote_refresh` event and advances revision without altering report or overlay bytes. A fixed parameter-free native backup command verifies recovery before the journal transaction and readback. Offline projections select saved quotes by cutoff, carrying forward their actual timestamp until a later quote or wallet capture; the public file serves informational ticker data separately. Generic SQL permissions and schema remain unchanged.
+
 MW-038 adds informational public rates with fixed NBU USD/UAH and EUR/UAH rates plus same-date NBU EUR/USD, the existing NEAR/EUR cross-rate and direct NEAR/USDT. Its explicit refresh uses the same host channel and independent public caches; GETs remain offline. NBU rates never feed ledger/report valuations. Source dates, stale/missing evidence and partial refresh failures remain visible independently of the report period.
 
 Future designs should keep these responsibilities independently understandable and testable:

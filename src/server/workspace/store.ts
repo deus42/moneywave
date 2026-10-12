@@ -1,5 +1,6 @@
 import {validateOperationSplits} from './operation-splits';
 import { createHash } from 'node:crypto';
+import {validCryptoQuotes,type CryptoQuotes} from '../../../scripts/crypto-market-quotes';
 import {cryptoHistorySchema} from './crypto-history';
 import {validateInvestmentBinding} from './investments';
 import type { EncryptedDatabase } from '@/server/db/database';
@@ -50,6 +51,45 @@ export class WorkspaceStore {
     const row = await this.db.get<{revision:number}>('SELECT revision FROM workspace_state WHERE id=1');
     if (!row) throw new Error('WORKSPACE_NOT_INITIALIZED');
     return row.revision;
+  }
+  /** Saved public valuation evidence; no network request or financial write on reads. */
+  async cryptoQuotes():Promise<CryptoQuotes[]> {
+    const rows=await this.db.all<{after_json:string}>(`SELECT after_json FROM workspace_history WHERE action='crypto_quote_refresh' ORDER BY revision DESC`);
+    return rows.map(row=>{
+      const quote:unknown=JSON.parse(row.after_json);
+      if(!validCryptoQuotes(quote,this.now()))throw new Error('CRYPTO_QUOTES_INVALID');
+      return quote;
+    });
+  }
+  /** Existing encrypted journal, verified backup first, with source/report/overlay bytes preserved. */
+  saveCryptoQuotes(input:CryptoQuotes,backup:()=>Promise<void>):Promise<{revision:number;previousRevision:number}> {
+    const payload=JSON.stringify(input);
+    const pending=this.#queue.then(async()=>{
+      const quote:unknown=JSON.parse(payload);
+      if(!validCryptoQuotes(quote,this.now()))throw new Error('CRYPTO_QUOTES_INVALID');
+      const prior=(await this.cryptoQuotes())[0];
+      if(prior&&quote.capturedAt<=prior.capturedAt){
+        if(JSON.stringify(quote)!==JSON.stringify(prior))throw new Error('CRYPTO_QUOTES_CONFLICT');
+        const revision=await this.revision();return {revision,previousRevision:revision};
+      }
+      await backup();
+      return this.db.transaction(async()=>{
+        // Another native connection may have saved the same quote while our backup was verifying.
+        const latest=(await this.cryptoQuotes())[0];
+        if(latest&&quote.capturedAt<=latest.capturedAt){
+          if(JSON.stringify(quote)!==JSON.stringify(latest))throw new Error('CRYPTO_QUOTES_CONFLICT');
+          const revision=await this.revision();return {revision,previousRevision:revision};
+        }
+        const previousRevision=await this.revision(),revision=previousRevision+1;
+        await this.db.run('INSERT INTO workspace_history(revision,action,before_json,after_json) VALUES(?,?,?,?)',[revision,'crypto_quote_refresh','{}',payload]);
+        await this.db.run('UPDATE workspace_state SET revision=? WHERE id=1',[revision]);
+        const saved=await this.db.get<{after_json:string}>('SELECT after_json FROM workspace_history WHERE revision=? AND action=?',[revision,'crypto_quote_refresh']);
+        if(saved?.after_json!==payload||await this.revision()!==revision)throw new Error('CRYPTO_QUOTES_READBACK_FAILED');
+        return {revision,previousRevision};
+      });
+    });
+    this.#queue=pending.catch(()=>undefined);
+    return pending;
   }
   /** Cheap change stamp for read caches: the workspace revision and report, commits by other database connections
       (data_version) and every change made through this connection (total_changes). */
@@ -193,7 +233,7 @@ export class WorkspaceStore {
       let next;
       if (mutation.action === 'undo') {
         const previous = await this.db.get<{before_json:string;action:string}>('SELECT before_json,action FROM workspace_history WHERE revision=?',[current.revision]);
-        if (!previous || ['undo','report_refresh','statementUpload','statementProcess'].includes(previous.action)) throw new Error('NOTHING_TO_UNDO');
+        if (!previous || ['undo','report_refresh','statementUpload','statementProcess','crypto_quote_refresh'].includes(previous.action)) throw new Error('NOTHING_TO_UNDO');
         next = stateSchema.parse(JSON.parse(previous.before_json));
         if(!CASH_ACTIONS.includes(previous.action))for(const field of CASH_FIELDS)Object.assign(next,{[field]:current.state[field]});
       } else if(mutation.action==='cashExpense'){

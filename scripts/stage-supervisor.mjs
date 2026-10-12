@@ -14,7 +14,7 @@ import { PublicCryptoQuotes } from './crypto-market-quotes.ts';
 import { PublicFxQuotes } from './public-fx-quotes.ts';
 
 export function allowedCryptoCommand(message){
-  return ['investmentReferencesRead','brokerTradesRead','cryptoQuotesRead','cryptoQuotesRefresh','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
+  return ['investmentReferencesRead','brokerTradesRead','cryptoQuotesRead','cryptoQuotesRefresh','cryptoRefreshBackup','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
 }
 
 export function allowedStatementCommand(message){
@@ -73,7 +73,7 @@ export async function supervise(config){
         transaction:async operation=>{await new Promise((resolve,reject)=>raw.exec('BEGIN IMMEDIATE',error=>error?reject(error):resolve()));try{const result=await operation();await new Promise((resolve,reject)=>raw.exec('COMMIT',error=>error?reject(error):resolve()));return result;}catch(error){await new Promise(resolve=>raw.exec('ROLLBACK',resolve));throw error;}}
       });
       const hostDatabase=wrapper(db,join(config.dataRoot,'moneywave.db'));
-      let processing=null,progress=null;
+      let processing=null,progress=null,hostTransaction=false;
       const processor=()=>import(join(dirname(fileURLToPath(import.meta.url)),'statement-processing.cjs'));
       const openWorker=async(path,key)=>{
         const raw=await new Promise((resolve,reject)=>{const connection=new sqlite.Database(path,sqlite.OPEN_READWRITE,error=>error?reject(error):resolve(connection));}),worker=wrapper(raw,path);
@@ -134,6 +134,15 @@ export async function supervise(config){
             continue;
           }
           if(allowedCryptoCommand(message)){
+            if(message.method==='cryptoRefreshBackup'){
+              try{
+                if(processing||hostTransaction)throw new Error('CRYPTO_BACKUP_BUSY');
+                const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);
+                try{await backupBeforeStatement({database:hostDatabase,directory:join(config.dataRoot,'backups'),key,openDatabase:openWorker});}finally{key.fill(0);}
+                send({id:message.id,value:true});
+              }catch{send({id:message.id,error:'CRYPTO_BACKUP_FAILED'});}
+              continue;
+            }
             // Fixed local source reads and public quote work never open a write transaction.
             // brokerTrades reads the private hash-bound PDF; public sources receive no financial payload.
             const source=message.method==='investmentReferencesRead'?references:message.method==='brokerTradesRead'?brokerTrades:message.method.startsWith('index')?indexQuotes:message.method.startsWith('fx')?fxQuotes:quotes;
@@ -142,12 +151,15 @@ export async function supervise(config){
           }
           if(!allowedQuery(message.method,message.sql)||!Array.isArray(message.parameters)||message.parameters.some(p=>p!==null&&!Buffer.isBuffer(p)&&!['string','number'].includes(typeof p))){send({id:message.id,error:'STAGE_QUERY_DENIED'});continue;}
           if(processing&&['run','exec'].includes(message.method)){send({id:message.id,error:'STATEMENT_PROCESSING_BUSY'});continue;}
+          const begins=message.method==='exec'&&message.sql.trim().toUpperCase()==='BEGIN IMMEDIATE';
+          const wasTransaction=hostTransaction;if(begins)hostTransaction=true;
           try{
             const read=message.method==='get'||message.method==='all';let value;
             if(read)await exec('PRAGMA query_only=ON');
             try{value=message.method==='exec'?await exec(message.sql):await query(message.method,message.sql,message.parameters);}finally{if(read)await exec('PRAGMA query_only=OFF');}
+            if(message.method==='exec'&&/^(COMMIT|ROLLBACK)$/i.test(message.sql.trim()))hostTransaction=false;
             send({id:message.id,value});
-          }catch(error){send({id:message.id,error:/^SQLITE_[A-Z_]+$/.test(error.code??'')?error.code:'STAGE_QUERY_FAILED'});}
+          }catch(error){if(begins)hostTransaction=wasTransaction;send({id:message.id,error:/^SQLITE_[A-Z_]+$/.test(error.code??'')?error.code:'STAGE_QUERY_FAILED'});}
         }
       }finally{clearInterval(greeting);lines.close();attached.kill('SIGTERM');await exited;await processing;}
     }catch{if(last!=='WAITING'){console.error('STAGE_DATABASE_WAITING');last='WAITING';}}

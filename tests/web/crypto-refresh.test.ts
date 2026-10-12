@@ -23,7 +23,7 @@ function fixture(initialCode:string|null='SESSION_REQUIRED',allRates=false){
   if(path==='/api/capital-history')return json([{synthetic:2}]);
   throw new Error('UNEXPECTED_TEST_REQUEST');
  });
- const context={workspace,view:original,capitalHistory:[{synthetic:1}],period:'2090-05',generation:1,refreshingCrypto:false,activePanel:null,
+ const context={workspace,view:original,capitalHistory:[{synthetic:1}],period:'2090-05',generation:1,page:'overview',investmentData:null,investmentPeriod:'',refreshingCrypto:false,activePanel:null,
   fetch:fetcher,notice:vi.fn(),render:vi.fn(),document:{activeElement:{matches:()=>true},querySelectorAll:()=>[button],querySelector:()=>button}};
  const run=runInNewContext(api+'\n'+refresh+'\nrefreshCrypto',context) as (allRates?:boolean)=>Promise<void>;
  return {run,context,fetcher,button,original,paths:()=>fetcher.mock.calls.map(([path])=>path)};
@@ -77,6 +77,23 @@ describe('manual crypto refresh session recovery',()=>{
   expect(f.paths()).toEqual(['/api/market-rates/refresh','/','/api/workspace','/api/market-rates/refresh','/api/period?period=2090-05','/api/capital-history']);
   expect(f.context.notice).toHaveBeenLastCalledWith('Оновлено частково. Недоступні: FX, індекси. Попередні котирування збережено.');
   expect(f.context.view.capital).toEqual({synthetic:2});expect(f.button.disabled).toBe(false);
+ });
+ it('advances only its own persisted quote revision and refreshes the investment data with capital',async()=>{
+  const f=fixture(null),base=f.fetcher.getMockImplementation()!,state=f.context.workspace.state;
+  f.context.page='investments';
+  f.fetcher.mockImplementation((path,options)=>path==='/api/crypto/refresh'?Promise.resolve(json({capturedAt:'after',previousRevision:7,revision:8})):path.startsWith('/api/investments?')?Promise.resolve(json({revision:8,nearQuote:{capturedAt:'after'}})):path.startsWith('/api/period?')?Promise.resolve(json({revision:8,capital:{synthetic:2},currentCapital:{synthetic:2},cryptoQuoteTime:'after'})):base(path,options));
+  await f.run();expect(f.context.workspace.revision).toBe(8);expect(f.context.workspace.state).toBe(state);
+  expect(f.context.investmentData).toEqual({revision:8,nearQuote:{capturedAt:'after'}});expect(f.context.investmentPeriod).toBe('2090-05|8');
+ });
+ it('preserves an edited form revision when another writer changed the workspace before quote persistence',async()=>{
+  const f=fixture(null),base=f.fetcher.getMockImplementation()!;
+  f.fetcher.mockImplementation((path,options)=>path==='/api/crypto/refresh'?Promise.resolve(json({capturedAt:'after',previousRevision:8,revision:9})):base(path,options));
+  await f.run();expect(f.context.workspace.revision).toBe(7);
+ });
+ it('reports storage failure without recovering authentication or replacing the saved display',async()=>{
+  const f=fixture(null);f.fetcher.mockResolvedValue(json({error:'CRYPTO_QUOTES_SAVE_FAILED'},503));
+  await f.run();expect(f.paths()).toEqual(['/api/crypto/refresh']);expect(f.context.view).toBe(f.original);
+  expect(f.context.notice).toHaveBeenLastCalledWith('Не вдалося зберегти криптооцінку. Попередню оцінку збережено. Спробуй ще раз.');
  });
 
 });

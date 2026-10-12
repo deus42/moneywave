@@ -455,16 +455,19 @@ async function refreshCrypto(allRates=false){
    result=await api(endpoint,{});
   }
   quotesUpdated=!allRates||result.fx==='updated'||result.crypto==='updated'||['updated','partial'].includes(result.indices);
+  // Only our quote-only revision can advance an edited form's base; other concurrent edits still conflict.
+  if(result.previousRevision===workspace.revision)workspace.revision=result.revision;
   const selected=period,token=generation;
-  const [updated,chart]=await Promise.all([api(`/api/period?period=${encodeURIComponent(selected)}`),api('/api/capital-history')]);
+  const [updated,chart,investments]=await Promise.all([api(`/api/period?period=${encodeURIComponent(selected)}`),api('/api/capital-history'),page==='investments'?api(`/api/investments?period=${encodeURIComponent(selected)}&cash=1`):null]);
   capitalHistory=chart;capitalHistoryState='ready';
   if(selected===period&&token===generation){
+   if(investments&&investments.revision===updated.revision){investmentData=investments;investmentPeriod=`${selected}|${investments.revision}`;}
    view={...view,capital:updated.capital,currentCapital:updated.currentCapital,cryptoQuoteTime:updated.cryptoQuoteTime,marketRates:updated.marketRates};
    render();if(activePanel?.type==='crypto')open('Крипто',cryptoBox());
   }
   const unavailable=allRates?[result.fx!=='updated'?'FX':null,result.crypto!=='updated'?'NEAR':null,result.indices!=='updated'?'індекси':null].filter(Boolean):[];
   notice(!allRates?'Курси криптовалют оновлено':!unavailable.length?'Курси та індекси оновлено':quotesUpdated?`Оновлено частково. Недоступні: ${unavailable.join(', ')}. Попередні котирування збережено.`:'Не вдалося оновити курси. Попередні котирування збережено.');
- }catch(error){notice(quotesUpdated?'Курси оновлено, але не вдалося завантажити нову оцінку. Онови сторінку.':['SESSION_REQUIRED','CHANGE_DENIED','REQUEST_DENIED'].includes(error.message)?'Не вдалося відновити сесію. Онови сторінку та спробуй ще раз.':'Не вдалося оновити курси. Попередню оцінку збережено. Спробуй ще раз.');}
+ }catch(error){notice(quotesUpdated?'Курси оновлено, але не вдалося завантажити нову оцінку. Онови сторінку.':error.message==='CRYPTO_QUOTES_SAVE_FAILED'?'Не вдалося зберегти криптооцінку. Попередню оцінку збережено. Спробуй ще раз.':['SESSION_REQUIRED','CHANGE_DENIED','REQUEST_DENIED'].includes(error.message)?'Не вдалося відновити сесію. Онови сторінку та спробуй ще раз.':'Не вдалося оновити курси. Попередню оцінку збережено. Спробуй ще раз.');}
  finally{refreshingCrypto=false;cryptoRefreshState();if(focused&&started===generation)document.querySelector(`${allRates?'#market-ticker':activePanel?.type==='crypto'?'#detail-page':'#screen'} [data-action="${action}"]`)?.focus({preventScroll:true});}
 }
 const quoteTime=value=>new Intl.DateTimeFormat('uk-UA',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
@@ -1398,8 +1401,8 @@ function renderBudgetYearComparison(){
 }
 async function showHistory() {
  const records=await api('/api/history');
- const labels={operationSplit:'Розподіл оплати',cashExpense:'Витрата готівкою',deleteCashExpense:'Видалення готівкової витрати',cashRecurring:'Щомісячна витрата готівкою',deleteCashRecurring:'Видалення щомісячної витрати',cashBalance:'Залишок готівки',deleteCashBalance:'Видалення залишку готівки',row:'Назва та категорія операції',categoryName:'Назва категорії',budget:'Бюджет категорії',budgetPeriods:'Періоди бюджету',collection:'Подія або покупка',deleteCollection:'Видалення запису',undo:'Скасування правки',report_refresh:'Оновлення фінансового звіту',statementUpload:'Збереження виписки',gift_category_split:'Подарунки — окрема категорія',wave_history_projection:'Оновлення історії хвиль'};
- open('Історія правок',`<p class="quiet">Виписки ${date(workspace.statementCoverage.start)}–${date(workspace.statementCoverage.end)}</p>${records[0]&&!['undo','report_refresh','statementUpload'].includes(records[0].action)?'<button class="button outline" data-action="undo">Скасувати останню</button>':''}${records.map(r=>`<div class="line"><span title="${esc(r.action)}">${esc(labels[r.action]??'Службове оновлення даних')}<small class="subline display-block">${new Date(r.createdAt).toLocaleString('uk-UA')}</small></span><b>v${r.revision}</b></div>`).join('')||'<p class="empty">Правок немає</p>'}`);
+ const labels={operationSplit:'Розподіл оплати',cashExpense:'Витрата готівкою',deleteCashExpense:'Видалення готівкової витрати',cashRecurring:'Щомісячна витрата готівкою',deleteCashRecurring:'Видалення щомісячної витрати',cashBalance:'Залишок готівки',deleteCashBalance:'Видалення залишку готівки',row:'Назва та категорія операції',categoryName:'Назва категорії',budget:'Бюджет категорії',budgetPeriods:'Періоди бюджету',collection:'Подія або покупка',deleteCollection:'Видалення запису',undo:'Скасування правки',report_refresh:'Оновлення фінансового звіту',statementUpload:'Збереження виписки',gift_category_split:'Подарунки — окрема категорія',wave_history_projection:'Оновлення історії хвиль',crypto_quote_refresh:'Оновлення криптооцінки'};
+ open('Історія правок',`<p class="quiet">Виписки ${date(workspace.statementCoverage.start)}–${date(workspace.statementCoverage.end)}</p>${records[0]&&!['undo','report_refresh','statementUpload','crypto_quote_refresh'].includes(records[0].action)?'<button class="button outline" data-action="undo">Скасувати останню</button>':''}${records.map(r=>`<div class="line"><span title="${esc(r.action)}">${esc(labels[r.action]??'Службове оновлення даних')}<small class="subline display-block">${new Date(r.createdAt).toLocaleString('uk-UA')}</small></span><b>v${r.revision}</b></div>`).join('')||'<p class="empty">Правок немає</p>'}`);
 }
 function tripPrintReport() {
  const selected=selectedCollections('trip').sort((a,b)=>a.start.localeCompare(b.start));

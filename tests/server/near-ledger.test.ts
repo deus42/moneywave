@@ -46,6 +46,8 @@ describe('NEAR evidence ledger',()=>{
   const live={capturedAt:'2090-02-03T09:00:00.000Z',sourceUrl:'https://data-api.binance.vision/api/v3/ticker/price',evidenceSha256:'e'.repeat(64),prices:{NEARUSDT:'10',ETHUSDT:'1',EURUSDT:'2'}};
   const today=withNearLedger([{...capture,market:{capturedAt:live.capturedAt,sourceUrl:live.sourceUrl,refreshed:2,retained:1,unpriced:1,observedEurMinor:'4500'}}],data,'2090-02-03',{live})[0] as CryptoPosition;
   expect(today).toMatchObject({eurMinor:'5500',ledgerNear:{day:'2090-02-02',priceAt:live.capturedAt},market:{refreshed:3,retained:1,unpriced:1}});
+  expect(withNearLedger([capture],data,'2090-02-04',{live})[0].eurMinor).toBe('5500');
+  expect(withNearLedger([capture],{...data,capturedAt:'2090-02-03T10:00:00.000Z'},'2090-02-04',{live})[0]).toBe(capture);
   // A capture newer than the ledger stays authoritative.
   expect(withNearLedger([{...capture,observedAt:'2090-02-02T19:00:00.000Z'}],data,'2090-02-02')[0]?.eurMinor).toBe('4500');
  });

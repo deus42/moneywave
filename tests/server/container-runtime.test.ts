@@ -28,7 +28,7 @@ describe('container key and shared store boundary',()=>{
   });
   it('accepts only fixed public quote operations with no caller URLs, payload or symbols',async()=>{
     const {allowedCryptoCommand}=await import(pathToFileURL(resolve('scripts/stage-supervisor.mjs')).href);
-    for(const method of ['investmentReferencesRead','brokerTradesRead','cryptoQuotesRead','cryptoQuotesRefresh','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh']){
+    for(const method of ['investmentReferencesRead','brokerTradesRead','cryptoQuotesRead','cryptoQuotesRefresh','cryptoRefreshBackup','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh']){
       expect(allowedCryptoCommand({method,sql:'',parameters:[]})).toBe(true);
       expect(allowedCryptoCommand({method,sql:'https://evil.invalid',parameters:[]})).toBe(false);
       expect(allowedCryptoCommand({method,sql:'',parameters:['PRIVATE']})).toBe(false);

@@ -91,6 +91,7 @@ export function nearMarketValue(ledger:NearLedger,date:string,quantity:string){
     that day's quantity at that day's close (its open while the day is incomplete) or, today, the latest ledger
     quantity at the owner-refreshed quote. Without a dated price, or with a staking gap, the capture stays as it is. */
 function withLedgerNear(p:CryptoPosition,ledger:NearLedger,asOf:string,live:CryptoQuotes|null,history:CryptoHistory|undefined):CryptoPosition{
+ if(live&&(live.capturedAt<p.observedAt||live.capturedAt<ledger.capturedAt))live=null;
  if(p.observedAt>ledger.capturedAt||asOf<ledger.from||(!live&&asOf>ledger.through))return p;
  const isNear=(part:CryptoPosition['parts'][number])=>(part.asset??identifiedAsset(p,part,history))==='NEAR'||(/\bNEAR\b/u.test(part.quantity??'')&&marketQuantity(part.quantity,'NEAR')!==null);
  if(!p.parts.some(isNear))return p;

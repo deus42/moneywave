@@ -25,12 +25,16 @@ export function identifiedAsset(p:CryptoPosition,part:CryptoPosition['parts'][nu
  return asset;
 }
 
-/** The owner-refreshed quotes, only when both they and the valuation date are today. */
+/** Saved owner-refreshed evidence eligible at the cutoff; carry forward its actual price time. */
 export function currentCryptoQuotes(quotes:CryptoQuotes|null,asOf:string,now=new Date()):CryptoQuotes|null{
- return quotes&&asOf===now.toISOString().slice(0,10)&&quotes.capturedAt.slice(0,10)===asOf&&validCryptoQuotes(quotes,now)?quotes:null;
+ return quotes&&asOf<=now.toISOString().slice(0,10)&&quotes.capturedAt.slice(0,10)<=asOf&&validCryptoQuotes(quotes,now)?quotes:null;
 }
 
-/** Current-day estimates only; captured wallet NAV and quantities remain immutable. */
+export function savedCryptoQuotes(history:readonly CryptoQuotes[],asOf:string,now=new Date()):CryptoQuotes|null{
+ return history.filter(q=>currentCryptoQuotes(q,asOf,now)).sort((a,b)=>b.capturedAt.localeCompare(a.capturedAt))[0]??null;
+}
+
+/** Dated estimates from saved quotes; captured wallet NAV and quantities remain immutable. */
 export function withCryptoMarket(observed:CryptoPosition[],history:CryptoHistory|undefined,input:CryptoQuotes|null,asOf:string,now=new Date()):CryptoPosition[]{
  const quotes=currentCryptoQuotes(input,asOf,now);
  if(!quotes)return observed;

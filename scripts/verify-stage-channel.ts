@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash,randomUUID } from 'node:crypto';
-import { mkdir, readFile,rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile,readdir,rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { request } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -100,6 +100,17 @@ export async function verifyStageChannel(input:{image:string;context:string;root
     const multiArtifact=await database.get<{bytes:Buffer}>('SELECT encrypted_bytes AS bytes FROM import_artifacts WHERE id=?',[multiReceipt.artifactId]);
     if(!multiArtifact?.bytes.equals(multi)||!JSON.parse((await call('/api/account-statements',multiHeaders,multi)).body).duplicate)throw new Error('STAGE_MULTI_ACCOUNT_READBACK_FAILED');
     await processed();
+    // Independently synthetic public evidence keeps this check offline while exercising the native backup gate.
+    const {CRYPTO_QUOTE_URL}=await import('./crypto-market-quotes');
+    const quote={capturedAt:new Date().toISOString(),sourceUrl:CRYPTO_QUOTE_URL,evidenceSha256:'c'.repeat(64),prices:{NEARUSDT:'3',ETHUSDT:'2500',EURUSDT:'1.25'}};
+    await writeFile(join(directory,'public-crypto-quotes.json'),JSON.stringify(quote),{mode:0o600});
+    const quoteBefore=await store.read(),backupCount=(await readdir(join(directory,'backups'))).length;
+    const refreshed=await call('/api/crypto/refresh',headers,{});
+    if(refreshed.status!==200||JSON.stringify((await store.cryptoQuotes())[0])!==JSON.stringify(quote))throw new Error('STAGE_CRYPTO_PERSISTENCE_FAILED');
+    if((await store.read()).revision!==quoteBefore.revision+1||JSON.stringify((await store.read()).state)!==JSON.stringify(quoteBefore.state)||(await store.read()).digest!==quoteBefore.digest)throw new Error('STAGE_CRYPTO_OVERLAY_CHANGED');
+    if((await readdir(join(directory,'backups'))).length!==backupCount+1)throw new Error('STAGE_CRYPTO_BACKUP_FAILED');
+    if((await call('/api/crypto/refresh',headers,{})).status!==200||(await store.read()).revision!==quoteBefore.revision+1)throw new Error('STAGE_CRYPTO_IDEMPOTENCE_FAILED');
+    await rm(join(directory,'public-crypto-quotes.json'));
     const committedRevision=(await store.read()).revision,committedFingerprint=await ledgerFingerprint(database);
     if((await database.all('SELECT id FROM ledger_entries')).length!==3)throw new Error('STAGE_PROCESSING_DUPLICATED_LEDGER');
     await run(['restart',name]);
@@ -107,6 +118,8 @@ export async function verifyStageChannel(input:{image:string;context:string;root
     await ready();
     const renewed=await call('/'),after=JSON.parse((await call('/api/workspace',{Cookie:renewed.cookie})).body);
     if(after.revision!==committedRevision||after.state.budgets.find((b:{category:string;amount:number})=>b.category==='SYNTHETIC')?.amount!==4300)throw new Error('STAGE_RESTART_READBACK_FAILED');
+    const cryptoPeriod=JSON.parse((await call('/api/period?period=all',{Cookie:renewed.cookie})).body);
+    if(cryptoPeriod.cryptoQuoteTime!==quote.capturedAt)throw new Error('STAGE_CRYPTO_RESTART_READBACK_FAILED');
     const accounts=JSON.parse((await call('/api/accounts',{Cookie:renewed.cookie})).body);
     if(accounts.accounts.find((a:{id:string})=>a.id==='synthetic-erste')?.upload?.sha256!==receipt.sha256)throw new Error('STAGE_STATEMENT_RESTART_READBACK_FAILED');
     if(accounts.accounts.filter((a:{upload?:{artifactId:string}})=>a.upload?.artifactId===multiReceipt.artifactId).length!==2)throw new Error('STAGE_MULTI_ACCOUNT_RECEIPT_FAILED');

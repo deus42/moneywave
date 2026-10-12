@@ -10,7 +10,7 @@ import type {IndexQuoteSource,IndexQuotes,IndexRefresh} from '../../../scripts/p
 import type { FxQuoteSource,FxQuotes } from '../../../scripts/public-fx-quotes';
 
 /** Docker attach is a local, unlogged pipe to the macOS SQLCipher owner. */
-export async function connectHostDatabase():Promise<EncryptedDatabase&{statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;brokerTrades:BrokerTradeSource}>{
+export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;brokerTrades:BrokerTradeSource}>{
   const pending=new Map<number,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>;onProgress?:(progress:StatementProgress)=>void}>();let nextId=0,closed=false;
   let ready!:()=>void;const connected=new Promise<void>(resolve=>{ready=resolve;});
   const lines=createInterface({input:process.stdin});
@@ -35,7 +35,8 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{statement
   }
   await connected;
   const heartbeat=setInterval(()=>{void call('ping').catch(()=>undefined);},5000);heartbeat.unref();
-  const database:EncryptedDatabase&{statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;brokerTrades:BrokerTradeSource}={
+  const database:EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;brokerTrades:BrokerTradeSource}={
+    backupCryptoRefresh:async()=>{await call('cryptoRefreshBackup');},
     statements:{process:(artifactId,onProgress)=>call('statementProcess','',[artifactId],onProgress) as Promise<StatementProgress>,processing:()=>call('statementProgress') as Promise<StatementProgress|null>,read:()=>call('statementsRead') as ReturnType<AccountStatementSource['read']>,detect:(input,bytes)=>call('statementDetect','',[JSON.stringify(input),bytes]) as ReturnType<AccountStatementSource['detect']>,save:(input,bytes)=>call('statementSave','',[JSON.stringify(input),bytes]) as ReturnType<AccountStatementSource['save']>},
     investmentReferences:{read:()=>call('investmentReferencesRead') as Promise<InvestmentReferences|null>},
     brokerTrades:{read:()=>call('brokerTradesRead') as Promise<BrokerTradeSummary|null>},

@@ -17,7 +17,7 @@ import {purchaseLinkAudit} from './purchase-links';
 import { annualComparison, annualComparisonSchema, collectionTotals, comparisonFor, effectiveRows, purchaseValue, reportingCoverage, summary, workspaceCalendar } from './model';
 import {cashFacts} from './cash-ledger';
 import {withCryptoHistory} from './crypto-history';
-import {currentCryptoQuotes,withCryptoMarket} from './crypto-market';
+import {currentCryptoQuotes,savedCryptoQuotes,withCryptoMarket} from './crypto-market';
 import Decimal from 'decimal.js';
 import {marketRates} from './market-rates';
 import type {IndexQuoteSource} from '../../../scripts/public-index-quotes';
@@ -49,7 +49,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   if(count > 128_000) throw new Error('BODY_TOO_LARGE');
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
+export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
   const remote = options.tailscale ? new URL(options.tailscale.origin) : undefined;
   if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.net')
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
@@ -74,12 +74,11 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     '/merchant-name.js':{file:'merchant-name.js',type:'text/javascript'},
   };
   // Capital history values the capital at every observation date (thousands of ledger reads), so the last result stays in
-  // memory under a key covering its inputs: the day, the store change stamp and the crypto quotes. A failed run is dropped.
+  // memory under a key covering its inputs: the day and store change stamp, including saved crypto quotes. A failed run is dropped.
   let capitalHistoryCache:{key:string;value:Promise<unknown[]>}|null=null;
   async function capitalHistory():Promise<unknown[]> {
     const currentDate=(options.now?.()??new Date()).toISOString().slice(0,10);
-    const quotes=await options.cryptoQuotes?.read().catch(()=>null)??null;
-    const key=[currentDate,await options.store.version(),quotes?.capturedAt??'',quotes?.evidenceSha256??''].join('|');
+    const key=[currentDate,await options.store.version()].join('|');
     if(capitalHistoryCache?.key!==key){
       const value=computeCapitalHistory(currentDate);
       capitalHistoryCache={key,value};
@@ -120,12 +119,13 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     }
     points.sort((a,b)=>a.asOf.localeCompare(b.asOf));
     const observedByDate=await options.crypto?.positionsForDates?.(points.map(p=>p.asOf));
-    const quotes=await options.cryptoQuotes?.read()??null,now=options.now?.()??new Date();
+    const savedQuotes=await options.store.cryptoQuotes(),now=options.now?.()??new Date();
     const history=[],checkpoints=new Map<string,string>();
     for(const checkpoint of report.nearLedger?.checkpoints??[])if(!checkpoints.has(checkpoint.quoteAt.slice(0,10)))checkpoints.set(checkpoint.quoteAt.slice(0,10),checkpoint.quoteAt);
     for(const point of points){
       await breathe();
-      const crypto=withNearLedger(withCryptoHistory(withCryptoMarket(observedByDate?.get(point.asOf)??await options.crypto?.positions(point.asOf)??[],report.cryptoHistory,quotes,point.asOf,now),report.cryptoHistory,point.asOf),report.nearLedger,point.asOf,{live:currentCryptoQuotes(quotes,point.asOf,now),history:report.cryptoHistory});
+      const quotes=savedCryptoQuotes(savedQuotes,point.asOf,now);
+      const crypto=withNearLedger(withCryptoHistory(withCryptoMarket(observedByDate?.get(point.asOf)??await options.crypto?.positions(point.asOf)??[],report.cryptoHistory,quotes,point.asOf,now),report.cryptoHistory,point.asOf),report.nearLedger,point.asOf,{live:quotes,history:report.cryptoHistory});
       const broker=brokeragePosition(report.brokerage,point.asOf),brokerMinor=BigInt(broker?.reportMinor??0);
       if(point.asOf===currentDate&&point.valuedCount+point.missingCount+crypto.length+(broker?1:0)===0)continue;
       const valued=crypto.filter(p=>p.eurMinor!==null),total=valued.reduce((n,p)=>n+BigInt(p.eurMinor!),0n);
@@ -170,6 +170,19 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
       computed.catch(()=>{if(wavesCache.get(key)===computed)wavesCache.delete(key);});
     }
     return value;
+  }
+  let cryptoRefresh:Promise<{capturedAt:string;revision:number;previousRevision:number}>|null=null;
+  function refreshCryptoQuotes(){
+    if(!cryptoRefresh)cryptoRefresh=(async()=>{
+      if(!options.cryptoQuotes)throw new Error('CRYPTO_QUOTES_UNAVAILABLE');
+      const quotes=await options.cryptoQuotes.refresh();
+      try{
+        if(!options.backupCryptoRefresh)throw new Error('CRYPTO_BACKUP_UNAVAILABLE');
+        const saved=await options.store.saveCryptoQuotes(quotes,options.backupCryptoRefresh);
+        return {capturedAt:quotes.capturedAt,...saved};
+      }catch{throw new Error('CRYPTO_QUOTES_SAVE_FAILED');}
+    })().finally(()=>{cryptoRefresh=null;});
+    return cryptoRefresh;
   }
   let statementProgress:StatementProgress|null=null,statementUploadPending=false;
   const processingStatus=async()=>statementProgress??await options.statements?.processing?.()??null;
@@ -265,8 +278,8 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         const cashPending=!!reference&&url.searchParams.get('cash')!=='1';
         const comparisons=investmentComparisons(report,near,reference&&!cashPending?await capitalHistory() as CashHistoryPoint[]:[],reference,asOf);
         const trades=await options.brokerTrades?.read().catch(()=>null)??null;
-        // The NEAR card's «зараз»: the owner-refreshed public quote (MW-036), only when it and the selected date are today.
-        const live=currentCryptoQuotes(await options.cryptoQuotes?.read()??null,asOf,options.now?.()??new Date());
+        // The same saved owner-refreshed quote as capital, with its actual price time.
+        const live=savedCryptoQuotes(await options.store.cryptoQuotes(),asOf,options.now?.()??new Date());
         const nearQuote=live?{nearUsdt:live.prices.NEARUSDT,eurPerNear:new Decimal(live.prices.NEARUSDT).div(live.prices.EURUSDT).toFixed(),capturedAt:live.capturedAt}:null;
         return reply(res,200,{revision,...investmentSummary(report,asOf),nearPerformance:near,nearQuote,comparisons,cashPending,brokerTrades:report.brokerage&&report.brokerage.end<=asOf&&trades?.sourceSha256===report.brokerage.sourceSha256?trades:null});
       }
@@ -275,10 +288,11 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         const currentDate=(options.now?.()??new Date()).toISOString().slice(0,10);
         const data = summary(report,state,url.searchParams.get('period') ?? '',currentDate);
         const asOf = data.period === 'all' ? currentDate : [data.range.to,currentDate].sort()[0];
-        const quotes=await options.cryptoQuotes?.read()??null,now=options.now?.()??new Date();
+        const now=options.now?.()??new Date(),savedQuotes=await options.store.cryptoQuotes();
+        const quotes=savedCryptoQuotes(savedQuotes,asOf,now),currentQuotes=savedCryptoQuotes(savedQuotes,currentDate,now);
         const capital=addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(asOf,'EUR',includeNetWorthPosition,cashFacts(state,currentDate)),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(asOf)??[],report.cryptoHistory,quotes,asOf,now),report.cryptoHistory,asOf),report.nearLedger,asOf,{live:currentCryptoQuotes(quotes,asOf,now),history:report.cryptoHistory}));
-        const currentCapital=asOf===currentDate?capital:addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate)),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(currentDate)??[],report.cryptoHistory,quotes,currentDate,now),report.cryptoHistory,currentDate),report.nearLedger,currentDate,{live:currentCryptoQuotes(quotes,currentDate,now),history:report.cryptoHistory}));
-        return reply(res,200,{...data,revision,budgetOutliers:budgetOutliers(report,state,data.range,currentDate),comparison:comparisonFor(report,state,data.period,data.availableRange?.to??asOf,currentDate),capital,currentCapital,cryptoQuoteRefresh:Boolean(options.cryptoQuotes),cryptoQuoteTime:quotes?.capturedAt??null,marketRates:marketRates(await options.fxQuotes?.read()??null,quotes,now,await options.indexQuotes?.read()??null),marketRateRefresh:Boolean(options.fxQuotes&&options.cryptoQuotes)});
+        const currentCapital=asOf===currentDate?capital:addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate)),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(currentDate)??[],report.cryptoHistory,currentQuotes,currentDate,now),report.cryptoHistory,currentDate),report.nearLedger,currentDate,{live:currentQuotes,history:report.cryptoHistory}));
+        return reply(res,200,{...data,revision,budgetOutliers:budgetOutliers(report,state,data.range,currentDate),comparison:comparisonFor(report,state,data.period,data.availableRange?.to??asOf,currentDate),capital,currentCapital,cryptoQuoteRefresh:Boolean(options.cryptoQuotes),cryptoQuoteTime:currentQuotes?.capturedAt??null,marketRates:marketRates(await options.fxQuotes?.read()??null,await options.cryptoQuotes?.read()??null,now,await options.indexQuotes?.read()??null),marketRateRefresh:Boolean(options.fxQuotes&&options.cryptoQuotes)});
       }
       if (req.method === 'GET' && url.pathname === '/api/savings') {
         const currentDate=(options.now?.()??new Date()).toISOString().slice(0,10);
@@ -304,16 +318,16 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
         const input=await body(req);
         if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length)return reply(res,400,{error:'REQUEST_FAILED'});
-        const [fx,crypto,indices]=await Promise.allSettled([options.fxQuotes?.refresh()??Promise.reject(),options.cryptoQuotes?.refresh()??Promise.reject(),options.indexQuotes?.refresh()??Promise.reject()]);
-        return reply(res,200,{fx:fx.status==='fulfilled'?'updated':'unavailable',crypto:crypto.status==='fulfilled'?'updated':'unavailable',indices:indices.status==='fulfilled'?(indices.value.updated===indices.value.total?'updated':'partial'):'unavailable'});
+        const [fx,crypto,indices]=await Promise.allSettled([options.fxQuotes?.refresh()??Promise.reject(),refreshCryptoQuotes(),options.indexQuotes?.refresh()??Promise.reject()]);
+        return reply(res,200,{fx:fx.status==='fulfilled'?'updated':'unavailable',crypto:crypto.status==='fulfilled'?'updated':'unavailable',...(crypto.status==='fulfilled'?crypto.value:{}),indices:indices.status==='fulfilled'?(indices.value.updated===indices.value.total?'updated':'partial'):'unavailable'});
       }
       if (req.method === 'POST' && url.pathname === '/api/crypto/refresh') {
         if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
         const input=await body(req);
         if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length)return reply(res,400,{error:'REQUEST_FAILED'});
         if(!options.cryptoQuotes)return reply(res,503,{error:'CRYPTO_QUOTES_UNAVAILABLE'});
-        try{const quotes=await options.cryptoQuotes.refresh();return reply(res,200,{capturedAt:quotes.capturedAt});}
-        catch{return reply(res,503,{error:'CRYPTO_QUOTES_UNAVAILABLE'});}
+        try{return reply(res,200,await refreshCryptoQuotes());}
+        catch(error){return reply(res,503,{error:error instanceof Error&&error.message==='CRYPTO_QUOTES_SAVE_FAILED'?'CRYPTO_QUOTES_SAVE_FAILED':'CRYPTO_QUOTES_UNAVAILABLE'});}
       }
       if (req.method === 'POST' && url.pathname === '/api/change') {
         if (req.headers.origin !== origin || !same(req.headers['x-moneywave-csrf'] as string | undefined,csrf)

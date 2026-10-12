@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {marketQuantity,withCryptoMarket} from '@/server/workspace/crypto-market';
+import {marketQuantity,savedCryptoQuotes,withCryptoMarket} from '@/server/workspace/crypto-market';
 import type {CryptoPosition} from '@/server/workspace/crypto';
 import type {CryptoHistory} from '@/server/workspace/crypto-history';
 import {CRYPTO_QUOTE_URL,type CryptoQuotes} from '../../scripts/crypto-market-quotes';
@@ -13,11 +13,19 @@ describe('current crypto market estimates',()=>{
   expect(result.parts.map(p=>p.eurMinor)).toEqual(['1020','19200',null]);
   expect(p).toEqual(before);
  });
- it('never changes historical cutoffs or uses yesterday/future prices or quantities observed after the quote',()=>{
+ it('never backfills a quote or reprices quantities observed after it; saved older quotes remain eligible',()=>{
   const p=position();
-  for(const q of [null,{...quotes,capturedAt:'2090-05-15T12:00:00.000Z'},{...quotes,capturedAt:'2090-05-17T12:00:00.000Z'}])expect(withCryptoMarket([p],undefined,q,'2090-05-16',now)).toEqual([p]);
+  for(const q of [null,{...quotes,capturedAt:'2090-05-17T12:00:00.000Z'}])expect(withCryptoMarket([p],undefined,q,'2090-05-16',now)).toEqual([p]);
+  expect(withCryptoMarket([p],undefined,{...quotes,capturedAt:'2090-05-15T12:00:00.000Z'},'2090-05-16',now)[0].eurMinor).toBe('20220');
   expect(withCryptoMarket([p],undefined,quotes,'2090-05-15',now)).toEqual([p]);
   const later={...p,observedAt:'2090-05-16T13:00:00.000Z'};expect(withCryptoMarket([later],undefined,quotes,'2090-05-16',now)).toEqual([later]);
+ });
+ it('selects the latest saved quote by cutoff regardless of session or current date',()=>{
+  const old={...quotes,capturedAt:'2090-05-15T12:00:00.000Z',prices:{...quotes.prices,NEARUSDT:'2'}};
+  expect(savedCryptoQuotes([quotes,old],'2090-05-14',now)).toBeNull();
+  expect(savedCryptoQuotes([quotes,old],'2090-05-15',now)).toEqual(old);
+  expect(savedCryptoQuotes([old,quotes],'2090-05-16',now)).toEqual(quotes);
+  expect(savedCryptoQuotes([quotes,old],'2090-05-17',new Date('2090-05-17'))).toEqual(quotes);
  });
  it('requires explicit asset identity and never guesses from a numeric quantity or arbitrary label',()=>{
   const p=position();p.parts[0].quantity='4.25';
