@@ -15,9 +15,9 @@ describe('header layout (owner, 2026-09-27)',()=>{
   expect(css).toContain('.app-header .nav :is(a,button).active{background:#e2f1e9;color:var(--green);font-weight:650;');
   expect(app).toMatch(/\.app-header \.nav \[data-page\][^\n]*chapterCurrent\(link\.dataset\.page,page\)[^\n]*setAttribute\('aria-current',current\)/u);
  });
- it('keeps five chapters readable in the header and as an icon bottom bar on phones (owner, 2026-09-29, UIV-01)',()=>{
+ it('keeps six chapters readable in the header and as an icon bottom bar on phones (owner, 2026-09-29, UIV-01)',()=>{
   const links=[...header.matchAll(/<a href="\/([a-z]+)" data-page="\1"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">[\s\S]*?<\/svg><span>([^<]+)<\/span><\/a>/gu)].map(m=>[m[1],m[2]]);
-  expect(links).toEqual([['overview','Огляд'],['investments','Інвестиції'],['budget','Бюджет'],['transactions','Операції'],['cash','Готівка']]);
+  expect(links).toEqual([['overview','Огляд'],['investments','Інвестиції'],['budget','Бюджет'],['transactions','Операції'],['cash','Готівка'],['citizenship','Громадянство']]);
   expect(css).toContain('.app-header .nav .nav-icon{display:none}');
   expect(css).toMatch(/@media\(max-width:700px\)\{\n \.app-header \.nav\{grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/u);
   expect(css).toContain('.app-header .nav .nav-icon{display:block;');
@@ -27,7 +27,8 @@ describe('header layout (owner, 2026-09-27)',()=>{
  it('loads the theme last with one neutral token set, a white sticky header with text tabs and a full-width phone tab bar (UIP-02)',()=>{
   const theme=readFileSync('src/web/theme.css','utf8');
   const links=[...html.matchAll(/<link rel="stylesheet" href="\/([a-z]+\.css)">/gu)].map(m=>m[1]);
-  expect(links).toEqual(['style.css','investments.css','theme.css']);
+  expect(links).toEqual(['style.css','investments.css','theme.css','citizenship.css']);
+  expect(readFileSync('src/web/citizenship.css','utf8')).toContain('grid-template-columns:repeat(6,minmax(0,1fr))');
   expect(theme.match(/^:root\{/gmu)).toHaveLength(1);
   expect(theme).toContain('.app-header{position:sticky;top:0;z-index:30;isolation:isolate;background:var(--mw-surface);border-bottom:1px solid var(--mw-hair)}');
   // No aurora, glass, glow or card shadows: cards carry a hairline ring.

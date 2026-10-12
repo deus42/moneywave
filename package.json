@@ -35,6 +35,8 @@
     "csv-parse": "7.0.2",
     "decimal.js": "10.6.0",
     "echarts": "6.1.0",
+    "fast-xml-parser": "5.11.2",
+    "playwright-core": "1.64.0",
     "tsx": "4.23.13",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "4.5.4"

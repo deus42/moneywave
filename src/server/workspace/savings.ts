@@ -25,7 +25,7 @@ export interface AccountSavings {
 }
 
 export interface SavingsBridge {
-  remainder: number | null; otherAccounts: number; unassigned: number; fx: number | null;
+  remainder: number | null; otherAccounts: number; unassigned: number; fx: number | null; fxMissingMonths: string[];
   expected: number | null; saved: number; unexplained: number | null; revaluation: number;
   unknownAccounts: number; unknownOtherAccounts: number;
 }
@@ -61,14 +61,14 @@ export function accountSavings(start: CapitalView, end: CapitalView,
  * Explains the gap between the income remainder and money that stayed on savings accounts.
  * Only known balances contribute; whatever is not explained stays a separate unexplained amount.
  */
-export function savingsBridge(input: { remainder: number | null; unknown: number; fx: number | null }, accounts: AccountSavings[]): SavingsBridge {
+export function savingsBridge(input: { remainder: number | null; unknown: number; fx: number | null; fxMissingMonths?: string[] }, accounts: AccountSavings[]): SavingsBridge {
   const total = (rows: AccountSavings[], key: 'savedMinor' | 'revaluationMinor') => rows.reduce((sum, row) => sum + BigInt(row[key] ?? '0'), 0n);
   const own = accounts.filter((row) => row.workspace), other = accounts.filter((row) => !row.workspace);
   const ownKnown = own.filter((row) => row.savedMinor !== null), otherKnown = other.filter((row) => row.savedMinor !== null);
   const saved = Number(total(ownKnown, 'savedMinor')), otherAccounts = Number(total(otherKnown, 'savedMinor'));
   const expected = input.remainder === null ? null : input.remainder - otherAccounts - input.unknown - (input.fx ?? 0);
   return {
-    remainder: input.remainder, otherAccounts, unassigned: input.unknown, fx: input.fx, expected, saved,
+    remainder: input.remainder, otherAccounts, unassigned: input.unknown, fx: input.fx, fxMissingMonths: input.fxMissingMonths ?? [], expected, saved,
     unexplained: expected === null ? null : saved - expected, revaluation: Number(total(ownKnown, 'revaluationMinor')),
     unknownAccounts: own.length - ownKnown.length, unknownOtherAccounts: other.length - otherKnown.length,
   };
@@ -90,7 +90,7 @@ export async function savingsView(centers: Pick<FinanceCenters, 'capital'>, repo
   const from = data.availableRange.from, to = earlier(data.availableRange.to, today);
   const start = await at(dayBefore(from)), end = await at(to);
   const accounts = accountSavings(start, end);
-  const bridge = savingsBridge({ remainder: data.manualOnly ? null : data.remainder, unknown: data.unknown, fx: data.fx }, accounts);
+  const bridge = savingsBridge({ remainder: data.manualOnly ? null : data.remainder, unknown: data.unknown, fx: data.fx, fxMissingMonths: data.fxMissingMonths }, accounts);
   const months = [];
   for (const month of withMonths ? data.months : []) {
     const monthFrom = later(`${month.month}-01`, from), monthTo = earlier(monthEnd(month.month), to);
@@ -98,7 +98,7 @@ export async function savingsView(centers: Pick<FinanceCenters, 'capital'>, repo
     const values = summary(report, state, month.month, today);
     const rows = accountSavings(await at(dayBefore(monthFrom)), await at(monthTo));
     months.push({ month: month.month, from: monthFrom, to: monthTo,
-      ...savingsBridge({ remainder: month.manualOnly ? null : values.remainder, unknown: values.unknown, fx: values.fx }, rows) });
+      ...savingsBridge({ remainder: month.manualOnly ? null : values.remainder, unknown: values.unknown, fx: values.fx, fxMissingMonths: values.fxMissingMonths }, rows) });
   }
   return { period: data.period, from, to, startAsOf: start.asOf, endAsOf: end.asOf, accounts, bridge, months };
 }

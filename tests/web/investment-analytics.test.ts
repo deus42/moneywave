@@ -54,6 +54,20 @@ describe('one cash chart: inflation, the same euros in the S&P 500 and the proje
   expect(api.cashAnnouncement(points[1],options)).toBe('2090-02-28; кеш €120; S&P 500 €131; після інфляції €118');
   expect(api.withCashAlternatives(cash,null)).toBe(cash);
  });
+ it('follows the shared chart design: muted axes, dashed hairline grid, compact amounts, white tooltip, palette and an end dot (UIP-02)',()=>{
+  type Axis={axisTick:{show:boolean};axisLabel:{color:string;fontSize:number;formatter?:(v:number)=>string};splitLine:{lineStyle:{color:string;type:number[]}}};
+  const o=api.cashChartOption(points,goal,{...options,projection}) as unknown as {animation:boolean;xAxis:Axis;yAxis:Axis;tooltip:{extraCssText:string;borderColor:string};series:Array<{id:string;lineStyle:{color:string;type?:unknown};areaStyle?:{color:{colorStops:Array<{color:string}>}};markPoint?:{data:Array<{coord:number[]}>};markLine?:{data:Array<{label:{formatter:()=>string}}>}}>};
+  expect(o.animation).toBe(false);expect(o.tooltip.borderColor).toBe('#d3d9d6');expect(o.tooltip.extraCssText).toContain('border-radius:8px');
+  for(const axis of [o.xAxis,o.yAxis]){expect(axis.axisTick.show).toBe(false);expect(axis.axisLabel.color).toBe('#7d8e8f');}
+  expect(o.yAxis.splitLine.lineStyle).toEqual({color:'#e3ebe6',type:[3,5]});
+  expect([12500,850,0].map(v=>o.yAxis.axisLabel.formatter!(v))).toEqual(['€12,5k','€850','€0']);
+  expect((api.cashChartOption(points,goal,{...options,masked:true}) as unknown as typeof o).yAxis.axisLabel.formatter!(12500)).toBe('****');
+  const by=(id:string)=>o.series.find(s=>s.id===id)!;
+  expect([by('cash').lineStyle.color,by('real').lineStyle.color,by('spx').lineStyle.color]).toEqual(['#0b7a5f','#b4381f','#8d9a97']);
+  expect(by('cash').areaStyle!.color.colorStops.map(c=>c.color)).toEqual(['rgba(11,122,95,.14)','rgba(11,122,95,0)']);
+  expect(by('cash').markPoint!.data).toEqual([{coord:[Date.parse('2090-02-28'),120]}]);
+  expect(by('cash').markLine!.data[0]!.label.formatter()).not.toMatch(/\p{Extended_Pictographic}/u);
+ });
  it('states three short figures: inflation, the S&P 500 difference and the monthly saving or the planned result',()=>{
   const lossPoints=[{date:'2090-01-31',lossMinor:'0'},{date:'2090-02-28',lossMinor:'200'}];
   const html=api.cashAnalysisHtml({journal:{goals:goal},comparisons:{cash:{points:lossPoints,from:'2090-01-31',through:'2090-02-28',partial:true,staleRates:true,alternatives,projection}}},{bankNetMinor:'12000'},options) as unknown as string;

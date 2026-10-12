@@ -46,12 +46,14 @@ export async function backupBeforeStatement(input:{database:EncryptedDatabase;di
 export function validateStatement(input:StatementInput,bytes:Buffer,today:string){
  if(!input||typeof input.filename!=='string'||!input.filename.trim()||input.filename.length>240||/[\x00-\x1f\x7f/\\]/u.test(input.filename)||!Number.isSafeInteger(input.revision)||input.revision<0)throw new Error('STATEMENT_INPUT_INVALID');
  const extension=extname(input.filename).toLowerCase();
- if(!['.csv','.xls','.xlsx','.pdf'].includes(extension))throw new Error('STATEMENT_FORMAT_UNSUPPORTED');
+ if(!['.csv','.xls','.xlsx','.pdf','.json'].includes(extension))throw new Error('STATEMENT_FORMAT_UNSUPPORTED');
  if(!Buffer.isBuffer(bytes)||!bytes.length)throw new Error('STATEMENT_EMPTY');
  if(bytes.length>STATEMENT_LIMIT)throw new Error('STATEMENT_TOO_LARGE');
  if(input.through!==undefined&&(typeof input.through!=='string'||!/^\d{4}-\d{2}-\d{2}$/u.test(input.through)||!Number.isFinite(Date.parse(input.through))||new Date(input.through).toISOString().slice(0,10)!==input.through||input.through>today))throw new Error('STATEMENT_DATE_INVALID');
  const legacyXls=bytes.subarray(0,8).equals(Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]))||/^<(?:!doctype\s+html|html|table|\?xml)\b/iu.test(bytes.subarray(0,512).toString('utf8').trimStart());
- if(extension==='.pdf'&&!bytes.subarray(0,5).equals(Buffer.from('%PDF-'))||extension==='.xlsx'&&!bytes.subarray(0,4).equals(Buffer.from([0x50,0x4b,0x03,0x04]))||extension==='.xls'&&!legacyXls||extension==='.csv'&&bytes.includes(0))throw new Error('STATEMENT_FORMAT_UNSUPPORTED');
+ const utf16Encoding=bytes[0]===0xff&&bytes[1]===0xfe?'utf-16le':bytes[0]===0xfe&&bytes[1]===0xff?'utf-16be':null;
+ let utf16Csv=false;if(extension==='.csv'&&utf16Encoding&&bytes.length%2===0){try{const text=new TextDecoder(utf16Encoding,{fatal:true}).decode(bytes);utf16Csv=!text.includes('\u0000');}catch{/* Reject malformed UTF-16. */}}
+ if(extension==='.pdf'&&!bytes.subarray(0,5).equals(Buffer.from('%PDF-'))||extension==='.xlsx'&&!bytes.subarray(0,4).equals(Buffer.from([0x50,0x4b,0x03,0x04]))||extension==='.xls'&&!legacyXls||extension==='.csv'&&bytes.includes(0)&&!utf16Csv||extension==='.json'&&!bytes.subarray(0,100).toString('utf8').startsWith('{"moneywaveAcquisition":1,'))throw new Error('STATEMENT_FORMAT_UNSUPPORTED');
  return extension;
 }
 

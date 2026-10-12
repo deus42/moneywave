@@ -12,21 +12,33 @@ export interface ConsolidatedRevolutRow { line: number; values: string[]; day: s
 export interface ParsedConsolidatedRevolut { rows: ConsolidatedRevolutRow[] }
 export interface RevolutOverlapCandidate { id: string; occurredAt: string; amountMinor: string; balanceMinor: string }
 
-/** Preserve the precise canonical timestamp only for a uniquely identified overlap. */
+/** Both CSV dialects preserve an existing canonical timestamp only for a proven unique overlap. */
 export function alignConsolidatedOverlaps(result: NormalizationResult, candidates: readonly RevolutOverlapCandidate[]): { matched: number; newRows: number } {
   const used = new Set<string>();
   let matched = 0;
   for (const row of result.rows) {
     const observation = row.observations[0];
-    if (!observation) throw new Error('REVOLUT_CONSOLIDATED_ROW_NOT_POSTED');
-    const matches = candidates.filter(candidate => candidate.occurredAt.slice(0, 10) === observation.occurredAt
+    if (!observation) { if (row.state === 'non_posted') continue; throw new Error('REVOLUT_CONSOLIDATED_ROW_NOT_POSTED'); }
+    const matches = candidates.filter(candidate => candidate.occurredAt.slice(0, 10) === observation.occurredAt.slice(0, 10)
       && candidate.amountMinor === observation.amountMinor.toString()
       && candidate.balanceMinor === row.sourceMetadata.balanceMinor);
     if (matches.length > 1) throw new Error('REVOLUT_CONSOLIDATED_OVERLAP_AMBIGUOUS');
-    if (!matches.length) continue;
+    if (!matches.length) {
+      const known = candidates.filter(candidate => candidate.occurredAt.slice(0, 10) === observation.occurredAt.slice(0, 10)
+        && candidate.amountMinor === observation.amountMinor.toString());
+      if (known.some(candidate => !result.rows.some(other => other.observations[0]?.occurredAt.slice(0, 10) === candidate.occurredAt.slice(0, 10)
+        && other.observations[0]?.amountMinor.toString() === candidate.amountMinor && other.sourceMetadata.balanceMinor === candidate.balanceMinor))) {
+        throw new Error('REVOLUT_CONSOLIDATED_OVERLAP_UNRESOLVED');
+      }
+      continue;
+    }
     const match = matches[0]!;
     if (used.has(match.id)) throw new Error('REVOLUT_CONSOLIDATED_OVERLAP_REUSED');
     used.add(match.id);
+    if (observation.occurredAt !== match.occurredAt) row.sourceMetadata = {
+      ...row.sourceMetadata, providerOccurredAt: observation.occurredAt,
+      canonicalDatePrecision: match.occurredAt.length === 10 ? 'day' : 'second', overlapTimestampPreserved: 'true',
+    };
     observation.occurredAt = match.occurredAt;
     matched++;
   }

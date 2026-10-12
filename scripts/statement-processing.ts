@@ -1,13 +1,16 @@
 import {monobankCsvBinding} from './monobank-csv-binding';
+import {apiStatementAdapter} from '../src/server/import/api-statement';
 import {createHash,randomUUID} from 'node:crypto';
 import type {EncryptedDatabase} from '../src/server/db/database';
 import {deriveIdentifierHmacKey} from '../src/server/secrets/key-derivation';
 import {createStatementImportAdapter,type ImportAdapter} from '../src/server/import/adapter';
 import {ImportRepository,type ImportAccountRegistration} from '../src/server/import/repository';
 import {PrivatPersonalStatementAdapter} from '../src/server/import/privat-personal';
+import {validatePrivatPersonalOverlap} from '../src/server/import/privat-personal-overlap';
 import {PrivatFopJournalAdapter} from '../src/server/import/privat-fop';
 import {MonobankStatementAdapter} from '../src/server/import/monobank';
 import {ErsteStatementAdapter} from '../src/server/import/erste';
+import {ErsteGeorgeStatementAdapter} from '../src/server/import/erste-george';
 import {ZenStatementAdapter} from '../src/server/import/zen';
 import {WiseStatementAdapter} from '../src/server/import/wise';
 import {RevolutStatementAdapter} from '../src/server/import/revolut';
@@ -32,9 +35,11 @@ export async function readStatementProgress(database:EncryptedDatabase):Promise<
 
 async function adaptersFor(db:EncryptedDatabase,key:Buffer,bytes:Buffer):Promise<ImportAdapter[]>{
  const csv=await monobankCsvBinding(db,bytes);
- const options={identifierKey:key},personal=new PrivatPersonalStatementAdapter(options),fop=new PrivatFopJournalAdapter(options),mono=new MonobankStatementAdapter({...options,csvIdentity:csv.identity}),erste=new ErsteStatementAdapter(options),zen=new ZenStatementAdapter(options);
+ const options={identifierKey:key},personal=new PrivatPersonalStatementAdapter(options),fop=new PrivatFopJournalAdapter(options),mono=new MonobankStatementAdapter({...options,csvIdentity:csv.identity}),erste=new ErsteStatementAdapter(options),george=new ErsteGeorgeStatementAdapter(options),zen=new ZenStatementAdapter(options);
  const adapters:ImportAdapter[]=[
+  apiStatementAdapter('monobank',key),apiStatementAdapter('privatbank',key),
   createStatementImportAdapter({providerCode:'erste',providerDisplayName:'Erste',parserKind:'erste_personal',parserVersion:'erste-personal@1',ownershipPolicy:'all_discovered',statement:erste,discover:p=>erste.discoverAccounts(p),identifierKind:'account'}),
+  createStatementImportAdapter({providerCode:'erste',providerDisplayName:'Erste',parserKind:'erste_personal',parserVersion:'erste-george@2',ownershipPolicy:'all_discovered',statement:george,discover:p=>george.discoverAccounts(p),identifierKind:'account'}),
   createStatementImportAdapter({providerCode:'zen',providerDisplayName:'ZEN',parserKind:'zen_personal',parserVersion:'zen-personal@1',ownershipPolicy:'all_discovered',statement:zen,discover:p=>zen.discoverAccounts(p),identifierKind:'account'}),
   createStatementImportAdapter({providerCode:'monobank',providerDisplayName:'Monobank',parserKind:'monobank_personal',parserVersion:'monobank-personal@1',ownershipPolicy:'all_discovered',statement:mono,discover:p=>mono.discoverAccounts(p),identifierKind:'account'}),
   createStatementImportAdapter({providerCode:'privatbank',providerDisplayName:'PrivatBank',parserKind:'privat_personal',parserVersion:'privat-personal@1',ownershipPolicy:'all_discovered',statement:personal,discover:p=>personal.discoverInstruments(p),identifierKind:'instrument'}),
@@ -67,11 +72,12 @@ export async function processStatement(input:{database:EncryptedDatabase;key:Buf
   const row=await db.get<{receipt:string}>("SELECT after_json AS receipt FROM workspace_history WHERE action='statementUpload' AND json_extract(after_json,'$.artifactId')=? ORDER BY revision DESC LIMIT 1",[artifactId]);
   if(!row)throw new Error('STATEMENT_ACCOUNT_INVALID');
   const receipt=JSON.parse(row.receipt) as StatementReceipt;
-  const artifact=await db.get<{bytes:Buffer;sha256:string;kind:string;size:number}>("SELECT encrypted_bytes AS bytes,sha256,parser_kind AS kind,size_bytes AS size FROM import_artifacts WHERE id=?",[artifactId]);
+  const artifact=await db.get<{bytes:Buffer;sha256:string;kind:string;version:string;size:number}>("SELECT encrypted_bytes AS bytes,sha256,parser_kind AS kind,parser_version AS version,size_bytes AS size FROM import_artifacts WHERE id=?",[artifactId]);
   bytes=artifact?.bytes;
   if(!artifact||!bytes||bytes.length!==receipt.size||artifact.size!==receipt.size||artifact.sha256!==receipt.sha256||createHash('sha256').update(bytes).digest('hex')!==receipt.sha256)throw new Error('STATEMENT_SECURE_COPY_CONFLICT');
-  if(artifact.kind!=='statement_upload'){
-   const batch=await db.get<{total:number;warnings:number}>("SELECT row_count AS total,unresolved_count+rejected_count AS warnings FROM import_batches WHERE artifact_id=? AND status='committed'",[artifactId]);
+  const upgrade=artifact.kind==='erste_personal'&&artifact.version==='erste-george@1'&&Boolean(await db.get(`SELECT 1 FROM import_batches b WHERE b.artifact_id=? AND b.status='committed' AND b.rejected_count>0 AND b.unresolved_count=0 AND NOT EXISTS(SELECT 1 FROM source_records s WHERE s.batch_id=b.id AND s.row_state='rejected' AND COALESCE(s.reason_code,'')<>'ERSTE_REFERENCE_REQUIRED')`,[artifactId]));
+  if(artifact.kind!=='statement_upload'&&!upgrade){
+   const batch=await db.get<{total:number;warnings:number}>("SELECT row_count AS total,unresolved_count+rejected_count AS warnings FROM import_batches WHERE artifact_id=? AND status='committed' ORDER BY rowid DESC LIMIT 1",[artifactId]);
    publish({status:'complete',phase:'complete',completed:batch?.total??0,total:batch?.total??0,warnings:batch?.warnings??0});return state;
   }
   const detection=await detectStatementAccount(db,bytes,input.key);
@@ -95,19 +101,35 @@ export async function processStatement(input:{database:EncryptedDatabase;key:Buf
   if(JSON.stringify([...new Set(registrations.map(r=>r.accountId))].sort())!==JSON.stringify(statementAccountIds(receipt)))throw new Error('STATEMENT_ACCOUNT_CONFLICT');
   const ownership=new Map(registrations.map(r=>[r.identifierHash,{accountId:r.accountId,ownerScope:r.ownerScope,instrumentId:r.instrumentId,instrumentIdentifierHash:r.instrumentIdentifierHash??(r.identifierKind==='instrument'?r.identifierHash:undefined)}]));
   const normalization=adapter.normalize(bytes,{ownership,mappingComplete:true}),check=adapter.reconcile(normalization);
+  if(upgrade&&(adapter.parserVersion!=='erste-george@2'||normalization.rows.some(r=>r.state!=='posted')))throw new Error('STATEMENT_PROCESSING_CONFLICT');
   if(check.rowCount!==discovered.rowCount||check.coveredRowCount!==discovered.rowCount||check.silentlySkippedRowCount)throw new Error('STATEMENT_PROCESSING_COVERAGE');
   if(normalization.rows.some(r=>r.observations.some(o=>!statementAccountIds(receipt).includes(o.accountId))))throw new Error('STATEMENT_ACCOUNT_CONFLICT');
-  if(adapter.parserVersion==='revolut-consolidated@1'){
+  if(adapter.parserVersion==='erste-george@2'){
+   const observations=normalization.rows.flatMap(r=>r.observations),counts=new Map<string,number>();
+   const identity=(o:typeof observations[number])=>JSON.stringify([o.accountId,o.occurredAt.slice(0,10),o.amountMinor.toString(),o.currency]);
+   for(const o of observations){const k=identity(o);counts.set(k,(counts.get(k)??0)+1);}
+   for(const o of observations.filter(o=>!o.providerReference)){
+    const prior=await db.all<{id:string}>("SELECT id FROM ledger_entries WHERE account_id=? AND substr(occurred_at,1,10)=? AND amount_minor=CAST(? AS INTEGER) AND currency=? LIMIT 2",[o.accountId,o.occurredAt.slice(0,10),o.amountMinor.toString(),o.currency]);
+    if((counts.get(identity(o))??0)>1||prior.length>1)throw new Error('STATEMENT_PROCESSING_CONFLICT');
+   }
+  }
+  if(adapter.parserVersion.includes('-api@'))for(const observation of normalization.rows.flatMap(r=>r.observations)){
+   const overlaps=await db.all<{id:string;balance:string|null}>(`SELECT DISTINCT e.id,(SELECT CAST(b.balance_minor AS TEXT) FROM balance_snapshots b WHERE b.source_record_id=s.id AND b.account_id=e.account_id LIMIT 1) AS balance FROM ledger_entries e JOIN transaction_evidence t ON t.ledger_entry_id=e.id JOIN source_records s ON s.id=t.source_record_id WHERE e.account_id=? AND e.occurred_at=? AND e.amount_minor=CAST(? AS INTEGER) AND e.currency=? AND e.direction=?`,[observation.accountId,observation.occurredAt,observation.amountMinor.toString(),observation.currency,observation.direction]);
+   const ids=new Set(overlaps.map(r=>r.id));
+   if(ids.size>1||observation.resultingBalanceMinor!==undefined&&overlaps.some(r=>r.balance!==null&&r.balance!==observation.resultingBalanceMinor!.toString()))throw new Error('STATEMENT_PROCESSING_CONFLICT');
+  }
+  if(adapter.parserVersion==='revolut-consolidated@1'||adapter.parserVersion==='revolut-personal@1'){
    if(check.issues.length)throw new Error('STATEMENT_PROCESSING_CONFLICT');
-   const candidates=await db.all<{id:string;occurredAt:string;amountMinor:string;balanceMinor:string}>(`SELECT DISTINCT e.id,e.occurred_at AS occurredAt,CAST(e.amount_minor AS TEXT) AS amountMinor,json_extract(s.source_metadata_json,'$.balanceMinor') AS balanceMinor FROM ledger_entries e JOIN transaction_evidence t ON t.ledger_entry_id=e.id JOIN source_records s ON s.id=t.source_record_id JOIN import_batches b ON b.id=s.batch_id JOIN import_artifacts a ON a.id=b.artifact_id WHERE e.account_id=? AND a.parser_kind='revolut_personal' AND a.parser_version='revolut-personal@1' AND json_extract(s.source_metadata_json,'$.balanceMinor') IS NOT NULL`,[receipt.accountId]);
-   alignConsolidatedOverlaps(normalization,candidates);
+   const candidates=await db.all<{id:string;occurredAt:string;amountMinor:string;balanceMinor:string}>(`SELECT DISTINCT e.id,e.occurred_at AS occurredAt,CAST(e.amount_minor AS TEXT) AS amountMinor,json_extract(s.source_metadata_json,'$.balanceMinor') AS balanceMinor FROM ledger_entries e JOIN transaction_evidence t ON t.ledger_entry_id=e.id JOIN source_records s ON s.id=t.source_record_id JOIN import_batches b ON b.id=s.batch_id JOIN import_artifacts a ON a.id=b.artifact_id WHERE e.account_id=? AND a.parser_kind='revolut_personal' AND a.parser_version IN ('revolut-personal@1','revolut-consolidated@1') AND json_extract(s.source_metadata_json,'$.balanceMinor') IS NOT NULL`,[receipt.accountId]);
+   try{alignConsolidatedOverlaps(normalization,candidates);}catch(error){throw new Error(error instanceof Error&&error.message==='REVOLUT_CONSOLIDATED_OVERLAP_UNRESOLVED'?'STATEMENT_SOURCE_OVERLAP_UNRESOLVED':'STATEMENT_PROCESSING_CONFLICT');}
   }
   publish({phase:'backup',total:check.rowCount});await input.backup();
   await db.run("INSERT INTO audit_events(id,event_code,entity_type,entity_id,safe_details_json) VALUES(?,'STATEMENT_PROCESSING','import_artifact',?,?)",[state.id,artifactId,JSON.stringify(state)]);journaled=true;
+  if(adapter.parserKind==='privat_personal')await validatePrivatPersonalOverlap(db,normalization.rows.flatMap(r=>r.observations));
   const provider=await db.get<{code:string;displayName:string}>('SELECT code,display_name AS displayName FROM providers WHERE code=?',[adapter.providerCode]);
   if(!provider)throw new Error('STATEMENT_ACCOUNT_CONFLICT');
   publish({phase:'importing'});
-  const result=await new ImportRepository(db).commitImport({artifact:{bytes,sha256:receipt.sha256,parserKind:adapter.parserKind,parserVersion:adapter.parserVersion},provider,registrations,normalization,reconciliationIssueCodes:check.issues,onProgress:(completed,total)=>publish({phase:'importing',completed,total}),afterWrite:async result=>{
+  const result=await new ImportRepository(db).commitImport({artifact:{bytes,sha256:receipt.sha256,parserKind:adapter.parserKind,parserVersion:adapter.parserVersion},reprocessFromParserVersion:upgrade?'erste-george@1':undefined,provider,registrations,normalization,reconciliationIssueCodes:check.issues,onProgress:(completed,total)=>publish({phase:'importing',completed,total}),afterWrite:async result=>{
    publish({phase:'verifying'});
    const rows=await db.all<{line:number;state:string;count:number;undated:number}>(`SELECT s.source_row_number AS line,s.row_state AS state,(SELECT COUNT(*) FROM transaction_evidence t WHERE t.source_record_id=s.id) AS count,(SELECT COUNT(*) FROM unresolved_observations u WHERE u.source_record_id=s.id) AS undated FROM source_records s WHERE s.batch_id=? ORDER BY s.source_row_number`,[result.batchId]);
    const expected=[...normalization.rows].sort((a,b)=>a.sourceRowNumber-b.sourceRowNumber);
@@ -116,7 +138,7 @@ export async function processStatement(input:{database:EncryptedDatabase;key:Buf
    const desired=expected.flatMap(r=>r.observations.map(o=>({line:r.sourceRowNumber,account:o.accountId,amount:o.amountMinor.toString(),currency:o.currency,date:o.occurredAt})));
    if(JSON.stringify(actual.map(r=>JSON.stringify(r)).sort())!==JSON.stringify(desired.map(r=>JSON.stringify(r)).sort()))throw new Error('STATEMENT_PROCESSING_READBACK');
    const balances=await db.all<{line:number;account:string;amount:string;currency:string;date:string}>(`SELECT s.source_row_number AS line,b.account_id AS account,CAST(b.balance_minor AS TEXT) AS amount,b.currency,b.observed_at AS date FROM balance_snapshots b JOIN source_records s ON s.id=b.source_record_id WHERE s.batch_id=?`,[result.batchId]);
-   const expectedBalances=expected.flatMap(r=>r.observations.filter(o=>o.resultingBalanceMinor!==undefined&&o.resultingBalanceCurrency).map(o=>({line:r.sourceRowNumber,account:o.accountId,amount:o.resultingBalanceMinor!.toString(),currency:o.resultingBalanceCurrency,date:o.occurredAt})));
+   const expectedBalances=expected.flatMap(r=>[...r.observations.filter(o=>o.resultingBalanceMinor!==undefined&&o.resultingBalanceCurrency).map(o=>({line:r.sourceRowNumber,account:o.accountId,amount:o.resultingBalanceMinor!.toString(),currency:o.resultingBalanceCurrency,date:o.occurredAt})),...(r.balances??[]).map(b=>({line:r.sourceRowNumber,account:b.accountId,amount:b.amountMinor.toString(),currency:b.currency,date:b.observedAt}))]);
    if(JSON.stringify(balances.map(r=>JSON.stringify(r)).sort())!==JSON.stringify(expectedBalances.map(r=>JSON.stringify(r)).sort()))throw new Error('STATEMENT_PROCESSING_READBACK');
    if((await db.all('PRAGMA foreign_key_check')).length)throw new Error('STATEMENT_PROCESSING_READBACK');
    const revision=await db.get<{revision:number}>('SELECT revision FROM workspace_state WHERE id=1');if(!revision)throw new Error('WORKSPACE_NOT_INITIALIZED');
@@ -128,6 +150,15 @@ export async function processStatement(input:{database:EncryptedDatabase;key:Buf
   publish({status:'complete',phase:'complete',created:result.canonicalEntriesCreated,warnings:result.unresolvedCount+result.rejectedCount+check.issues.length});return state;
  }catch(error){
   const code=error instanceof Error&&/^STATEMENT_[A-Z_]+$/u.test(error.message)?error.message:'STATEMENT_PROCESSING_FAILED';
-  publish({status:'failed',error:code});if(journaled)await persist().catch(()=>undefined);return state;
+  publish({status:'failed',error:code});
+  if(journaled&&code==='STATEMENT_SOURCE_OVERLAP_UNRESOLVED'){
+   try{await db.transaction(async()=>{
+    const revision=await db.get<{revision:number}>('SELECT revision FROM workspace_state WHERE id=1');if(!revision)throw new Error('WORKSPACE_NOT_INITIALIZED');
+    await persist();
+    await db.run("INSERT INTO workspace_history(revision,action,before_json,after_json) VALUES(?,'statementProcess','{}',?)",[revision.revision+1,JSON.stringify(state)]);
+    await db.run('UPDATE workspace_state SET revision=? WHERE id=1',[revision.revision+1]);
+   });}catch{publish({error:'STATEMENT_PROCESSING_READBACK'});}
+  }else if(journaled)await persist().catch(()=>undefined);
+  return state;
  }finally{bytes?.fill(0);identifierKey?.fill(0);}
 }

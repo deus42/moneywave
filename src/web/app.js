@@ -2,7 +2,8 @@ import {renderBankWaves,mountBankWaves,disposeBankWaves} from './wave-banks.js';
 import {renderAccountUpdates,mountAccountUpdates} from './account-updates.js';
 import {mountInvestmentAnalytics} from './investment-analytics.js';
 import {renderFlowWaves,mountWaveSankey,disposeWaveSankey,spendingFlow,renderSpendingFlow,mountSpendingSankey} from './wave-sankey.js';
-import {chapterCurrent,createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace} from './navigation.js';
+import {chapterCurrent,createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace,normalizeCitizenshipState} from './navigation.js';
+import {renderCitizenship,mountCitizenship} from './citizenship.js';
 import {createAmountPrivacy} from './privacy.js';
 import {capitalModeSwitch,capitalOverviewCard,mountCapitalCharts} from './capital-chart.js';
 import {renderInvestments,investmentPoints,withBenchmarks} from './investments.js';
@@ -34,7 +35,14 @@ const infoTip = text => `<span class="mw-tip" tabindex="0" role="note" aria-labe
 const monthNames = ['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'];
 const fullMonths = ['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
 let waveData=null,waveKey='',waveState='idle',waveRequest=0,waveScroll=null,waveRoot='';
-const pages = {overview:'Огляд',investments:'Інвестиції',budget:'Бюджет',cash:'Готівка',events:'Поїздки',purchases:'Покупки',transactions:'Операції',accounts:'Виписки'};
+const pages = {overview:'Огляд',investments:'Інвестиції',budget:'Бюджет',cash:'Готівка',events:'Поїздки',purchases:'Покупки',transactions:'Операції',accounts:'Виписки',citizenship:'Громадянство'};
+let citizenshipState=normalizeCitizenshipState(),citizenshipData=null,citizenshipAdvice=null,citizenshipError=false,citizenshipRequest=null,disposeCitizenship=null;
+async function loadCitizenship(){
+ if(citizenshipData)return;
+ // CIT-15: private local advice is optional; its failure never hides the public catalog.
+ if(!citizenshipRequest)citizenshipRequest=Promise.all([api('/api/citizenship'),api('/api/citizenship/advice').then(r=>r?.advice??null,()=>null)]).then(([data,advice])=>{if(!Array.isArray(data.countries)||data.countries.length!==29||!Array.isArray(data.sources))throw new Error('CITIZENSHIP_INVALID');citizenshipData=data;citizenshipAdvice=advice&&Array.isArray(advice.criteria)?advice:null;citizenshipError=false;}).catch(()=>{citizenshipError=true;}).finally(()=>{citizenshipRequest=null;});
+ await citizenshipRequest;
+}
 let investmentData=null,investmentPeriod='';
 let workspace, view, previous, capitalHistory=[], page='overview', period='', category='', query='', allCollections=false, seasonOnly=false, generation=0, selectedRowIds=new Set();
 let transactionLimit=80, budgetSort='spent', budgetSortDirection='desc', budgetOutliersExpanded=false, collectionQuery='', collectionKind='all', transactionStatus='all', transactionProvider='', formBaseline='';
@@ -54,7 +62,7 @@ function focusSelector(){
  for(const attr of ['data-row','data-outlier','data-category','data-collection','data-budget','data-budget-sort','data-page','data-period','data-action','data-rename-category'])if(el.hasAttribute(attr))return `[${attr}="${CSS.escape(el.getAttribute(attr))}"]`;
  return null;
 }
-function captureNavigation(){return {page,period,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,budgetOutliersExpanded,collectionQuery,collectionKind,allCollections,seasonOnly,openCollection,waveRoot,panel:activePanel,scroll:window.scrollY,focus:focusSelector()};}
+function captureNavigation(){return {page,period,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,budgetOutliersExpanded,collectionQuery,collectionKind,allCollections,seasonOnly,openCollection,waveRoot,citizenship:citizenshipState,panel:activePanel,scroll:window.scrollY,focus:focusSelector()};}
 function locationNavigation(){
  return readNavigationUrl(location.pathname+location.search,{defaults:navigationDefaults,pages,validPeriod,validCategory:value=>categoryKeys().includes(value)});
 }
@@ -65,7 +73,7 @@ const cashFocus={cashExpense:'#cash-amount',cashBalance:'#balance-amount',cashRe
 const sidePanel=()=>recordPanels.has(activePanel?.type)&&!activePanel.stack&&!['overview','investments'].includes(page);
 function renderNavigation(){
  const button=$('#navigation-back');if(!button)return;
- const previous=navigation?.previous(),labels={overview:'До огляду',investments:'До інвестицій',budget:'До бюджету',cash:'До готівки',transactions:'До операцій',events:'До поїздок',purchases:'До покупок'};
+ const previous=navigation?.previous(),labels={citizenship:'До громадянства',overview:'До огляду',investments:'До інвестицій',budget:'До бюджету',cash:'До готівки',transactions:'До операцій',events:'До поїздок',purchases:'До покупок'};
  labels.accounts='До рахунків';
  const target=previous?.page??(activePanel?.type==='row'?'transactions':page==='transactions'?'budget':'overview');
  button.hidden=sidePanel()||!activePanel&&!(page==='transactions'&&category);button.disabled=!navigation;
@@ -88,6 +96,14 @@ async function restoreNavigation(state){
  clearDetail();waveScroll=null;
  ({page,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,budgetOutliersExpanded=false,collectionQuery,collectionKind,allCollections,seasonOnly,openCollection='',waveRoot}=state);
  activePanel=state.panel;
+ if(page==='citizenship'){
+  citizenshipState=normalizeCitizenshipState(state.citizenship);activePanel=null;render();
+  await loadCitizenship();if(token!==navigationRender)return;render();
+  window.scrollTo(0,state.scroll??0);
+  (state.focus?document.querySelector(state.focus):$('#page-heading h1'))?.focus({preventScroll:true});
+  return;
+ }
+ if(!workspace){workspace=await api('/api/workspace');if(token!==navigationRender)return;loadCapitalHistory();}
  // A record panel opens and closes over the loaded page, and a chapter, tab or drill-down change keeps the loaded period of the same data revision (UIN-08); only Investments without its data reads again.
  if(samePage)render();
  else if(samePeriod&&(page!=='investments'||investmentPeriod===`${period}|${workspace.revision}`)){
@@ -326,10 +342,14 @@ function flowBar() {
  return `<svg class="ov-flowbar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="Розподіл доходу: ${parts.map(([,v,l])=>`${l} ${percent(v,view.income)}`).join(', ')}">${parts.map(([cls,v])=>{const w=v/view.income*100,rect=`<rect class="${cls}" x="${x.toFixed(3)}" width="${w.toFixed(3)}" height="10"/>`;x+=w;return rect;}).join('')}</svg>`;
 }
 function flowLine(label,amount,cls,action,{dot='',sub='',tip='',share=''}={}) {return `<button class="line ${cls}" data-action="${action}"${tip?` data-tip="${esc(tip)}"`:''}><span class="ov-line-label">${dot?`<i class="ov-dot ${dot}" aria-hidden="true"></i>`:''}<span>${esc(label)}${tip?`${infoIcon}<span class="mw-sr">. ${esc(tip)}</span>`:''}${sub?`<small>${sub}</small>`:''}</span></span><strong>${euro(amount)}</strong>${share?`<span class="ov-line-share">${share}</span>`:''}</button>`;}
+function fxCoverageNote(data) {
+ const months=data.fxMissingMonths??[];
+ return data.fx!==null&&months.length?`Курсова різниця не оцінена за: ${months.map(paymentDate).join(', ')}.`:'';
+}
 function costsNote() {
  if(view.manualOnly||!(view.income>0))return '';
  const all=view.tax+view.bank+(view.fx??0);
- return view.fx===null?`${percent(all,view.income)} доходу. Курсову різницю ще не оцінено.`:`${percent(all,view.income)} доходу, з них курсова різниця ${percent(view.fx,view.income)}.`;
+ return view.fx===null?`${percent(all,view.income)} доходу. Курсову різницю ще не оцінено.`:`${percent(all,view.income)} доходу, з них курсова різниця ${percent(view.fx,view.income)}.${fxCoverageNote(view)?` ${fxCoverageNote(view)}`:''}`;
 }
 function spendComparison() {
  if(!Number.isSafeInteger(previous?.net)||!(previous.net>0))return '';
@@ -890,9 +910,8 @@ function categoriesEdit(){open('Налаштування бюджету',`<butto
 function categoryEdit(cat){open('Категорія',`<form id="category-form" data-category="${esc(cat)}">${field('Назва категорії',`<input name="name" value="${esc(categoryName(cat))}" maxlength="240" required>`)}<div class="form-actions"><button class="button">Зберегти</button><button type="button" class="chip" data-action="close">Скасувати</button>${categoryName(cat)!==cat?'<button type="button" class="link" data-action="originalCategoryName">Початкова назва</button>':''}</div></form>`);}
 
 function render() {
- renderMarketTicker();
- renderPeriods();
- $('#history').disabled=false;
+ if(page!=='citizenship'){renderMarketTicker();renderPeriods();$('#history').disabled=false;}
+ $('#periods').hidden=page==='citizenship';
  document.title=`${pages[page]} · MoneyWave`;
  document.querySelectorAll('a[data-page]').forEach(link=>link.setAttribute('href',navigationUrl({page:link.dataset.page,period})));
  document.querySelectorAll('.app-header [data-page]').forEach(b=>b.classList.toggle('active',Boolean(chapterCurrent(b.dataset.page,page))));
@@ -901,15 +920,25 @@ function render() {
  const chapters=$('.app-header .nav'),current=chapters?.querySelector('.active');
  if(chapters&&current&&chapters.scrollWidth>chapters.clientWidth)chapters.scrollLeft=current.offsetLeft-(chapters.clientWidth-current.offsetWidth)/2;
  renderNavigation();
- disposeWaveSankey();disposeBankWaves();
+ disposeWaveSankey();disposeBankWaves();disposeCitizenship?.();disposeCitizenship=null;
  const wavesHeight=page==='overview'?$('#overview-waves')?.offsetHeight??0:0;
  const investmentHistory=page==='investments'?withBenchmarks(investmentPoints(capitalHistory,period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,view.capital.asOf),investmentData?.comparisons):[];
  document.body.dataset.page=page;
  document.body.toggleAttribute('data-category-insights',page==='transactions'&&Boolean(category));
- $('#screen').innerHTML={overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1,benchmark:investmentHistory.some(p=>p.brokerSpxMinor!=null||p.nearSpxMinor!=null||p.bankSpxMinor!=null)}),budget,cash,accounts:renderAccountUpdates,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions}[page]();
+ $('#screen').innerHTML={overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1,benchmark:investmentHistory.some(p=>p.brokerSpxMinor!=null||p.nearSpxMinor!=null||p.bankSpxMinor!=null)}),budget,cash,accounts:renderAccountUpdates,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions,citizenship:()=>renderCitizenship(citizenshipData,citizenshipState,citizenshipError,citizenshipAdvice)}[page]();
  const head=$('#screen .head, #screen .journey-head');$('#page-heading').replaceChildren(...(head?[head]:[]));
  if((!activePanel||sidePanel())&&head?.children.length>1){const actions=document.createElement('div');actions.className='page-actions';actions.append(...[...head.children].slice(1));head.append(actions);}
  $('.topbar').hidden=sidePanel()||!activePanel&&!(page==='transactions'&&category);
+ if(page==='citizenship'){
+  $('#page-aside').hidden=true;$('#page-aside').innerHTML='';
+  disposeCitizenship=mountCitizenship($('#screen'),{state:citizenshipState,
+   onChange:(citizenship,focus)=>navigate({citizenship,focus:focus?'#'+focus:null}),
+   onLocal:(next,focus)=>{citizenshipState=normalizeCitizenshipState(next);render();if(focus)document.getElementById(focus)?.focus({preventScroll:true});},
+   onSearch:search=>{citizenshipState={...citizenshipState,search};render();$('#cit-search')?.focus({preventScroll:true});},
+   onRetry:async()=>{citizenshipError=false;render();await loadCitizenship();if(page==='citizenship')render();},
+  });
+  navigation?.remember();return;
+ }
  const aside=$('#page-aside');if(aside){aside.innerHTML=transactionAside();aside.hidden=!aside.innerHTML;}
  mountCategoryBlocks();loadCategoryInsights();
  amountPrivacy.refresh();
@@ -919,7 +948,7 @@ function render() {
  mountInvestmentAnalytics($('#screen'),page==='investments'?investmentData:null,capitalHistory,{range:period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,money:euro,date});
  loadInvestmentCash();
  mountCashChart($('#screen'),page==='cash'?{...cashTrend(),onSelect:point=>showPanel(point.entryId?{type:'cashBalance',id:point.entryId}:{type:'cashBalance',id:null,accountId:null,period:point.period},true)}:{points:[],currency:''});
- if(page==='accounts')mountAccountUpdates($('#screen'),{csrf:workspace.csrf,reloadButton:$('#page-heading [data-account-reload]')});
+ if(page==='accounts')mountAccountUpdates($('.workspace'),{csrf:workspace.csrf,reloadButton:$('#page-heading [data-account-reload]')});
  if(page==='overview')showOverviewWaves(wavesHeight);
  if(sidePanel()){markOpenRecord();const bar=detailPage.querySelector('.panel-bar');if(bar)bar.outerHTML=panelBar();}
  navigation?.remember();
@@ -1340,7 +1369,7 @@ async function showSavings() {
  const otherNames=[...new Set(other.map(a=>prettyProvider(a.provider)))].join(', ')||'інших рахунках';
  const rest=afterFx(b.remainder,b.fx),gap=rest===null?null:b.saved-rest;
  const bridge=rest===null?'<p class="quiet">За цей період є лише ручні оплати, тож «Не витрачено» не розраховується.</p>':
-  step('Не витрачено',rest,'sv-base',`дохід мінус витрати, податки й комісії${b.fx===null?' (курсову різницю не оцінено)':' та курсова різниця'}`,true)
+  step('Не витрачено',rest,'sv-base',`дохід мінус витрати, податки й комісії${b.fx===null?' (курсову різницю не оцінено)':' та курсова різниця'}${fxCoverageNote(b)?`. ${esc(fxCoverageNote(b))}`:''}`,true)
   +step(`${b.otherAccounts<0?'Знято з':'Лишилось на'} ${esc(otherNames)}`,-b.otherAccounts,'',`зміна їхніх залишків${b.unknownOtherAccounts?` · без залишку: ${b.unknownOtherAccounts}`:''}`)
   +step('Перекази без призначення',-b.unassigned,'','вийшли з рахунків, але не рахуються витратами')
   +step('Мало б заощадитись',b.expected,'sv-total','',true)
@@ -1359,7 +1388,7 @@ function showMonthly() {
  open('За місяцями',`<div class="table-wrap"><table class="data monthly-report"><thead><tr><th>Місяць</th><th>Зароблено</th><th>Витрати</th><th>Податки й комісії${fxEverywhere?infoTip('Курсову різницю ще не оцінено'):''}</th><th>Не витрачено</th></tr></thead><tbody>${view.months.map(m=>{const current=monthSpending(m),costs=m.tax+m.bank+(m.fx??0);return `<tr><td>${esc(paymentDate(m.month))}</td><td data-label="Дохід">${euro(m.manualOnly?null:m.income)}</td><td data-label="Витрати">${euro(current)}</td><td data-label="Податки й комісії">${euro(m.manualOnly?null:costs)}${m.fx===null&&!m.manualOnly&&!fxEverywhere?'<small class="subline display-block">курсова різниця не оцінена</small>':''}</td><td data-label="Не витрачено">${euro(m.manualOnly?null:m.income-current-costs)}</td></tr>`;}).join('')}</tbody></table></div>${view.unknown?`<p class="quiet">Нерозібрані перекази · ${euro(view.unknown)}</p>`:''}`);
 }
 function showCosts() {
- open('Податки й комісії',stats([['Від доходу',percent(view.tax+view.bank,view.income)],['Сплачено',euro(view.tax+view.bank,2)]])+line('Податки',view.tax)+line('Банк',view.bank)+line(`Курсова різниця (${view.fx===null?'—':percent(view.fx,view.income)} доходу)`,view.fx)+`<div class="line total-line"><span>Разом із курсовою різницею · від доходу</span><strong>${view.fx===null?'—':percent(view.tax+view.bank+view.fx,view.income)}</strong></div><div class="flat-note inline-detail"><span class="flat-label">Розрахунок</span><p class="quiet">База: дохід ${euro(view.income,2)} · ${esc(titlePeriod())}. Курсова різниця — оцінка відхилення від офіційного курсу.</p></div><div class="table-wrap"><table class="data cost-records"><thead><tr><th>Дата</th><th>Складова</th><th>EUR</th></tr></thead><tbody>${view.costRows.map(r=>`<tr><td>${date(r.date)}</td><td>${esc(r.label)}</td><td>${euro(r.eur,2)}</td></tr>`).join('')}</tbody></table></div>`);
+ open('Податки й комісії',stats([['Від доходу',percent(view.tax+view.bank,view.income)],['Сплачено',euro(view.tax+view.bank,2)]])+line('Податки',view.tax)+line('Банк',view.bank)+line(`Курсова різниця (${view.fx===null?'—':percent(view.fx,view.income)} доходу)`,view.fx)+`<div class="line total-line"><span>Разом із курсовою різницею · від доходу</span><strong>${view.fx===null?'—':percent(view.tax+view.bank+view.fx,view.income)}</strong></div><div class="flat-note inline-detail"><span class="flat-label">Розрахунок</span><p class="quiet">База: дохід ${euro(view.income,2)} · ${esc(titlePeriod())}. Курсова різниця — оцінка відхилення від офіційного курсу.${fxCoverageNote(view)?` ${esc(fxCoverageNote(view))}`:''}</p></div><div class="table-wrap"><table class="data cost-records"><thead><tr><th>Дата</th><th>Складова</th><th>EUR</th></tr></thead><tbody>${view.costRows.map(r=>`<tr><td>${date(r.date)}</td><td>${esc(r.label)}</td><td>${euro(r.eur,2)}</td></tr>`).join('')}</tbody></table></div>`);
 }
 let budgetYearsData=[];
 const budgetVariance=value=>value===null?'—':`<span class="${value>0?'red':value<0?'green':'muted'}">${signedEuro(value)}</span>`;
@@ -1542,12 +1571,12 @@ $('#history').addEventListener('click',()=>showPanel({type:'history'}));
 window.addEventListener('beforeunload',event=>{if(statementDraft()||!detailPage.hidden&&formBaseline!==formFingerprint()){event.preventDefault();event.returnValue='';}});
 async function start(){
  try{
-  workspace=await api('/api/workspace');
+  if(!/^\/citizenship\/?$/u.test(location.pathname))workspace=await api('/api/workspace');
   const initial=locationNavigation();
   ({page,period}=initial);
   history.scrollRestoration='manual';
   navigation=createNavigation({history,listen:handler=>window.addEventListener('popstate',handler),capture:captureNavigation,restore:restoreNavigation,fallback:locationNavigation,url:navigationUrl,dirty:()=>statementDraft()||!detailPage.hidden&&formBaseline!==formFingerprint(),confirm:requestLeave,changed:renderNavigation});
-  loadCapitalHistory();
+  if(workspace)loadCapitalHistory();
   navigation.start(initial);
   await restoreNavigation(initial);
  }catch(error){$('#screen').innerHTML='<p class="empty">Не вдалося відкрити дані. Онови сторінку після запуску локального сервера.</p>';failure(error);}

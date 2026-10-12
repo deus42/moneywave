@@ -302,8 +302,9 @@ export function summary(report: WorkspaceReport, state: WorkspaceState, period: 
     .map(category => ({ category, actual: exactSum(rows.filter(r => r.group === category).map(r => r.eur)),
       plan: exactSum(months.map(m => budgetFor(report, state, category, m.month))) }));
   const income = exactSum(months.map(m => m.income)), tax = exactSum(months.map(m => m.tax)), bank = exactSum(months.map(m => m.bank));
-  const fx = months.length && months.every(m => m.fx !== null) ? exactSum(months.map(m => m.fx!)) : null;
-  return { period, range, availableRange, months, rows, categories, income, tax, bank, fx, net, refunds,
+  const estimatedMonths = months.filter(m => m.fx !== null), fxMissingMonths = months.filter(m => m.fx === null).map(m => m.month);
+  const fx = estimatedMonths.length ? exactSum(estimatedMonths.map(m => m.fx!)) : null;
+  return { period, range, availableRange, months, rows, categories, income, tax, bank, fx, fxMissingMonths, net, refunds,
     manualOnly: months.every(m=>m.manualOnly),
     costRows: report.costRows.filter(r => inRange(r.date)),
     plan: exactSum(categories.map(c => c.plan)), remainder: income - net - tax - bank,

@@ -1,7 +1,9 @@
+import type {IntegrationSource} from '../integrations/types';
 import type {StatementProgress} from '../../../scripts/statement-processing';
 import type {AccountStatementSource} from '../../../scripts/account-statements';
 import type {InvestmentReferenceSource,InvestmentReferences} from '../../../scripts/investment-references';
 import type {BrokerTradeSource,BrokerTradeSummary} from '../../../scripts/broker-trade-summary';
+import type {CitizenshipAdvice,CitizenshipAdviceSource} from '../../../scripts/citizenship-advice';
 import { serialize, deserialize } from 'node:v8';
 import { createInterface } from 'node:readline';
 import type { EncryptedDatabase, SqlParameter, RunResult } from './database';
@@ -10,7 +12,7 @@ import type {IndexQuoteSource,IndexQuotes,IndexRefresh} from '../../../scripts/p
 import type { FxQuoteSource,FxQuotes } from '../../../scripts/public-fx-quotes';
 
 /** Docker attach is a local, unlogged pipe to the macOS SQLCipher owner. */
-export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;brokerTrades:BrokerTradeSource}>{
+export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}>{
   const pending=new Map<number,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>;onProgress?:(progress:StatementProgress)=>void}>();let nextId=0,closed=false;
   let ready!:()=>void;const connected=new Promise<void>(resolve=>{ready=resolve;});
   const lines=createInterface({input:process.stdin});
@@ -20,7 +22,7 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCry
       const message=deserialize(Buffer.from(line,'base64'));
       if(message.ready===true){ready();return;}
       const request=pending.get(message.id);if(!request)return;if(message.progress){request.timer.refresh();request.onProgress?.(message.progress);return;}pending.delete(message.id);clearTimeout(request.timer);
-      if(message.error)request.reject(Object.assign(new Error(/^(STATEMENT_[A-Z_]+|STATEMENTS_UNAVAILABLE|REVISION_CONFLICT)$/.test(message.error)?message.error:'HOST_DATABASE_QUERY_FAILED'),{code:message.error}));else request.resolve(message.value);
+      if(message.error)request.reject(Object.assign(new Error(/^(STATEMENT_[A-Z_]+|STATEMENTS_UNAVAILABLE|INTEGRATION_[A-Z_]+|REVISION_CONFLICT)$/.test(message.error)?message.error:'HOST_DATABASE_QUERY_FAILED'),{code:message.error}));else request.resolve(message.value);
     }catch{console.error('STAGE_DATABASE_PROTOCOL_FAILED');process.exit(1);}
   });
   function call(method:string,sql='',parameters:readonly SqlParameter[]=[],onProgress?:(progress:StatementProgress)=>void):Promise<unknown>{
@@ -35,11 +37,13 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCry
   }
   await connected;
   const heartbeat=setInterval(()=>{void call('ping').catch(()=>undefined);},5000);heartbeat.unref();
-  const database:EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;brokerTrades:BrokerTradeSource}={
+  const database:EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}={
     backupCryptoRefresh:async()=>{await call('cryptoRefreshBackup');},
+    integrations:{read:()=>call('integrationsRead') as ReturnType<IntegrationSource['read']>,connect:async id=>{await call('integrationConnect','',[id]);},start:async id=>{await call('integrationStart','',[id]);},cancel:async id=>{await call('integrationCancel','',[id]);}},
     statements:{process:(artifactId,onProgress)=>call('statementProcess','',[artifactId],onProgress) as Promise<StatementProgress>,processing:()=>call('statementProgress') as Promise<StatementProgress|null>,read:()=>call('statementsRead') as ReturnType<AccountStatementSource['read']>,detect:(input,bytes)=>call('statementDetect','',[JSON.stringify(input),bytes]) as ReturnType<AccountStatementSource['detect']>,save:(input,bytes)=>call('statementSave','',[JSON.stringify(input),bytes]) as ReturnType<AccountStatementSource['save']>},
     investmentReferences:{read:()=>call('investmentReferencesRead') as Promise<InvestmentReferences|null>},
     brokerTrades:{read:()=>call('brokerTradesRead') as Promise<BrokerTradeSummary|null>},
+    citizenshipAdvice:{read:()=>call('citizenshipAdviceRead') as Promise<CitizenshipAdvice|null>},
     indexQuotes:{read:()=>call('indexQuotesRead') as Promise<IndexQuotes|null>,refresh:()=>call('indexQuotesRefresh') as Promise<IndexRefresh>},
     fxQuotes:{read:()=>call('fxQuotesRead') as Promise<FxQuotes|null>,refresh:()=>call('fxQuotesRefresh') as Promise<FxQuotes>},
     cryptoQuotes:{read:()=>call('cryptoQuotesRead') as Promise<CryptoQuotes|null>,refresh:()=>call('cryptoQuotesRefresh') as Promise<CryptoQuotes>},

@@ -1,6 +1,7 @@
 import {AccountStatements,backupBeforeStatement,STATEMENT_LIMIT} from './account-statements.ts';
 import {PublicInvestmentReferences} from './investment-references.ts';
 import {BrokerTrades} from './broker-trade-summary.ts';
+import {LocalCitizenshipAdvice} from './citizenship-advice.ts';
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -14,13 +15,17 @@ import { PublicCryptoQuotes } from './crypto-market-quotes.ts';
 import { PublicFxQuotes } from './public-fx-quotes.ts';
 
 export function allowedCryptoCommand(message){
-  return ['investmentReferencesRead','brokerTradesRead','cryptoQuotesRead','cryptoQuotesRefresh','cryptoRefreshBackup','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
+  return ['investmentReferencesRead','brokerTradesRead','citizenshipAdviceRead','cryptoQuotesRead','cryptoQuotesRefresh','cryptoRefreshBackup','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
 }
 
 export function allowedStatementCommand(message){
   if(message.sql!==''||!Array.isArray(message.parameters))return false;
   if(message.method==='statementProcess')return message.parameters.length===1&&typeof message.parameters[0]==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(message.parameters[0]);
   return ['statementsRead','statementProgress'].includes(message.method)?message.parameters.length===0:['statementSave','statementDetect'].includes(message.method)&&message.parameters.length===2&&typeof message.parameters[0]==='string'&&message.parameters[0].length<=4096&&Buffer.isBuffer(message.parameters[1])&&message.parameters[1].length<=STATEMENT_LIMIT;
+}
+export function allowedIntegrationCommand(message){
+ if(message.sql!==''||!Array.isArray(message.parameters))return false;
+ return message.method==='integrationsRead'?message.parameters.length===0:['integrationConnect','integrationStart','integrationCancel'].includes(message.method)&&message.parameters.length===1&&['monobank','privat-fop','privat-personal','wise','revolut','erste','zen','ibkr'].includes(message.parameters[0]);
 }
 export function allowedQuery(method,sql){
   if(typeof sql!=='string'||sql.length>100000)return false;
@@ -35,6 +40,7 @@ function run(file,args){return new Promise((resolve,reject)=>{
 });}
 export async function supervise(config){
   const references=new PublicInvestmentReferences(resolve(config.dataRoot,'public-investment-references.json'));
+  const advice=new LocalCitizenshipAdvice(resolve(config.dataRoot,'citizenship-advice.json'));
   const quotes=new PublicCryptoQuotes(resolve(config.dataRoot,'public-crypto-quotes.json'));
   const indexQuotes=new PublicIndexQuotes(resolve(config.dataRoot,'public-index-quotes.json'));
   const fxQuotes=new PublicFxQuotes(resolve(config.dataRoot,'public-fx-quotes.json'));
@@ -96,6 +102,8 @@ export async function supervise(config){
           try{await checked.exec(`PRAGMA key = "x'${key.toString('hex')}'"`);await checked.get('SELECT count(*) FROM sqlite_master');return checked;}catch(error){await checked.close();throw error;}
         }});}finally{key.fill(0);}
       }}):null;
+      const {createHostIntegrations,MacKeychainStore}=await import(join(dirname(fileURLToPath(import.meta.url)),'bank-integrations.cjs'));
+      const integrations=statements?createHostIntegrations({database:hostDatabase,secrets:new MacKeychainStore({helperPath:config.keychainHelper,service:config.keychainService}),statements,directory:join(config.dataRoot,'runtime','bank-browser'),copyDirectory:config.statementCopyDirectory,openDatabase:openWorker,busy:()=>Boolean(processing)||hostTransaction}):null;
       attached=spawn('/opt/homebrew/bin/docker',['--context',config.context,'attach','--sig-proxy=false',config.name],{stdio:['pipe','pipe','pipe']});
       attached.stderr.resume();attached.stdin.on('error',()=>{});
       const exited=new Promise(resolve=>{attached.once('error',resolve);attached.once('close',resolve);});
@@ -111,12 +119,17 @@ export async function supervise(config){
           const message=deserialize(Buffer.from(line,'base64'));
           if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error();
           if(message.method==='ping'){send({id:message.id});continue;}
+          if(allowedIntegrationCommand(message)){
+            try{if(!integrations)throw new Error('INTEGRATION_UNAVAILABLE');const method={integrationsRead:'read',integrationConnect:'connect',integrationStart:'start',integrationCancel:'cancel'}[message.method];const value=await integrations[method](message.parameters[0]);send({id:message.id,value});}
+            catch(error){send({id:message.id,error:/^INTEGRATION_[A-Z_]+$/.test(error.message??'')?error.message:'INTEGRATION_FAILED'});}
+            continue;
+          }
           if(allowedStatementCommand(message)){
             try{
               if(!statements)throw new Error('STATEMENTS_UNAVAILABLE');
               if(message.method==='statementProgress'){const value=processing?progress:await (await processor()).readStatementProgress(hostDatabase);send({id:message.id,value});continue;}
               if(message.method==='statementProcess'){
-                if(processing)throw new Error('STATEMENT_PROCESSING_BUSY');
+                if(processing||integrations?.busy)throw new Error('STATEMENT_PROCESSING_BUSY');
                 processing=(async()=>{
                   const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);let worker;
                   try{
@@ -127,7 +140,7 @@ export async function supervise(config){
                 })().then(value=>{processing=null;progress=value;send({id:message.id,value});},()=>{processing=null;send({id:message.id,error:'STATEMENT_PROCESSING_FAILED'});});
                 continue;
               }
-              if(processing&&message.method==='statementSave')throw new Error('STATEMENT_PROCESSING_BUSY');
+              if((processing||integrations?.busy)&&message.method==='statementSave')throw new Error('STATEMENT_PROCESSING_BUSY');
               const value=message.method==='statementsRead'?await statements.read():message.method==='statementDetect'?await statements.detect(JSON.parse(message.parameters[0]),message.parameters[1]):await statements.save(JSON.parse(message.parameters[0]),message.parameters[1]);send({id:message.id,value});}
             catch(error){send({id:message.id,error:/^(STATEMENT_[A-Z_]+|STATEMENTS_UNAVAILABLE|REVISION_CONFLICT)$/.test(error.message??'')?error.message:'STATEMENT_SAVE_FAILED'});}
             finally{if(['statementSave','statementDetect'].includes(message.method))message.parameters[1].fill(0);}
@@ -136,7 +149,7 @@ export async function supervise(config){
           if(allowedCryptoCommand(message)){
             if(message.method==='cryptoRefreshBackup'){
               try{
-                if(processing||hostTransaction)throw new Error('CRYPTO_BACKUP_BUSY');
+                if(processing||integrations?.busy||hostTransaction)throw new Error('CRYPTO_BACKUP_BUSY');
                 const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);
                 try{await backupBeforeStatement({database:hostDatabase,directory:join(config.dataRoot,'backups'),key,openDatabase:openWorker});}finally{key.fill(0);}
                 send({id:message.id,value:true});
@@ -145,13 +158,14 @@ export async function supervise(config){
             }
             // Fixed local source reads and public quote work never open a write transaction.
             // brokerTrades reads the private hash-bound PDF; public sources receive no financial payload.
-            const source=message.method==='investmentReferencesRead'?references:message.method==='brokerTradesRead'?brokerTrades:message.method.startsWith('index')?indexQuotes:message.method.startsWith('fx')?fxQuotes:quotes;
+            const source=message.method==='investmentReferencesRead'?references:message.method==='citizenshipAdviceRead'?advice:message.method==='brokerTradesRead'?brokerTrades:message.method.startsWith('index')?indexQuotes:message.method.startsWith('fx')?fxQuotes:quotes;
             void source[message.method.endsWith('Read')?'read':'refresh']().then(value=>send({id:message.id,value}),()=>send({id:message.id,error:'PUBLIC_QUOTES_UNAVAILABLE'}));
             continue;
           }
           if(!allowedQuery(message.method,message.sql)||!Array.isArray(message.parameters)||message.parameters.some(p=>p!==null&&!Buffer.isBuffer(p)&&!['string','number'].includes(typeof p))){send({id:message.id,error:'STAGE_QUERY_DENIED'});continue;}
-          if(processing&&['run','exec'].includes(message.method)){send({id:message.id,error:'STATEMENT_PROCESSING_BUSY'});continue;}
+          if((processing||integrations?.busy)&&['run','exec'].includes(message.method)){send({id:message.id,error:'STATEMENT_PROCESSING_BUSY'});continue;}
           const begins=message.method==='exec'&&message.sql.trim().toUpperCase()==='BEGIN IMMEDIATE';
+          // Reserve before awaiting SQLite so an acquisition cannot begin its worker write inside an overlay transaction.
           const wasTransaction=hostTransaction;if(begins)hostTransaction=true;
           try{
             const read=message.method==='get'||message.method==='all';let value;
@@ -161,7 +175,7 @@ export async function supervise(config){
             send({id:message.id,value});
           }catch(error){if(begins)hostTransaction=wasTransaction;send({id:message.id,error:/^SQLITE_[A-Z_]+$/.test(error.code??'')?error.code:'STAGE_QUERY_FAILED'});}
         }
-      }finally{clearInterval(greeting);lines.close();attached.kill('SIGTERM');await exited;await processing;}
+      }finally{clearInterval(greeting);lines.close();attached.kill('SIGTERM');await exited;await integrations?.close();await processing;}
     }catch{if(last!=='WAITING'){console.error('STAGE_DATABASE_WAITING');last='WAITING';}}
     finally{if(db){await new Promise(resolve=>db.exec('ROLLBACK',()=>resolve()));await new Promise(resolve=>db.close(()=>resolve()));}attached=undefined;}
     if(!stopping)await delay(3000);

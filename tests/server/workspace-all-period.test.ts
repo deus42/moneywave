@@ -17,7 +17,7 @@ describe('whole reporting history',()=>{
   const report=fixture(),original=structuredClone(report),state=initialState(report),all=summary(report,state,'all');
   expect(all.months.map(m=>m.month)).toEqual(['2089-12','2090-01']);
   expect(all.rows.map(r=>r.id)).not.toContain('synthetic-transfer');
-  expect(all).toMatchObject({period:'all',net:14500,refunds:500,income:70000,tax:300,bank:50,remainder:55150,fx:null});
+  expect(all).toMatchObject({period:'all',net:14500,refunds:500,income:70000,tax:300,bank:50,remainder:55150,fx:10,fxMissingMonths:['2090-01']});
   expect(all.net).toBe(summary(report,state,'2089-12').net+summary(report,state,'2090-01').net);
   expect(all.categories.reduce((n,c)=>n+c.actual,0)-all.refunds).toBe(all.net);
   expect(report).toEqual(original);

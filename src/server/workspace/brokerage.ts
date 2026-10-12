@@ -7,7 +7,9 @@ const minor=z.number().int().min(-1e12).max(1e12),hash=z.string().regex(/^[a-f0-
 export const brokerObservationSchema=z.object({
  date:z.iso.date(),precision:z.enum(['month','day']),source:z.enum(['statement','owner']),
  nav:minor,cash:minor,equities:minor,fixedIncome:minor,
+ format:z.literal('flex').optional(),sourceSha256:hash.optional(),
 }).superRefine((v,ctx)=>{
+ if((v.format==='flex')!==Boolean(v.sourceSha256)||v.format==='flex'&&v.source!=='statement')ctx.addIssue({code:'custom',message:'BROKER_FLEX_PROVENANCE'});
  if(Math.abs(v.nav-v.cash-v.equities-v.fixedIncome)>2)ctx.addIssue({code:'custom',message:'BROKER_NAV_MISMATCH'});
  if(v.source==='owner'&&(v.nav!==v.cash||v.equities!==0||v.fixedIncome!==0))ctx.addIssue({code:'custom',message:'OWNER_CASH_ONLY'});
 });
@@ -37,7 +39,7 @@ export function brokeragePosition(data:Brokerage|undefined,asOf:string):CapitalP
  const nav=BigInt(observation.nav)+flows;
  return {id:`broker:${data.accountKey}`,name:'Interactive Brokers',provider:'Interactive Brokers',providerCode:'ibkr',scope:'PERSONAL',type:'brokerage',currency:'USD',
   nativeMinor:String(nav),reportMinor:fx?new Exact(nav.toString()).div(fx.usdPerEur).toFixed(0):null,
-  observedAt:observation.date,source:observation.source==='owner'?'owner_cash_confirmation':'IBKR PortfolioAnalyst',status:fx?'known':'missing_rate',
+  observedAt:observation.date,source:observation.source==='owner'?'owner_cash_confirmation':observation.format==='flex'?'IBKR Flex':'IBKR PortfolioAnalyst',status:fx?'known':'missing_rate',
   carriedForward:observation.date<asOf,rate:fx?new Exact(1).div(fx.usdPerEur).toSignificantDigits(20).toString():null,
   rateSource:fx?'ECB':null,publicationDate:fx?.date??null,rateStale:!!fx&&Date.parse(asOf)-Date.parse(fx.date)>7*86400000,
   accountId:null,precision:observation.precision,manualEvidence:null};

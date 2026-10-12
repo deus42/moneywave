@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it,vi} from 'vitest';
 const source=readFileSync('src/web/account-updates.js','utf8').replaceAll('export function ','function ');
-const {accountRows,renderAccountUpdates}=runInNewContext(source+'\n({accountRows,renderAccountUpdates})',{Intl,Date}) as {accountRows:(accounts:object[])=>string;renderAccountUpdates:()=>string};
+const {accountRows,renderAccountUpdates}=runInNewContext(source+'\n({accountRows,renderAccountUpdates})',{Intl,Date}) as {accountRows:(accounts:object[],statuses?:object[])=>string;renderAccountUpdates:()=>string};
 describe('compact bank grouped accounts',()=>{
  it('groups each bank once, preserves currencies and offers no manual account or date controls',()=>{
   const row={name:'SYNTHETIC',scope:'PERSONAL',dataThrough:null,precision:null,upload:null};
@@ -13,6 +13,26 @@ describe('compact bank grouped accounts',()=>{
  it('keeps source precision, removes all receipt clutter and escapes private display metadata',()=>{
   const html=accountRows([{id:'synthetic',name:'<script>synthetic</script>',provider:'test',currency:'EUR',dataThrough:'2090-04',precision:'month',source:'manual',upload:{filename:'<script>.csv',uploadedAt:'2090-05-16T12:00:00.000Z',through:'2090-05-10',status:'saved',currencies:['EUR','USD']}},{id:'empty',name:'Synthetic unknown',provider:'test',currency:'USD',dataThrough:null,precision:null,upload:null}]);
   expect(html).toContain('кві 2090');expect(html).not.toContain('04.2090');expect(html).toContain('Немає даних');expect(html).not.toMatch(/<details|Вказана дата|Очікує обробки|Завантажено|Захищена копія|Валюти у файлі|\.csv/);expect(html).not.toContain('<script>');expect(html).toContain('&lt;script&gt;synthetic');
+ });
+ it.each(['waiting','running','failed'])('keeps other bank actions enabled when one provider is %s',state=>{
+  const html=accountRows(['erste','monobank','wise'].map(provider=>({id:provider,name:'SYNTHETIC',provider,scope:'PERSONAL',currency:'EUR',dataThrough:null})),[{id:'erste',mode:'browser',state,code:'INTEGRATION_WINDOW_FAILED'},{id:'wise',mode:'browser',state:'ready'},{id:'monobank',mode:'api',state:'ready'}]);
+  expect(html).not.toMatch(/\bdisabled\b/u);expect(html).toContain('data-integration-id="wise" data-integration-action="start"');expect(html).toContain('data-integration-id="monobank" data-integration-action="start"');expect(html).toContain('aria-label="Налаштувати підключення monobank"');
+  expect(html).toContain(`data-integration-id="erste" data-integration-action="${state==='failed'?'start':'cancel'}"`);
+ });
+ it('lays each bank out as a card with its scope, status and recorded check only (AU-10)',()=>{
+  const row={name:'SYNTHETIC',currency:'EUR',dataThrough:'2090-04-30',precision:'day'};
+  const html=accountRows([{...row,id:'f',provider:'privatbank',scope:'SOLE_PROPRIETOR'},{...row,id:'p',provider:'privatbank',scope:'PERSONAL'},{...row,id:'i',provider:'ibkr',scope:'PERSONAL'},{...row,id:'w',provider:'ethereum',name:'0x1234567890abcdef1234567890abcdef12345678'}],[{id:'privat-fop',mode:'api',state:'failed',code:'INTEGRATION_EXPORT_FAILED',lastSuccessfulAt:'2090-04-30T10:12:00.000Z'},{id:'privat-personal',mode:'browser',state:'ready'},{id:'ibkr',mode:'api',state:'disconnected'}]);
+  expect(html.match(/<section class="account-bank"/g)).toHaveLength(4);
+  expect(html).toMatch(/<h2 [^>]*>ПриватБанк<span class="account-bank-scope">ФОП<\/span><\/h2>/u);expect(html).toMatch(/<h2 [^>]*>ПриватБанк<span class="account-bank-scope">Особисті<\/span><\/h2>/u);
+  expect(html).toContain('data-integration-state="failed" role="status">Не вдалося експортувати виписку. Спробуй ще раз.</p>');expect(html.match(/>Перевірено </g)).toHaveLength(1);expect(html).toContain('<time datetime="2090-04-30T10:12:00.000Z">');
+  expect(html).not.toContain('Перевірено: —');expect(html).toContain('data-integration-id="ibkr" data-integration-action="connect"');
+  expect(html).toContain('<span>0x1234…5678</span>');expect(html).toContain('title="0x1234567890abcdef1234567890abcdef12345678"');
+ });
+ it('puts the upload action in the title row with its hint as a title, without a column line (AU-10)',()=>{
+  const page=renderAccountUpdates(),head=page.slice(0,page.indexOf('<div class="account-updates">'));
+  expect(head).toContain('<div class="head">');expect(head).toContain('id="statement-upload-form"');expect(head).toContain('data-account-reload');expect(head).toContain('class="statement-feedback" hidden');
+  expect(head).toContain('title="Рахунок визначиться автоматично"');expect(head).toContain('aria-describedby="statement-upload-hint"');expect(head).toContain('<span id="statement-upload-hint" hidden>Рахунок визначиться автоматично</span>');
+  expect(page).not.toContain('statement-hint');expect(page).not.toContain('account-columns');expect(page).not.toContain('Банк / рахунок');expect(page.slice(page.indexOf('<div class="account-updates">'))).toContain('data-account-list');
  });
 });
 
@@ -29,7 +49,7 @@ describe('automatic upload controller',()=>{
   const pending:Array<(result:unknown)=>void>=[];
   const accounts=[{id:'a',name:'SYNTHETIC A',provider:'erste',currency:'EUR',dataThrough:null},{id:'b',name:'SYNTHETIC B',provider:'erste',currency:'USD',dataThrough:null}];
   let progress:unknown=null;
-  const fetch=vi.fn((url:string,options?:unknown)=>{void options;return url==='/api/account-statements/progress'?Promise.resolve({ok:true,json:async()=>({processing:progress})}):url==='/api/accounts'?Promise.resolve({ok:true,json:async()=>({revision:0,accounts})}):new Promise(resolve=>pending.push(resolve));});
+  const fetch=vi.fn((url:string,options?:unknown)=>{void options;return url==='/api/account-integrations'?Promise.resolve({ok:true,json:async()=>({integrations:[]})}):url==='/api/account-statements/progress'?Promise.resolve({ok:true,json:async()=>({processing:progress})}):url==='/api/accounts'?Promise.resolve({ok:true,json:async()=>({revision:0,accounts})}):new Promise(resolve=>pending.push(resolve));});
   const {mountAccountUpdates}=runInNewContext(source+'\n({mountAccountUpdates})',{Intl,Date,fetch,setTimeout}) as {mountAccountUpdates:(root:Element,options:object)=>void};
   mountAccountUpdates(root,{csrf:'SYNTHETIC',reloadButton:reload});
   const choose=()=>{file.value='SYNTHETIC.csv';file.files=[{name:'SYNTHETIC.csv',size:100}];file.handlers.get('change')!();};

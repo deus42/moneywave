@@ -1,4 +1,5 @@
 import {monobankCsvBinding} from './monobank-csv-binding';
+import {apiStatementAdapter} from '../src/server/import/api-statement';
 import {parse} from 'csv-parse/sync';
 import {hmacIdentifier} from '../src/domain/privacy';
 import {WiseStatementAdapter} from '../src/server/import/wise';
@@ -7,13 +8,14 @@ import type {EncryptedDatabase} from '../src/server/db/database';
 import type {StatementDetection} from './account-statements';
 import {deriveIdentifierHmacKey} from '../src/server/secrets/key-derivation';
 import {ErsteStatementAdapter} from '../src/server/import/erste';
+import {ErsteGeorgeStatementAdapter} from '../src/server/import/erste-george';
 import {ZenStatementAdapter} from '../src/server/import/zen';
 import {MonobankStatementAdapter} from '../src/server/import/monobank';
 import {PrivatPersonalStatementAdapter} from '../src/server/import/privat-personal';
 import {PrivatFopJournalAdapter} from '../src/server/import/privat-fop';
 
 interface Identifier {identifierHash:string;currencies:string[]}
-interface Inspection {provider:string;kind:'account'|'instrument';identifiers:Identifier[];fop?:boolean;formula?:boolean}
+interface Inspection {provider:string;kind:'account'|'instrument';identifiers:Identifier[];fop?:boolean;allKnown?:boolean;formula?:boolean}
 const result=(status:StatementDetection['status'],accountId:string|null=null):StatementDetection=>({status,accountId,basis:accountId?'identifier':null});
 
 
@@ -71,7 +73,9 @@ export async function detectStatementAccount(database:EncryptedDatabase,bytes:Bu
  try{
   const options={identifierKey};
   const inspectors:Array<()=>Inspection>=[
+   ...(['monobank','privatbank'] as const).map(provider=>()=>{const adapter=apiStatementAdapter(provider,identifierKey),info=adapter.inspect(bytes);return {provider,kind:'account' as const,identifiers:info.identifiers,allKnown:true,...(provider==='privatbank'?{fop:true}:{})};}),
    ()=>{const a=new ErsteStatementAdapter(options),p=a.parse(bytes);return {provider:'erste',kind:'account',identifiers:a.discoverAccounts(p)};},
+   ()=>{const a=new ErsteGeorgeStatementAdapter(options),p=a.parse(bytes);return {provider:'erste',kind:'account',identifiers:a.discoverAccounts(p),allKnown:true};},
    ()=>{const a=new ZenStatementAdapter(options),p=a.parse(bytes);return {provider:'zen',kind:'account',identifiers:a.discoverAccounts(p)};},
    ()=>{const a=new MonobankStatementAdapter(options),p=a.parse(bytes);return {provider:'monobank',kind:'account',identifiers:a.discoverAccounts(p),formula:p.rows.some(r=>r.hasFormula)};},
    ()=>{const a=new PrivatPersonalStatementAdapter(options),p=a.parse(bytes);return {provider:'privatbank',kind:'instrument',identifiers:a.discoverInstruments(p),formula:p.rows.some(r=>r.hasFormula)};},
@@ -91,7 +95,7 @@ export async function detectStatementAccount(database:EncryptedDatabase,bytes:Bu
     for(const account of known)matched.add(account.id);
    }
   }
-  if(conflicting||matched.size>0&&missing&&!inspection.fop)return result('ambiguous');
+  if(conflicting||matched.size>0&&missing&&(!inspection.fop||inspection.allKnown))return result('ambiguous');
   if(matched.size){const accountIds=[...matched].sort();return {...result('matched',accountIds[0]),...(accountIds.length>1?{accountIds}:{})};}
   return result('unmatched');
  }finally{identifierKey.fill(0);}

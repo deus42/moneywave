@@ -1,0 +1,205 @@
+[
+  {
+    "code": "AT",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/austria_df51bab3-en.html",
+    "life": 81.9,
+    "unmet": 1,
+    "note": null
+  },
+  {
+    "code": "BE",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/belgium_48dbe97f-en.html",
+    "life": 82.5,
+    "unmet": 1.3,
+    "note": null
+  },
+  {
+    "code": "BG",
+    "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2026/03/oecd-reviews-of-health-systems-bulgaria-2026_6365a1a2/aeb810ee-en.pdf",
+    "life": null,
+    "unmet": null,
+    "note": "OECD Health Systems Review 2026: 2.1% населення повідомляли про unmet medical needs; рік спостереження див. джерело. "
+  },
+  {
+    "code": "HR",
+    "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/12/country-health-profile-2025-country-notes_7e72146d/croatia_f7c647f4/42a860b3-en.pdf",
+    "life": null,
+    "unmet": null,
+    "note": "Country Health Profile 2025: тривалість життя 79.1 року у 2024; unmet needs 2.0% серед людей, які потребували допомоги (ЄС 3.6%). Цей знаменник відрізняється від населення загалом у Health at a Glance. "
+  },
+  {
+    "code": "CY",
+    "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/12/country-health-profile-2025-country-notes_7e72146d/cyprus_774c36d5/f96354d2-en.pdf",
+    "life": null,
+    "unmet": null,
+    "note": "Country Health Profile 2025: тривалість життя 83.2 року у 2024; unmet needs менше 1% серед людей із потребою в допомозі. Це інший знаменник, ніж населення загалом. "
+  },
+  {
+    "code": "CZ",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/czechia_3f532d88-en.html",
+    "life": 79.9,
+    "unmet": 0.5,
+    "note": null
+  },
+  {
+    "code": "DK",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/denmark_8675bb29-en.html",
+    "life": 81.8,
+    "unmet": 3.1,
+    "note": null
+  },
+  {
+    "code": "EE",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/estonia_a604fa70-en.html",
+    "life": 79.1,
+    "unmet": 8.5,
+    "note": null
+  },
+  {
+    "code": "FI",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/finland_68b4960f-en.html",
+    "life": 81.6,
+    "unmet": 8.6,
+    "note": null
+  },
+  {
+    "code": "FR",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/france_fea63dd5-en.html",
+    "life": 83,
+    "unmet": 4.1,
+    "note": null
+  },
+  {
+    "code": "DE",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/germany_99d672fb-en.html",
+    "life": 81.1,
+    "unmet": 0.8,
+    "note": null
+  },
+  {
+    "code": "GR",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/greece_8b1399f8-en.html",
+    "life": 81.8,
+    "unmet": 12.1,
+    "note": null
+  },
+  {
+    "code": "HU",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/hungary_da09a524-en.html",
+    "life": 76.7,
+    "unmet": 1,
+    "note": null
+  },
+  {
+    "code": "IE",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/ireland_af83e921-en.html",
+    "life": 82.9,
+    "unmet": 2.9,
+    "note": null
+  },
+  {
+    "code": "IT",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/italy_c737c936-en.html",
+    "life": 83.5,
+    "unmet": 1.8,
+    "note": null
+  },
+  {
+    "code": "LV",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/latvia_1100a8d6-en.html",
+    "life": 75.6,
+    "unmet": 8.4,
+    "note": null
+  },
+  {
+    "code": "LT",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/lithuania_0beba903-en.html",
+    "life": 77.6,
+    "unmet": 4.2,
+    "note": null
+  },
+  {
+    "code": "LU",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/luxembourg_0499c2be-en.html",
+    "life": 83.4,
+    "unmet": 1,
+    "note": null
+  },
+  {
+    "code": "MT",
+    "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/12/country-health-profile-2025-country-notes_7e72146d/malta_861d6506/025eb919-en.pdf",
+    "life": null,
+    "unmet": null,
+    "note": "Country Health Profile 2025: тривалість життя 83.3 року у 2024; unmet needs 0.5% серед людей із потребою в допомозі (ЄС 3.6%). Це інший знаменник, ніж населення загалом. "
+  },
+  {
+    "code": "NL",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/netherlands_7f6b49ab-en.html",
+    "life": 81.9,
+    "unmet": 0.6,
+    "note": null
+  },
+  {
+    "code": "PL",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/poland_c3917772-en.html",
+    "life": 78.4,
+    "unmet": 3.8,
+    "note": null
+  },
+  {
+    "code": "PT",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/portugal_362f7cea-en.html",
+    "life": 82.5,
+    "unmet": 2.4,
+    "note": null
+  },
+  {
+    "code": "RO",
+    "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/12/country-health-profile-2025-country-notes_7e72146d/romania_ca47b392/1269b371-en.pdf",
+    "life": null,
+    "unmet": null,
+    "note": "Country Health Profile 2025: тривалість життя 76.6 року у 2024; unmet needs 6% серед людей із потребою в допомозі (ЄС 3.6%). Це інший знаменник, ніж населення загалом. "
+  },
+  {
+    "code": "SK",
+    "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/12/country-health-profile-2025-country-notes_7e72146d/slovak-republic_a9b397e5/02c29a7f-en.pdf",
+    "life": null,
+    "unmet": null,
+    "note": "Country Health Profile 2025: числовий зріз доступний у джерелі; тут його не прирівняно до показників серії Health at a Glance. "
+  },
+  {
+    "code": "SI",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/slovenia_766a9bd5-en.html",
+    "life": 82,
+    "unmet": 3.3,
+    "note": null
+  },
+  {
+    "code": "ES",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/spain_d37fc9b6-en.html",
+    "life": 84,
+    "unmet": 1.7,
+    "note": null
+  },
+  {
+    "code": "SE",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/sweden_e51ede07-en.html",
+    "life": 83.4,
+    "unmet": 2.3,
+    "note": null
+  },
+  {
+    "code": "GB",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/united-kingdom_82034050-en.html",
+    "life": 81,
+    "unmet": 4.5,
+    "note": null
+  },
+  {
+    "code": "US",
+    "url": "https://www.oecd.org/en/publications/health-at-a-glance-2025_15a55280-en/united-states_3517f35e-en.html",
+    "life": 78.4,
+    "unmet": null,
+    "note": null
+  }
+]

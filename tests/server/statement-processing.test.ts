@@ -58,6 +58,27 @@ describe('automatic statement processing',()=>{
   expect((await archive.read()).accounts.find(a=>a.id==='A')?.dataThrough).toBe('2090-01-03');
   const unknown=Buffer.from(csv(en).toString().replaceAll('4829','5999'));expect((await archive.detect({filename:'SYNTHETIC.csv'},unknown)).status).toBe('unmatched');
  });
+ it('imports bound Wise CSV, keeps exact bytes and deduplicates workbook overlap and retries',async()=>{
+  await db.run("INSERT INTO providers(id,code,display_name) VALUES('provider-wise','wise','Synthetic Wise')");
+  await db.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name,identifier_hmac) VALUES('wise-account','provider-wise','PERSONAL','bank','EUR','SYNTHETIC',?)",[hmacIdentifier('wise-local-user-binding:wise-series',identifierKey)]);
+  await db.run("INSERT INTO manual_workbooks(id,contract_version) VALUES('synthetic-wise-book','1')");
+  await db.run("INSERT INTO manual_position_series(id,lineage_id,label_key,display_name,provider_code,position_kind,currency,account_id) VALUES('wise-series','synthetic-wise-book',?,'SYNTHETIC','wise','bank','EUR','wise-account')",['synthetic-wise'.padEnd(64,'x')]);
+  const hs=['ID','Date','Date Time','Amount','Currency','Description','Running Balance','Total Fees','Transaction Type','Transaction Details Type'];
+  const old=['SYNTHETIC-OLD','04.01.2090','04.01.2090 10:00:00',20,'EUR','Synthetic deposit',20,0,'CREDIT','CARD'];
+  const prior=await save(workbookFromRows([hs,old]));expect(await process(prior.receipt.artifactId)).toMatchObject({status:'complete',created:1,warnings:0});
+  const bytes=Buffer.from([hs.map(h=>h==='ID'?'TransferWise ID':h==='Total Fees'?'Total fees':h),['SYNTHETIC-NEW','05-01-2090','05-01-2090 11:00:00.321',-3,'EUR','Synthetic debit',17,0,'DEBIT','TRANSFER'],old.map((v,i)=>i===2?'04-01-2090 10:00:00.123':v)].map(r=>r.map(c=>`"${c}"`).join(',')).join('\n'));
+  expect(await archive.detect({filename:'SYNTHETIC.csv'},bytes)).toMatchObject({status:'matched',accountId:'wise-account',basis:'existing_binding'});
+  const saved=await save(bytes,'csv'),result=await process(saved.receipt.artifactId);
+  expect(result).toMatchObject({status:'complete',total:2,created:1,warnings:0});
+  expect(await db.all("SELECT id FROM ledger_entries WHERE account_id='wise-account'")).toHaveLength(2);
+  expect((await readFile(join(directory,'uploads',saved.receipt.sha256+'.csv'))).equals(bytes)).toBe(true);
+  expect((await db.get<{bytes:Buffer}>('SELECT encrypted_bytes AS bytes FROM import_artifacts WHERE id=?',[saved.receipt.artifactId]))?.bytes.equals(bytes)).toBe(true);
+  const revision=(await archive.read()).revision;
+  expect(await save(bytes,'csv')).toMatchObject({duplicate:true});
+  expect(await process(saved.receipt.artifactId)).toMatchObject({status:'complete',created:0});
+  expect((await archive.read()).revision).toBe(revision);
+  expect((await archive.read()).accounts.find(a=>a.id==='wise-account')?.dataThrough).toBe('2090-01-05');
+ });
  it('refuses conflicting CSV anchors, malformed rows and formulas',async()=>{
   for(const id of ['A','B']){const saved=await save(workbook([1,2],id));expect((await process(saved.receipt.artifactId)).status).toBe('complete');}
   expect((await archive.detect({filename:'SYNTHETIC.csv'},csv())).status).toBe('ambiguous');

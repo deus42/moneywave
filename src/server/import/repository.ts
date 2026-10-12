@@ -122,6 +122,7 @@ export class ImportRepository {
     registrations: readonly ImportAccountRegistration[];
     provider: { code: string; displayName: string };
     reconciliationIssueCodes?: readonly string[];
+    reprocessFromParserVersion?: 'erste-george@1';
     onProgress?:(completed:number,total:number)=>void;
     afterWrite?:(result:{batchId:string;canonicalEntriesCreated:number;conflictsCreated:number;unresolvedCount:number;rejectedCount:number})=>Promise<void>;
   }): Promise<{
@@ -143,7 +144,8 @@ export class ImportRepository {
       throw new Error("ARTIFACT_HASH_MISMATCH");
     }
     if (input.artifact.bytes.byteLength === 0) throw new Error("IMPORT_ARTIFACT_EMPTY");
-    if (await this.hasArtifact(input.artifact.sha256)) throw new Error("ARTIFACT_ALREADY_IMPORTED");
+    if(input.reprocessFromParserVersion&&(input.provider.code!=='erste'||input.artifact.parserKind!=='erste_personal'||input.artifact.parserVersion!=='erste-george@2'))throw new Error('IMPORT_PARSER_UPGRADE_INVALID');
+    if (await this.hasArtifact(input.artifact.sha256)&&!input.reprocessFromParserVersion) throw new Error("ARTIFACT_ALREADY_IMPORTED");
     const reconciliationIssueCodes = [...new Set(input.reconciliationIssueCodes ?? [])].sort();
     if (reconciliationIssueCodes.some((code) => !/^[A-Z][A-Z0-9_]{2,80}$/.test(code))) {
       throw new Error("IMPORT_RECONCILIATION_ISSUE_INVALID");
@@ -199,17 +201,25 @@ export class ImportRepository {
             [randomUUID(), registration.manualPositionSeriesId, JSON.stringify({ evidence: "user_confirmed_statement_binding" })]);
         }
       }
-      const archived=await this.#database.get<{id:string;kind:string;bytes:Buffer}>('SELECT id,parser_kind AS kind,encrypted_bytes AS bytes FROM import_artifacts WHERE sha256=?',[input.artifact.sha256]);
+      const archived=await this.#database.get<{id:string;kind:string;version:string;bytes:Buffer}>('SELECT id,parser_kind AS kind,parser_version AS version,encrypted_bytes AS bytes FROM import_artifacts WHERE sha256=?',[input.artifact.sha256]);
       if(archived){
-        try{if(archived.kind!=='statement_upload')throw new Error('ARTIFACT_ALREADY_IMPORTED');if(!archived.bytes.equals(input.artifact.bytes))throw new Error('ARTIFACT_HASH_MISMATCH');}finally{archived.bytes.fill(0);}
+        try{
+          if(archived.kind!=='statement_upload'){
+            if(archived.kind!=='erste_personal'||archived.version!==input.reprocessFromParserVersion)throw new Error('ARTIFACT_ALREADY_IMPORTED');
+            const prior=await this.#database.get<{eligible:number}>(`SELECT COUNT(*) AS eligible FROM import_batches b WHERE b.artifact_id=? AND b.status='committed' AND b.row_count=? AND b.rejected_count>0 AND b.unresolved_count=0 AND (SELECT COUNT(*) FROM source_records s WHERE s.batch_id=b.id AND s.row_state='rejected' AND s.reason_code='ERSTE_REFERENCE_REQUIRED')=b.rejected_count`,[archived.id,input.normalization.rows.length]);
+            if(prior?.eligible!==1||stateCounts.posted!==input.normalization.rows.length)throw new Error('IMPORT_PARSER_UPGRADE_INVALID');
+            await this.#database.run("INSERT INTO audit_events(id,event_code,entity_type,entity_id,safe_details_json) VALUES(?,'IMPORT_PARSER_UPGRADED','import_artifact',?,?)",[randomUUID(),archived.id,JSON.stringify({from:archived.version,to:input.artifact.parserVersion})]);
+          }else if(input.reprocessFromParserVersion)throw new Error('IMPORT_PARSER_UPGRADE_INVALID');
+          if(!archived.bytes.equals(input.artifact.bytes))throw new Error('ARTIFACT_HASH_MISMATCH');
+        }finally{archived.bytes.fill(0);}
         const receipt=await this.#database.get<{account:string}>("SELECT json_extract(after_json,'$.accountId') AS account FROM workspace_history WHERE action='statementUpload' AND json_extract(after_json,'$.artifactId')=? ORDER BY revision DESC LIMIT 1",[archived.id]);
         if(receipt&&!input.registrations.some(r=>r.accountId===receipt.account||Boolean(r.manualPositionSeriesId)&&`manual:${r.manualPositionSeriesId}`===receipt.account))throw new Error('STATEMENT_ACCOUNT_CONFLICT');
         artifactId=archived.id;
         await this.#database.run("UPDATE import_artifacts SET parser_kind=?,parser_version=?,imported_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",[input.artifact.parserKind,input.artifact.parserVersion,artifactId]);
-      }else await this.#database.run(
+      }else {if(input.reprocessFromParserVersion)throw new Error('IMPORT_PARSER_UPGRADE_INVALID');await this.#database.run(
         "INSERT INTO import_artifacts (id, sha256, encrypted_bytes, size_bytes, parser_kind, parser_version) VALUES (?, ?, ?, ?, ?, ?)",
         [artifactId, input.artifact.sha256, input.artifact.bytes, input.artifact.bytes.byteLength, input.artifact.parserKind, input.artifact.parserVersion],
-      );
+      );}
       await this.#database.run(
         "INSERT INTO import_batches (id, artifact_id, status, row_count, posted_count, non_posted_count, unresolved_count, rejected_count, reconciliation_issues_json) VALUES (?, ?, 'preview', ?, ?, ?, ?, ?, ?)",
         [batchId, artifactId, input.normalization.rows.length, stateCounts.posted, stateCounts.nonPosted, stateCounts.unresolved, stateCounts.rejected, JSON.stringify(reconciliationIssueCodes)],
@@ -244,6 +254,13 @@ export class ImportRepository {
           ],
         );
 
+        for(const balance of row.balances??[]){
+          if(row.observations.length||!input.registrations.some(r=>r.accountId===balance.accountId&&r.currency===balance.currency))throw new Error('BALANCE_ACCOUNT_CONFLICT');
+          const existing=await this.#database.all<{amount:string}>("SELECT CAST(balance_minor AS TEXT) AS amount FROM balance_snapshots WHERE account_id=? AND observed_at=? AND currency=?",[balance.accountId,balance.observedAt,balance.currency]);
+          if(existing.some(b=>b.amount!==balance.amountMinor.toString()))throw new Error('BALANCE_SOURCE_CONFLICT');
+          await this.#database.run("INSERT INTO balance_snapshots(id,account_id,balance_minor,currency,observed_at,evidence_kind,source_record_id) VALUES(?,?,CAST(? AS INTEGER),?,?,'api',?)",[randomUUID(),balance.accountId,balance.amountMinor.toString(),balance.currency,balance.observedAt,persistedSourceId]);
+          await this.#database.run("UPDATE accounts SET balance_evidence_status='statement' WHERE id=?",[balance.accountId]);
+        }
         if (duplicate) {
           for (const observation of row.observations) {
             const identity = observationIdentity(observation);

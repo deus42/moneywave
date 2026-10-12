@@ -18,7 +18,8 @@ export function createAmountPrivacy({root, button, storage, window}) {
  const texts = new Map(), attributes = new Map();
  const observer = new window.MutationObserver(refresh);
  const observe = () => observer.observe(root, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['title','aria-label','data-tip']});
- const skip = node => node.parentElement?.closest('script,style,input,textarea,.privacy-mask,#amount-privacy');
+ // Public research (CIT) holds published rates and market rents, not the owner's amounts.
+ const skip = node => node.parentElement?.closest('script,style,input,textarea,.privacy-mask,#amount-privacy,[data-public-research]');
  const masked = (value, element) => element?.closest('[data-private]') && /\d/.test(value) ? '****' : maskFinancialText(value);
 
  function restore() {
@@ -62,7 +63,7 @@ export function createAmountPrivacy({root, button, storage, window}) {
     } else texts.delete(node);
    }
    for (const element of root.querySelectorAll('[title],[aria-label],[data-tip]')) {
-    if (element === button || element.closest('.privacy-mask')) continue;
+    if (element === button || element.closest('.privacy-mask,[data-public-research]')) continue;
     const saved = attributes.get(element) ?? {};
     for (const key of ['title','aria-label','data-tip']) {
      const current = element.getAttribute(key);

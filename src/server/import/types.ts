@@ -50,6 +50,8 @@ export interface NormalizedSourceRow {
   reasonCode?: string;
   direction?: RowDirection;
   observations: NormalizedObservation[];
+  /** Source-proven standalone API balance; never a zero-value ledger transaction. */
+  balances?: Array<{accountId:string;amountMinor:bigint;currency:string;observedAt:string}>;
   undatedObservations?: UndatedObservation[];
   sourceMetadata: Record<string, string | null>;
 }

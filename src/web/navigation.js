@@ -1,5 +1,19 @@
 // Waves live on the overview (owner, 2026-09-27); a legacy /waves link opens it.
-const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash',accounts:'/accounts'};
+const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash',accounts:'/accounts',citizenship:'/citizenship'};
+const citizenshipCodes=new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE GB US'.split(' '));
+const citizenshipSorts=['name','years','dual','lang','free','pit','self','etf','crypto','en','total'];
+/** CIT-16–19 state. `view=country` is a country page; legacy CIT-07 `tab` links open it too. */
+export function normalizeCitizenshipState(value={}) {
+ const input=value&&typeof value==='object'?value:{};
+ const one=(key,values,fallback)=>values.includes(input[key])?input[key]:fallback;
+ const codes=list=>Array.isArray(list)?[...new Set(list.filter(code=>citizenshipCodes.has(code)))].slice(0,4):[];
+ const flag=key=>input[key]===true||input[key]==='1'||key==='dual'&&input.dual==='allowed';
+ const compare=codes(input.compare),country=citizenshipCodes.has(input.country)?input.country:'';
+ const requested=one('view',['overview','compare','country'],'overview'),view=requested==='country'&&!country?'overview':requested;
+ const sort=typeof input.sort==='string'&&(citizenshipSorts.includes(input.sort)||/^r-[a-z][a-z0-9-]{0,23}$/u.test(input.sort))?input.sort:'';
+ const open=Array.isArray(input.open)?[...new Set(input.open.filter(id=>typeof id==='string'&&/^[a-zA-Z.-]{1,40}$/u.test(id)))].slice(0,40):[];
+ return {view,country:view==='country'?country:'',compare:compare.length>=2?compare:['IE','NL','GB','HR'],region:one('region',['west','north','south','central','baltic','america'],''),cand:flag('cand'),dual:flag('dual'),free:flag('free'),sort,dir:input.dir===-1||input.dir==='-1'?-1:1,diff:flag('diff'),picked:codes(input.picked),open,more:input.more===true,search:typeof input.search==='string'?input.search.slice(0,100):''};
+}
 // Поїздки and Покупки are tabs of Бюджет (owner, 2026-09-29, UIV-01); each tab keeps its own path.
 const budgetTabPages=['budget','events','purchases'];
 const transactionTypes=new Set(['all','expenses','spending','cash','refunds','cash_fx','excluded','review']);
@@ -10,6 +24,17 @@ export function chapterCurrent(chapter,page) {
 /** Restorable route, record and category/type selections; other filters stay in memory (MW-016). */
 export function navigationUrl(state) {
  const path=Object.hasOwn(pagePaths,state.page)?pagePaths[state.page]:pagePaths.overview;
+ if(state.page==='citizenship'){
+  const c=normalizeCitizenshipState(state.citizenship),params=new URLSearchParams();
+  params.set('view',c.view);
+  if(c.country)params.set('country',c.country);
+  params.set('compare',c.compare.join(','));
+  if(c.region)params.set('region',c.region);
+  for(const key of ['cand','dual','free','diff'])if(c[key])params.set(key,'1');
+  if(c.sort)params.set('sort',c.sort);
+  if(c.dir===-1)params.set('dir','-1');
+  return path+'?'+params;
+ }
  const params=new URLSearchParams({period:state.period});
  if(state.page==='transactions'&&typeof state.category==='string'&&state.category.length>0&&state.category.length<=240){
   params.set('category',state.category);
@@ -22,6 +47,7 @@ export function readNavigationUrl(address,{defaults,pages,validPeriod,validCateg
  const [path,search='']=address.split('?'),pathPage=Object.keys(pagePaths).find(page=>pagePaths[page]===path.replace(/\/$/u,''));
  const params=new URLSearchParams(search),requested=params.get('period'),id=params.get('transaction');
  const page=pathPage&&Object.hasOwn(pages,pathPage)?pathPage:Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview';
+ if(page==='citizenship')return {...defaults,page,period:defaults.period||'last12',panel:null,citizenship:normalizeCitizenshipState({...Object.fromEntries(['view','country','region','cand','dual','free','sort','dir','diff'].map(k=>[k,params.get(k)])),compare:params.get('compare')?.split(',')})};
  const selected=params.get('category'),type=params.get('type');
  const category=page==='transactions'&&selected&&selected.length<=240&&validCategory(selected)?selected:'';
  return {...defaults,page,category,transactionStatus:category&&transactionTypes.has(type)?type:'all',period:validPeriod(requested)?requested:page==='overview'?'last12':'all',panel:id?{type:'row',id}:null};

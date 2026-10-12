@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Особистий Приват24 · MoneyWave Local</title>
+<style>body{font:16px/1.6 system-ui;max-width:640px;margin:12vh auto;padding:28px;background:#f8faf9;color:#18362d}h1{font-size:26px;line-height:1.25}button{font:600 15px system-ui;padding:14px 20px;border:0;border-radius:9px;background:#0b765f;color:white;cursor:pointer}button:focus-visible{outline:3px solid #59a28c;outline-offset:4px}code{font-size:14px}#state{min-height:28px}</style>
+<h1>Автоматичні виписки особистого Привату</h1>
+<p>MoneyWave Local потребує доступу до двох сторінок у цьому Brave:</p>
+<ul><li><code>next.privat24.ua</code> — замовлення XLS після входу.</li><li><code>mail.google.com</code> — отримання нових посилань у замовлених банківських листах.</li></ul>
+<p>Дозвіл Gmail технічно дає розширенню доступ до сторінок пошти. Сценарій MoneyWave працює лише під час натискання «Оновити», перевіряє власника пошти й читає посилання на банківські виписки у відповідній розмові. Файли отримує локальний MoneyWave.</p>
+<button id="allow" type="button">Дозволити доступ</button>
+<p id="state" role="status"></p>
+<script src="mail-access.mjs" type="module"></script>
+</html>

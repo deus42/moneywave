@@ -30,7 +30,8 @@ const locale={time:{
 }};
 // Legend visibility lasts for the page session, across period changes and re-renders.
 const hiddenFields=new Set();
-const hiddenInvestments=new Set(['knownMinor']);
+// Investments: the S&P 500 twins start hidden (owner, 2026-10-07); the chip shows them for the session.
+const hiddenInvestments=new Set(['knownMinor',capitalBenchmarkToggle]);
 // The overview has one history chart: the Капітал total or its components, chosen for the page session.
 let capitalMode='net-worth';
 const investmentMode='components';
@@ -101,7 +102,8 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
  const shown=s=>!components||!hidden.has(s.field);
  const twins=kind==='investments'?capitalBenchmarks.filter(t=>points.some(p=>p[t.field]!=null)):[],twinShown=t=>!hidden.has(capitalBenchmarkToggle)&&!hidden.has(t.of);
  const times=points.map(p=>dayTime(p.asOf)),record=allTime?'Рекорд':'Макс';
- const peaks=new Map(capitalPeaks(points,series).map(p=>[p.field,p])),totalPeak=kind==='components'?capitalPeaks(points,[capitalNetWorth]):[];
+ // The Investments history marks no records (owner, 2026-10-07: «прибери рекорди»); the overview keeps them.
+ const peaks=new Map(kind==='investments'?[]:capitalPeaks(points,series).map(p=>[p.field,p])),totalPeak=kind==='components'?capitalPeaks(points,[capitalNetWorth]):[];
  const text={fontFamily:font};
  // UIP-03: the headline above the chart states the latest value, so the chart adds no value tag or level line for it.
  const grid={...capitalChartLayout[kind]};

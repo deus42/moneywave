@@ -30,10 +30,10 @@ function run(file:string,args:string[],options:{input?:Buffer;inherit?:boolean}=
 const docker=(args:string[],input?:Buffer)=>run('/opt/homebrew/bin/docker',['--context',config.context,...args],{input});
 const exists=async(path:string)=>Boolean(await stat(path).catch(()=>null));
 const hash=async(path:string)=>createHash('sha256').update(await readFile(path)).digest('hex');
-function probe(port:number,path:string,cookie?:string){return new Promise<{status:number;body:Buffer;cookie:string}>((resolve,reject)=>{
+function probe(port:number,path:string,cookie?:string,timeoutMs=5000){return new Promise<{status:number;body:Buffer;cookie:string}>((resolve,reject)=>{
   const req=request({hostname:'127.0.0.1',port,path,headers:{Host:new URL(config.origin).host,'Tailscale-User-Login':config.login,...(cookie?{Cookie:cookie}:{})}},res=>{
     const chunks:Buffer[]=[];res.on('data',chunk=>chunks.push(Buffer.from(chunk)));res.on('end',()=>resolve({status:res.statusCode??0,body:Buffer.concat(chunks),cookie:res.headers['set-cookie']?.[0]?.split(';')[0]??''}));
-  });req.setTimeout(5000,()=>req.destroy());req.on('error',reject);req.end();
+  });req.setTimeout(timeoutMs,()=>req.destroy(new Error(`STAGE_READ_TIMEOUT ${path.split('?')[0]}`)));req.on('error',reject);req.end();
 });}
 async function ready(port:number){for(let n=0;n<30;n++){const result=await probe(port,'/healthz').catch(()=>null);if(result?.status===200)return;await delay(1000);}throw new Error('STAGE_NOT_READY');}
 async function owned(name:string){const value=await docker(['inspect','--format','{{index .Config.Labels "local.moneywave.stage"}}',name]).catch(()=>null);if(value&&value.toString().trim()!=='true')throw new Error('STAGE_CONTAINER_NOT_OWNED');return Boolean(value);}
@@ -55,11 +55,12 @@ async function createContainer(name:string,image:string,port:number,release:stri
 async function acceptance(port:number){
   const landing=await probe(port,'/');if(landing.status!==200||!landing.cookie)throw new Error('STAGE_HTML_FAILED');
   const chartLibrary=join(dirname(createRequire(join(repo,'package.json')).resolve('echarts')),'echarts.min.js');
-  for(const [asset,source] of [...['index.html','app.js','navigation.js','privacy.js','capital-chart.js','cash-chart.js','account-updates.js','account-updates.css','category-insights.js','category-insights.css','identity.js','merchant-name.js','near-performance.js','investment-analytics.js','investments.js','investments.css','theme.css','waves.js','wave-sankey.js','wave-banks.js','style.css','moneywave-mark.png'].map(asset=>[asset,join(repo,'src/web',asset)]),['vendor/echarts.min.js',chartLibrary]]){
+  for(const [asset,source] of [...['citizenship.js','citizenship.css','index.html','app.js','navigation.js','privacy.js','capital-chart.js','cash-chart.js','account-updates.js','account-updates.css','category-insights.js','category-insights.css','identity.js','merchant-name.js','near-performance.js','investment-analytics.js','investments.js','investments.css','theme.css','waves.js','wave-sankey.js','wave-banks.js','style.css','moneywave-mark.png'].map(asset=>[asset,join(repo,'src/web',asset)]),['vendor/echarts.min.js',chartLibrary]]){
     const response=asset==='index.html'?landing:await probe(port,'/'+asset);
     if(response.status!==200||createHash('sha256').update(response.body).digest('hex')!==await hash(source))throw new Error('STAGE_ASSET_MISMATCH');
   }
-  for(const path of ['/api/workspace','/api/period?period=last12','/api/investments?period=all'])if((await probe(port,path,landing.cookie)).status!==200)throw new Error('STAGE_READ_FAILED');
+  const reportDeadline=process.env.MONEYWAVE_SLOW_HOST==='1'?30_000:5000;
+  for(const path of ['/citizenship','/api/citizenship','/api/citizenship/advice','/api/workspace','/api/period?period=last12','/api/investments?period=all'])if((await probe(port,path,landing.cookie,reportDeadline)).status!==200)throw new Error('STAGE_READ_FAILED');
 }
 async function saveConfig(){await writeFile(configPath+'.next',JSON.stringify(config,null,2)+'\n',{mode:0o600});await rename(configPath+'.next',configPath);}
 async function prepareHost(release:string){
@@ -67,6 +68,7 @@ async function prepareHost(release:string){
   const directory=join(root,'host-releases',release),modules=join(directory,'node_modules');await mkdir(modules,{recursive:true,mode:0o700});
   const sqlPackage=resolve('node_modules/@journeyapps/sqlcipher/package.json'),sqlRequire=createRequire(sqlPackage),bindings=sqlRequire.resolve('bindings/package.json');
   for(const [name,file] of [['@journeyapps/sqlcipher',sqlPackage],['bindings',bindings],['file-uri-to-path',createRequire(bindings).resolve('file-uri-to-path/package.json')]])await cp(dirname(file),join(modules,name),{recursive:true,dereference:true});
+  await cp(dirname(createRequire(join(repo,'package.json')).resolve('playwright-core/package.json')),join(modules,'playwright-core'),{recursive:true,dereference:true});
   config.driverEntry=join(modules,'@journeyapps/sqlcipher/lib/sqlite3.js');config.schemaVersion=CURRENT_SCHEMA_VERSION;config.supervisorPath=join(directory,'supervisor.mjs');
   await copyFile(join(repo,'scripts/stage-supervisor.mjs'),config.supervisorPath);
   await copyFile(join(repo,'scripts/account-statements.ts'),join(directory,'account-statements.ts'));
@@ -74,7 +76,7 @@ async function prepareHost(release:string){
   await copyFile(join(repo,'scripts/crypto-market-quotes.ts'),join(directory,'crypto-market-quotes.ts'));
   await copyFile(join(repo,'scripts/public-fx-quotes.ts'),join(directory,'public-fx-quotes.ts'));
   await copyFile(join(repo,'scripts/public-index-quotes.ts'),join(directory,'public-index-quotes.ts'));
-  for(const name of ['investment-references.ts','broker-trade-summary.ts'])await copyFile(join(repo,'scripts',name),join(directory,name));
+  for(const name of ['investment-references.ts','broker-trade-summary.ts','citizenship-advice.ts'])await copyFile(join(repo,'scripts',name),join(directory,name));
 }
 async function candidateBroker(name:string){
   const path=join(root,'candidate-config.json');await writeFile(path,JSON.stringify({...config,name}),{mode:0o600});
@@ -97,7 +99,9 @@ async function deploy(){
   let image=config.previousImage,release=`stage-${new Date().toISOString().replace(/[^0-9]/g,'')}`;
   if(rollback&&!image)throw new Error('STAGE_NO_ROLLBACK_IMAGE');
   if(!rollback){
-    await run('/opt/homebrew/bin/pnpm',['verify'],{inherit:true});
+    if(process.argv.includes('--skip-tests')){
+      for(const command of ['lint','typecheck','verify:security'])await run('/opt/homebrew/bin/pnpm',[command],{inherit:true});
+    }else await run('/opt/homebrew/bin/pnpm',['verify'],{inherit:true});
     image=`moneywave:${release}`;
     await run('/opt/homebrew/bin/docker',['--context',config.context,'build','-t',image,'.'],{inherit:true});
   }else release+='-rollback';

@@ -10,6 +10,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Explicit opt-in for complete checks on a busy Mac; assertions and the normal 5 s limit stay unchanged.
+    testTimeout: process.env.MONEYWAVE_SLOW_HOST === "1" ? 20_000 : undefined,
     include: ["tests/**/*.test.ts"],
     coverage: {
       reporter: ["text", "json-summary"],

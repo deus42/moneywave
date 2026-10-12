@@ -78,9 +78,17 @@ These are logical contracts, not a request for new database tables. Current work
 
 ## 4. Functional requirements
 
+### CIT — Citizenship and relocation research
+
+[Citizenship research](specs/citizenship.md) defines CIT-01–15: the authorized
+29-country public research catalog and protected read-only chapter with a
+short-value matrix, inline country profiles, comparison, source status and
+restorable navigation, plus private local recommendations (CIT-15, MW-053). It is
+independent of financial records and report periods.
+
 ### ING — Acquire and normalize evidence
 
-[Manual account updates](specs/account-updates.md) defines AU-01–07: one compact full-history account freshness page grouped by bank (AU-08 table iteration withdrawn at the owner's request), automatic two-copy archival on file selection and server-enforced account detection from content and existing explicit bindings. No manual account selector or separate Save action. AU-09 adds automatic transaction processing with real progress and refreshes account dates after verified completion; source-copy archival remains distinct.
+[Manual account updates](specs/account-updates.md) defines AU-01–07: one compact full-history account freshness page grouped by bank (AU-08 table iteration withdrawn at the owner's request), automatic two-copy archival on file selection and server-enforced account detection from content and existing explicit bindings. No manual account selector or separate Save action. AU-09 adds automatic transaction processing with real progress and refreshes account dates after verified completion; source-copy archival remains distinct. AU-10 presents each bank group as a card, two columns on desktop.
 
 - **ING-01:** Support the source-specific file adapters for PrivatBank personal/FOP, monobank, Erste, Wise and Revolut. Parse supported CSV/XLS/XLSX formats without evaluating formulas. An unsupported file or conflicting identity is rejected explicitly.
 - **ING-02:** Preview before a committed import; show safe processing outcomes and require the established explicit commit/binding controls. A filename or counterparty name never proves account ownership. Wise/Revolut exports without owned-account identifiers require explicit binding to the existing account.
@@ -154,7 +162,7 @@ The Waves card of the overview (OVR-05) retains the source disclosure contract i
 ### OVR — Overview, costs and savings
 
 - **OVR-01:** Use “Заощадження” for the savings flow line; capital history shows balances. The interface names Net Worth «Капітал», its cash component «Гроші» and the income remainder «Не витрачено» ([UIP-01](specs/ui-pro.md#uip-01--words)). Show compact dated capital and holdings, income, personal spending, tax/bank/FX costs, income remainder, savings explanation and trends. One history chart switches between the combined Net Worth and a shared-scale composition of IBKR, crypto and cash (bank accounts together with physical cash); the view lasts for the page session and the component legend appears with the composition. Relevant amounts open their supporting detail. Net Worth and its history form one full-width block ([UIN-04](specs/ui-next.md#uin-04--overview)): title and date, the headline with the cash, IBKR and crypto totals, and the history chart with its view switch; the allocation bar and the holdings (account tiles, share bars, amounts) form a «Рахунки» card beside the income card, which shows the spending, tax/fee/FX and remainder shares of income above its bar and the detailed lines with savings below. Cash is green (by size per provider), IBKR orange and crypto purple everywhere; the history chart spans the page and follows the period selected at the top, without a separate history switch (the whole timeline is the full-history period). Until capital history arrives, the Net Worth block keeps the chart's place with a skeleton and one status line; a failed first load offers a retry there instead of a separate notice. Keep the overview consistent with the selected period and report corrections. Budget controls and summaries belong to the Budget chapter; Overview has no budget block.
-- **OVR-02:** Keep tax, statement-proven bank fees, confirmed costs, FX estimates and unexplained differences separately identifiable in detail. The displayed combined cost line includes FX only when available and discloses missing FX. Its percentages use income as the stated denominator.
+- **OVR-02:** Keep tax, statement-proven bank fees, confirmed costs, FX estimates and unexplained differences separately identifiable in detail. The displayed combined cost line includes FX only when available and discloses missing FX. Its percentages use income as the stated denominator. For mixed coverage, sum the known monthly FX estimates (including measured zero and signed values), expose the unestimated months separately, and retain null only when no estimate exists in the selected period. One unknown month must not hide earlier estimates. The overview, cost detail and savings bridge use the same known subtotal and identify incomplete coverage in their existing tooltip/details; source months and financial records remain unchanged.
 - **OVR-03:** Explain savings from account balances before the period and at its endpoint, decomposing EUR change into retained money and revaluation. Reconcile against income remainder, money retained on excluded operating accounts and unassigned movements. Show unknown accounts and residual differences; never relabel a residual as spending or proven savings.
 
 - **OVR-04:** A full-width market ticker above the application header remains available across chapters. It shows USD/UAH, EUR/UAH, same-date NBU EUR/USD, Binance NEAR/EUR and NEAR/USDT plus six public market indices. It describes current market context independently of the report period and never presents missing/old evidence as live. Sources, dates and failure states remain explicit. The [market ticker specification](specs/market-ticker.md) defines indices, motion/accessibility, public-only retrieval and acceptance. Existing CRY-04 valuation semantics remain; FX and indices are informational only.
@@ -219,6 +227,8 @@ The [HTTP adapter](../src/server/workspace/http.ts) is a private website transpo
 | Method / path | Contract |
 | --- | --- |
 | `GET /healthz` | Serving status and release identifier. Not evidence of complete data coverage or browser acceptance. |
+| `GET /api/citizenship` | Session-protected, versioned public research catalog for 29 countries; offline, no financial-store access or writes. |
+| `GET /api/citizenship/advice` | Session-protected private recommendations from the ignored local advice file (host command `citizenshipAdviceRead` on the stage); `{advice:null}` when absent or invalid. |
 | `GET /api/workspace` | Current revision, report/statement coverage, calendar, overlay, effective rows, collection totals/link audit, cash context, CSRF token and source-current indicator. |
 | `GET /api/period?period=…` | Period summary/comparison, revision, capital at cutoff and separately labelled current capital; cached informational `marketRates` and refresh availability. Accepted periods include `all`, `last12`, `YYYY`, `YYYY-MM`, `YYYY-MM..YYYY-MM`. |
 | `GET /api/savings?period=…` | Dated savings decomposition and residuals for that period. |
@@ -319,6 +329,8 @@ Each row is a required scenario, not a historical pass result. For a change, nam
 For documentation-only changes, inspect each diff, validate paths/anchors and requirement references, check ignored-sensitive paths and whitespace, and verify the committed/pushed artifact. Application, financial and release claims require the additional affected-surface evidence.
 
 ## 11. Deferred full-hub capabilities
+
+The owner-requested [local account integrations](specs/account-integrations.md) now scopes FUT-SYNC for the named banks and IBKR. SYN-01–09 defines acquisition, native credential setup, existing-account import, report integrity, Brave automation, persistent successful-check timestamps, separate Privat FOP/personal sections and bounded Wise/Revolut/ZEN export recipes. Live connections remain unverified until individually authenticated and checked.
 
 These define the remaining product boundary, not implementation authorization or delivery dates. Existing account, ledger, provenance, privacy and exact-money contracts apply to every future increment.
 

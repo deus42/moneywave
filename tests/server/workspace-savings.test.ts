@@ -56,4 +56,13 @@ describe('workspace savings',()=>{
     const light = await savingsView(centers, report, initialState(report), '2090', '2090-03-05', { months: false });
     expect(requested).toEqual(['2089-12-31','2090-02-28']);expect(light.months).toEqual([]);expect(light.bridge).toEqual(result.bridge);
   });
+
+  it('uses the known FX subtotal once in savings and preserves missing-month coverage',async()=>{
+    const report=fixture();report.months[1]!.fx=null;
+    const centers={capital:async(date?:string)=>view(date!,[position('erste','erste','EUR',date==='2089-12-31'?'100000':'170000','1')])};
+    const result=await savingsView(centers,report,initialState(report),'2090','2090-03-05');
+    expect(result.bridge).toMatchObject({remainder:87160,fx:30,fxMissingMonths:['2090-02'],expected:87130,saved:70000,unexplained:-17130});
+    expect(result.months[0]).toMatchObject({fx:30,fxMissingMonths:[]});
+    expect(result.months[1]).toMatchObject({fx:null,fxMissingMonths:['2090-02']});
+  });
 });

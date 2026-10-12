@@ -1,8 +1,11 @@
+import {isIntegrationId,type IntegrationSource} from '../integrations/types';
+import {citizenshipCatalog} from './citizenship/catalog';
 import {randomUUID} from 'node:crypto';
 import type {StatementProgress} from '../../../scripts/statement-processing';
 import {investmentComparisons,type CashHistoryPoint} from './investment-comparisons';
 import type {InvestmentReferenceSource} from '../../../scripts/investment-references';
 import type {BrokerTradeSource} from '../../../scripts/broker-trade-summary';
+import {validAdvice,type CitizenshipAdviceSource} from '../../../scripts/citizenship-advice';
 import {withNearLedger,presentNearLedger} from './near-ledger';
 import {investmentSummary} from './investments';
 import {addBrokerageToCapital,brokeragePosition} from './brokerage';
@@ -49,13 +52,13 @@ async function body(req: IncomingMessage): Promise<unknown> {
   if(count > 128_000) throw new Error('BODY_TOO_LARGE');
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
+export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; integrations?:IntegrationSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource;citizenshipAdvice?:CitizenshipAdviceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
   const remote = options.tailscale ? new URL(options.tailscale.origin) : undefined;
   if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.net')
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
     || (options.tailscale!.proxyAddress!==undefined&&!isIPv4(options.tailscale!.proxyAddress)))) throw new Error('TAILSCALE_CONFIG_INVALID');
   const session = randomBytes(32).toString('hex'), csrf = randomBytes(32).toString('hex');
-  const pages=new Set(['/','/overview','/investments','/waves','/budget','/events','/purchases','/transactions','/cash','/accounts']);
+  const pages=new Set(['/','/overview','/investments','/waves','/budget','/events','/purchases','/transactions','/cash','/accounts','/citizenship']);
   const assets: Record<string,{file:string;type:string;path?:string}> = {
     '/':{file:'index.html',type:'text/html'},'/app.js':{file:'app.js',type:'text/javascript'},'/navigation.js':{file:'navigation.js',type:'text/javascript'},'/waves.js':{file:'waves.js',type:'text/javascript'},'/privacy.js':{file:'privacy.js',type:'text/javascript'},'/capital-chart.js':{file:'capital-chart.js',type:'text/javascript'},'/style.css':{file:'style.css',type:'text/css'},
     '/moneywave-mark.png':{file:'moneywave-mark.png',type:'image/png'},
@@ -72,6 +75,8 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     '/category-insights.js':{file:'category-insights.js',type:'text/javascript'},
     '/category-insights.css':{file:'category-insights.css',type:'text/css'},
     '/merchant-name.js':{file:'merchant-name.js',type:'text/javascript'},
+    '/citizenship.js':{file:'citizenship.js',type:'text/javascript'},
+    '/citizenship.css':{file:'citizenship.css',type:'text/css'},
   };
   // Capital history values the capital at every observation date (thousands of ledger reads), so the last result stays in
   // memory under a key covering its inputs: the day and store change stamp, including saved crypto quotes. A failed run is dropped.
@@ -224,11 +229,29 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         res.writeHead(200,{'Content-Type':asset.type.startsWith('text/')?`${asset.type}; charset=utf-8`:asset.type}); res.end(content); return;
       }
       if (!authenticated) return reply(res,401,{error:'SESSION_REQUIRED'});
+      if(req.method==='GET'&&url.pathname==='/api/citizenship')return reply(res,200,citizenshipCatalog);
+      // CIT-15: private local advice; a missing, invalid or unreachable file hides the block.
+      if(req.method==='GET'&&url.pathname==='/api/citizenship/advice'){const advice=await options.citizenshipAdvice?.read().catch(()=>null)??null;return reply(res,200,{advice:validAdvice(advice)?advice:null});}
       if (req.method === 'GET' && url.pathname === '/api/waves') {
         if(!options.waves)return reply(res,503,{error:'WAVES_UNAVAILABLE'});
         const today=(options.now?.()??new Date()).toISOString().slice(0,10);
         try{return reply(res,200,await cachedWaves(url.searchParams.get('period')??'all',today));}
         catch(error){if(error instanceof Error&&error.message==='DATA_CHANGED')return reply(res,409,{error:'DATA_CHANGED'});throw error;}
+      }
+      if(req.method==='GET'&&url.pathname==='/api/account-integrations'){
+        if(!options.integrations)return reply(res,503,{error:'INTEGRATION_UNAVAILABLE'});
+        const integrations=await options.integrations.read();
+        if(integrations.some(s=>s.report==='refresh_required'))options.sourceCurrent=false;
+        return reply(res,200,{integrations});
+      }
+      if(req.method==='POST'&&['/api/account-integrations/connect','/api/account-integrations/start','/api/account-integrations/cancel'].includes(url.pathname)){
+        if(!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
+        if(!options.integrations)return reply(res,503,{error:'INTEGRATION_UNAVAILABLE'});
+        const input=await body(req) as {id?:unknown};
+        if(!input||Object.keys(input).length!==1||!isIntegrationId(input.id))return reply(res,400,{error:'INTEGRATION_INPUT_INVALID'});
+        const action=url.pathname.split('/').at(-1) as 'connect'|'start'|'cancel';
+        if(action!=='cancel'&&(statementUploadPending||(await processingStatus())?.status==='running'))return reply(res,409,{error:'INTEGRATION_BUSY'});
+        await options.integrations[action](input.id);return reply(res,202,{integrations:await options.integrations.read()});
       }
       if(req.method==='GET'&&url.pathname==='/api/accounts'){
         if(!options.statements)return reply(res,503,{error:'STATEMENTS_UNAVAILABLE'});
@@ -239,7 +262,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         if(!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
         const input=await body(req) as {artifactId?:unknown};
         if(!input||Object.keys(input).length!==1||typeof input.artifactId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(input.artifactId))return reply(res,400,{error:'STATEMENT_INPUT_INVALID'});
-        if(statementUploadPending||(await processingStatus())?.status==='running')return reply(res,409,{error:'STATEMENT_PROCESSING_BUSY'});
+        if(statementUploadPending||(await processingStatus())?.status==='running'||(await options.integrations?.read())?.some(s=>s.state==='running'))return reply(res,409,{error:'STATEMENT_PROCESSING_BUSY'});
         return reply(res,202,{processing:startStatementProcessing(input.artifactId)});
       }
       if(req.method==='POST'&&['/api/account-statements','/api/account-statements/detect'].includes(url.pathname)){
@@ -250,7 +273,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         const input=JSON.parse(decodeURIComponent(header)) as StatementInput;
         const size=Number(req.headers['content-length']);
         if(Number.isFinite(size)&&size>STATEMENT_LIMIT)return reply(res,413,{error:'STATEMENT_TOO_LARGE'});
-        if(statementUploadPending||(await processingStatus())?.status==='running')return reply(res,409,{error:'STATEMENT_PROCESSING_BUSY'});
+        if(statementUploadPending||(await processingStatus())?.status==='running'||(await options.integrations?.read())?.some(s=>s.state==='running'))return reply(res,409,{error:'STATEMENT_PROCESSING_BUSY'});
         statementUploadPending=true;
         const chunks:Buffer[]=[];let count=0;let bytes:Buffer|undefined;
         try{
@@ -332,6 +355,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
       if (req.method === 'POST' && url.pathname === '/api/change') {
         if (req.headers.origin !== origin || !same(req.headers['x-moneywave-csrf'] as string | undefined,csrf)
           || req.headers['content-type'] !== 'application/json') return reply(res,403,{error:'CHANGE_DENIED'});
+        if((await options.integrations?.read())?.some(s=>s.state==='running'))return reply(res,409,{error:'INTEGRATION_BUSY'});
         const result = await options.store.mutate(await body(req));
         return reply(res,200,result);
       }
@@ -339,6 +363,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       const allowed = ['SPLIT_REQUIRES_NATIVE_DEBIT','SPLIT_CURRENCY_MISMATCH','SPLIT_TOTAL_MISMATCH','SPLIT_REQUIRES_UNLINKED_EXPENSE','SPLIT_PARENT_ALREADY_LINKED','SPLIT_PURCHASE_INVALID','CASH_ACCOUNT_INVALID','CASH_BEFORE_OPENING','CASH_RATE_UNAVAILABLE','FUTURE_CASH_EXPENSE','CASH_EXPENSE_EXISTS','CASH_EXPENSE_NOT_FOUND','CASH_RECURRING_EUR_ONLY','CASH_RECURRING_END_INVALID','CASH_RECURRING_EXISTS','CASH_RECURRING_NOT_FOUND','CASH_BALANCE_FUTURE','CASH_BALANCE_EXISTS','CASH_BALANCE_FROM_WORKBOOK','CASH_BALANCE_NOT_FOUND','REVISION_CONFLICT','LINK_ALREADY_ASSIGNED','LINK_INVALID','LINK_INELIGIBLE','COLLECTION_NOT_FOUND','PAYMENT_LINK_LOCKED','PAYMENT_LINK_INVALID','PAYMENT_ID_DUPLICATE','MANUAL_PAYMENT_WITH_BANK_DEBIT','FUTURE_MANUAL_PAYMENT','ROW_NOT_FOUND','CASH_FX_REQUIRES_DEBIT','CATEGORY_NOT_FOUND','CATEGORY_NAME_TAKEN','CATEGORY_INVALID','PERIOD_INVALID','PERIOD_UNAVAILABLE','NOTHING_TO_UNDO','BODY_TOO_LARGE','WORKSPACE_NOT_INITIALIZED','STATEMENT_INPUT_INVALID','STATEMENT_FORMAT_UNSUPPORTED','STATEMENT_EMPTY','STATEMENT_TOO_LARGE','STATEMENT_DATE_INVALID','STATEMENT_ACCOUNT_INVALID','STATEMENT_ACCOUNT_UNRECOGNIZED','STATEMENT_ACCOUNT_AMBIGUOUS','STATEMENT_ACCOUNT_CONFLICT','STATEMENT_STORAGE_UNSAFE','STATEMENT_COPY_CONFLICT','STATEMENT_SECURE_COPY_CONFLICT'];
+      if(/^INTEGRATION_[A-Z_]+$/u.test(code))return reply(res,code==='INTEGRATION_BUSY'?409:400,{error:code});
       if(code==='STATEMENT_PROCESSING_BUSY')return reply(res,409,{error:code});
       if(/^STATEMENT_BACKUP_FAILED(?:_[A-Z]+)?$/u.test(code)||['STATEMENT_SAVE_FAILED','STATEMENTS_UNAVAILABLE'].includes(code))return reply(res,503,{error:code});
       return reply(res,code === 'REVISION_CONFLICT' ? 409 : 400,{error:allowed.includes(code) ? code : 'REQUEST_FAILED'});

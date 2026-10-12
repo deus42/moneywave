@@ -54,6 +54,18 @@ export async function verifyStageChannel(input:{image:string;context:string;root
     await run(['exec',name,'node','scripts/stage-health.mjs']);
     const landing=await call('/'),workspace=JSON.parse((await call('/api/workspace',{Cookie:landing.cookie})).body);
     const headers={Cookie:landing.cookie,Origin:origin,'Content-Type':'application/json','X-Moneywave-Csrf':workspace.csrf};
+    const integrations=await call('/api/account-integrations',{Cookie:landing.cookie});
+    if(integrations.status!==200||JSON.parse(integrations.body).integrations.length!==8||/token|queryId|database-key/u.test(integrations.body))throw new Error('STAGE_INTEGRATIONS_READ_FAILED');
+    if((await call('/api/account-integrations/start',headers,{id:'monobank',url:'https://synthetic.invalid'})).status!==400)throw new Error('STAGE_INTEGRATIONS_SCOPE_FAILED');
+    // The synthetic helper returns database-key bytes, deliberately invalid as provider configuration.
+    // This exercises background host dispatch without contacting a bank or changing financial records.
+    if((await call('/api/account-integrations/start',headers,{id:'monobank'})).status!==202)throw new Error('STAGE_INTEGRATIONS_START_FAILED');
+    let integrationFailed=false;
+    for(let attempt=0;attempt<30;attempt++){
+      const result=JSON.parse((await call('/api/account-integrations',{Cookie:landing.cookie})).body).integrations.find((s:{id:string})=>s.id==='monobank');
+      if(result.state==='failed'){integrationFailed=result.code==='INTEGRATION_FAILED'&&result.files===0;break;}await delay(100);
+    }
+    if(!integrationFailed)throw new Error('STAGE_INTEGRATIONS_ERROR_FAILED');
     if((await call('/api/change',headers,{action:'budget',revision:0,category:'SYNTHETIC',from:'2090-01',amount:4200})).status!==200)throw new Error('STAGE_SYNTHETIC_WRITE_FAILED');
     if((await store.read()).state.budgets.find(b=>b.category==='SYNTHETIC')?.amount!==4200)throw new Error('STAGE_HOST_READBACK_FAILED');
     await database.exec('BEGIN IMMEDIATE');

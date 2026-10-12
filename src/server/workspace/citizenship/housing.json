@@ -1,0 +1,261 @@
+[
+  {
+    "code": "AT",
+    "name": "Відень",
+    "rent": "€1 135",
+    "observedAt": "2026-10-07",
+    "url": "https://www.numbeo.com/cost-of-living/compare_cities.jsp?city1=Ljubljana&city2=Vienna&country1=Slovenia&country2=Austria"
+  },
+  {
+    "code": "BE",
+    "name": "Брюссель",
+    "rent": "€1 197",
+    "observedAt": "2026-10-06",
+    "url": "https://www.numbeo.com/property-investment/compare_cities.jsp?city1=Ljubljana&city2=Brussels&country1=Slovenia&country2=Belgium"
+  },
+  {
+    "code": "BG",
+    "name": "Софія",
+    "rent": "€697",
+    "observedAt": "2026-10",
+    "url": "https://es.numbeo.com/precios-de-inmuebles/ciudad/Sofia"
+  },
+  {
+    "code": "HR",
+    "name": "Загреб",
+    "rent": "€777",
+    "observedAt": "2026-10",
+    "url": "https://pt.numbeo.com/pre%C3%A7os-de-im%C3%B3veis/cidade/Zagreb"
+  },
+  {
+    "code": "CY",
+    "name": "Нікосія",
+    "rent": "€701",
+    "observedAt": "2026-10",
+    "url": "https://it.numbeo.com/prezzi-delle-propriet%C3%A0-immobiliari/citt%C3%A0/Nicosia"
+  },
+  {
+    "code": "CZ",
+    "name": "Прага",
+    "rent": "24 337 CZK",
+    "observedAt": "2026-10",
+    "url": "https://fr.numbeo.com/prix-de-l%27immobilier/ville/Prague"
+  },
+  {
+    "code": "DK",
+    "name": "Копенгаген",
+    "rent": "13 229 DKK",
+    "observedAt": "2026-10-02",
+    "url": "https://www.numbeo.com/property-investment/compare_cities.jsp?city1=Copenhagen&city2=Zurich&country1=Denmark&country2=Switzerland"
+  },
+  {
+    "code": "EE",
+    "name": "Таллінн",
+    "rent": "€720",
+    "observedAt": "2026-10",
+    "url": "https://it.numbeo.com/prezzi-delle-propriet%C3%A0-immobiliari/citt%C3%A0/Tallinn"
+  },
+  {
+    "code": "FI",
+    "name": "Гельсінкі",
+    "rent": "€1 078",
+    "observedAt": "2026-10-07",
+    "url": "https://www.numbeo.com/cost-of-living/compare_cities.jsp?city1=Helsinki&city2=Turku&country1=Finland&country2=Finland"
+  },
+  {
+    "code": "FR",
+    "name": "Париж",
+    "rent": "€1 386",
+    "observedAt": "2026-06-06",
+    "url": "https://www.numbeo.com/cost-of-living/in/Paris"
+  },
+  {
+    "code": "DE",
+    "name": "Берлін",
+    "rent": "€1 317",
+    "observedAt": "2026-06",
+    "url": "https://www.numbeo.com/cost-of-living/in/Berlin"
+  },
+  {
+    "code": "GR",
+    "name": "Афіни",
+    "rent": "€663",
+    "observedAt": "2026-10",
+    "url": "https://fr.numbeo.com/prix-de-l%27immobilier/ville/Athenes"
+  },
+  {
+    "code": "HU",
+    "name": "Будапешт",
+    "rent": "282 667 HUF",
+    "observedAt": "2026-06-07",
+    "url": "https://www.numbeo.com/cost-of-living/in/Budapest"
+  },
+  {
+    "code": "IE",
+    "name": "Дублін",
+    "rent": "€2 154",
+    "observedAt": "2026-06-12",
+    "url": "https://www.numbeo.com/cost-of-living/in/Dublin"
+  },
+  {
+    "code": "IT",
+    "name": "Рим",
+    "rent": "€1 096",
+    "observedAt": "2026-06-09",
+    "url": "https://www.numbeo.com/cost-of-living/in/Rome"
+  },
+  {
+    "code": "LV",
+    "name": "Рига",
+    "rent": "€528",
+    "observedAt": "2026-06-07",
+    "url": "https://www.numbeo.com/cost-of-living/in/Riga"
+  },
+  {
+    "code": "LT",
+    "name": "Вільнюс",
+    "rent": "€766",
+    "observedAt": "2026-06",
+    "url": "https://www.numbeo.com/cost-of-living/in/Vilnius"
+  },
+  {
+    "code": "LU",
+    "name": "Люксембург",
+    "rent": "€1 966",
+    "observedAt": "2026-05-28",
+    "url": "https://www.numbeo.com/cost-of-living/in/Luxembourg"
+  },
+  {
+    "code": "MT",
+    "name": "Валлетта",
+    "rent": "€1 190",
+    "observedAt": "2026-05-04",
+    "url": "https://www.numbeo.com/cost-of-living/in/Valletta"
+  },
+  {
+    "code": "NL",
+    "name": "Амстердам",
+    "rent": "€2 317",
+    "observedAt": "2026-06-11",
+    "url": "https://www.numbeo.com/cost-of-living/in/Amsterdam"
+  },
+  {
+    "code": "PL",
+    "name": "Варшава",
+    "rent": "4 552 PLN",
+    "observedAt": "2026-06",
+    "url": "https://www.numbeo.com/cost-of-living/in/Warsaw"
+  },
+  {
+    "code": "PT",
+    "name": "Лісабон",
+    "rent": "€1 414",
+    "observedAt": "2026-06-10",
+    "url": "https://www.numbeo.com/cost-of-living/in/Lisbon"
+  },
+  {
+    "code": "RO",
+    "name": "Бухарест",
+    "rent": "3 162 RON",
+    "observedAt": "2026-06-17",
+    "url": "https://www.numbeo.com/cost-of-living/in/Bucharest"
+  },
+  {
+    "code": "SK",
+    "name": "Братислава",
+    "rent": "€1 000",
+    "observedAt": "2026-05-15",
+    "url": "https://www.numbeo.com/cost-of-living/in/Bratislava"
+  },
+  {
+    "code": "SI",
+    "name": "Любляна",
+    "rent": "€1 007",
+    "observedAt": "2026-06-08",
+    "url": "https://www.numbeo.com/cost-of-living/in/Ljubljana"
+  },
+  {
+    "code": "ES",
+    "name": "Мадрид",
+    "rent": "€1 332",
+    "observedAt": "2026-10-07",
+    "url": "https://www.numbeo.com/cost-of-living/compare_cities.jsp?city1=Bilbao&city2=Madrid&country1=Spain&country2=Spain"
+  },
+  {
+    "code": "SE",
+    "name": "Стокгольм",
+    "rent": "17 057 SEK",
+    "observedAt": "2026-06-11",
+    "url": "https://www.numbeo.com/cost-of-living/in/Stockholm"
+  },
+  {
+    "code": "GB",
+    "name": "Лондон",
+    "rent": "£2 261",
+    "observedAt": "2026-06-11",
+    "url": "https://www.numbeo.com/cost-of-living/in/London"
+  },
+  {
+    "code": "GB",
+    "name": "Манчестер",
+    "rent": "£1 334",
+    "observedAt": "2026-06-11",
+    "url": "https://www.numbeo.com/cost-of-living/in/Manchester"
+  },
+  {
+    "code": "IT",
+    "name": "Мілан",
+    "rent": "€1 527",
+    "observedAt": "2026-10-06",
+    "url": "https://www.numbeo.com/cost-of-living/compare_cities.jsp?city1=Helsinki&city2=Milan&country1=Finland&country2=Italy"
+  },
+  {
+    "code": "CY",
+    "name": "Лімасол",
+    "rent": "€1 358",
+    "observedAt": "2026-06-17",
+    "url": "https://www.numbeo.com/cost-of-living/in/Limassol"
+  },
+  {
+    "code": "ES",
+    "name": "Барселона",
+    "rent": "€1 493",
+    "observedAt": "2026-10-09",
+    "url": "https://www.numbeo.com/cost-of-living/compare_cities.jsp?city1=Barcelona&city2=Sofia&country1=Spain&country2=Bulgaria"
+  },
+  {
+    "code": "DE",
+    "name": "Мюнхен",
+    "rent": "€1 452",
+    "observedAt": "2026-06-12",
+    "url": "https://www.numbeo.com/cost-of-living/in/Munich"
+  },
+  {
+    "code": "US",
+    "name": "Сан-Франциско",
+    "rent": "$3 614",
+    "observedAt": "2026-06-05",
+    "url": "https://www.numbeo.com/cost-of-living/in/San-Francisco"
+  },
+  {
+    "code": "US",
+    "name": "Сіетл",
+    "rent": "$2 470",
+    "observedAt": "2026-06-08",
+    "url": "https://www.numbeo.com/cost-of-living/in/Seattle"
+  },
+  {
+    "code": "US",
+    "name": "Остін",
+    "rent": "$1 963",
+    "observedAt": "2026-06-06",
+    "url": "https://www.numbeo.com/cost-of-living/in/Austin"
+  },
+  {
+    "code": "US",
+    "name": "Нью-Йорк",
+    "rent": "$4 285",
+    "observedAt": "2026-06-10",
+    "url": "https://www.numbeo.com/cost-of-living/in/New-York"
+  }
+]
