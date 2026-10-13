@@ -25,6 +25,7 @@
     "start": "tsx scripts/start-workspace.ts",
     "investment:references": "tsx scripts/refresh-investment-references.ts",
     "workspace:seed": "tsx scripts/seed-workspace.ts",
+    "report:refresh": "tsx scripts/refresh-report.ts",
     "stage:deploy": "tsx scripts/deploy-stage.ts",
     "stage:status": "tsx scripts/deploy-stage.ts --status",
     "stage:rollback": "tsx scripts/deploy-stage.ts --rollback"

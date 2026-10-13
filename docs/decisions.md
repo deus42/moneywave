@@ -376,6 +376,8 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 
 - **MW-050 follow-up, AU-10 (2026-10-12):** the owner chose bank cards in two columns for the statements page («нормальний дизайн», variant A of an invented-data mockup). Presentation only: grouping, rows, controls, states and data boundaries are unchanged; the upload hint moves into a title, the column line and «Перевірено: —» go.
 
+- **MW-050 follow-up, RRF-01–06 (2026-10-13):** the owner asked to recalculate the report after statement imports left October empty. [Report refresh](specs/report-refresh.md) appends new ledger operations to the curated report after the established derived-state analysis (Codex categorization off), scoped ECB/NBU valuations and a verified backup; existing rows and untouched months stay unchanged, owner edits and deleted collections are preserved. Income and tax use the ledger definitions that reproduce the curated months; transfer gaps, embedded provider fees and FX for new periods are not re-estimated.
+
 ## MW-052: Local account acquisition
 
 - **Authorization:** owner request, 2026-10-10, to implement all discussed integrations.

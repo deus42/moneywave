@@ -94,7 +94,7 @@ independent of financial records and report periods.
 - **ING-02:** Preview before a committed import; show safe processing outcomes and require the established explicit commit/binding controls. A filename or counterparty name never proves account ownership. Wise/Revolut exports without owned-account identifiers require explicit binding to the existing account.
 - **ING-03:** Preserve artifact bytes and row provenance. Every source row receives an explicit processing disposition. Repeated/overlapping evidence adds provenance without duplicating the canonical movement; incompatible observations create a visible conflict.
 - **ING-04:** Manual workbook imports retain workbook/cell provenance and month precision. Only supported direct position observations contribute. Formulas, totals and planning cells remain non-transaction evidence. Linked bank/manual/cash representations contribute once; an unresolved conflict is not settled by choosing the newest file.
-- **ING-05:** Explicit processing coordinates evidence recovery, classification, matching, cost calculation, categorization and report refresh. Repeating an unchanged derivation must reach a stable result and retain manual corrections. Page reads never trigger this pipeline.
+- **ING-05:** Explicit processing coordinates evidence recovery, classification, matching, cost calculation, categorization and report refresh. Repeating an unchanged derivation must reach a stable result and retain manual corrections. Page reads never trigger this pipeline. [Report refresh](specs/report-refresh.md) (RRF-01–06) implements the operator refresh as an incremental append to the curated report.
 
 ### MOV — Money movement and reconciliation
 
