@@ -94,7 +94,7 @@ describe('protected native setup and selected exports',()=>{
   const controller=new AbortController(),secrets=secretStore(),consume=vi.fn(async()=>{});let opened!:string,ready!:()=>void;const waiting=new Promise<void>(r=>{ready=r;});let completed=false;
   const job=localIntegrationSetup({id,secrets,signal:controller.signal,consume,open:async url=>{opened=url;ready();}}).then(()=>{completed=true;});await waiting;
   const page=await fetch(opened),html=await page.text(),cookie=page.headers.getSetCookie()[0]!.split(';')[0]!,origin=new URL(opened).origin,csrf=/'X-Moneywave-Csrf':'([a-f0-9]+)'/u.exec(html)![1]!;
-  expect(html).toContain('Обрати виписки');expect(html).not.toContain('name="token"');expect(html.includes(providers[id].url)).toBe(id!=='zen');
+  expect(html).toContain('Обрати виписки');expect(html).not.toContain('name="token"');expect(html).toContain(providers[id].url);
   const headers={Cookie:cookie,Origin:origin,'X-Moneywave-Csrf':csrf,'X-Moneywave-Filename':'SYNTHETIC.csv','Content-Type':'application/octet-stream'};
   const upload=(overrides:Record<string,string>={},body='SYNTHETIC')=>fetch(origin+'/file',{method:'POST',headers:{...headers,...overrides},body});
   expect((await fetch(origin+'/finish',{method:'POST',headers})).status).toBe(400);
