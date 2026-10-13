@@ -241,3 +241,57 @@ characters and oversized files; the boundary of MW-053 is unchanged.
 4. Comparison shows ratings and self-employment rows.
 5. Overall rating equals the weighted sum; default sort by it without pinning;
    English sorts by level, then EF score; Ukraine stays an unrated last row.
+
+## 2026-10-12 (3): comparison and rating review corrections
+
+Owner request: fix the reviewed comparison, tax presentation and overlapping
+rating criteria. The table/page design and the owner's criterion weights remain.
+
+- **CIT-20 — Preserve material differences.** Comparison may merge or hide a row
+  only when both its short value and its expanded facts (including conditions,
+  status, researched detail and sources) match. Equal headline years or rates
+  never suppress country-specific facts. Expanded Ireland/Netherlands passport
+  rows retain both clocks in ordinary and differences-only views.
+- **CIT-21 — Comparable tax presentation.** Every known self-employment summary
+  has typed `taxBasis` and `contributions` strings, supported by its cited facts.
+  The headline identifies the income-tax regime/rate. In the matrix every tax
+  cell is one line (owner, 2026-10-13): the headline and a short base (omitted
+  when it is plain profit); an overlong base or note ends in «…». The full base,
+  contributions and conditions stay in the cell explanation and remain visible
+  on the country page and in comparison, including the Ukraine reference.
+  Unknown components stay explicit.
+  Self-employment, ETF and crypto columns have no numerical ordering until a
+  comparable scenario/base exists. Legacy `sort=self/etf/crypto` links normalize
+  to the default order. Salary sorting remains explicitly the top income-tax
+  rate without contributions. No personal tax calculator or financial input.
+- **CIT-22 — Separate preference from entry conditions.** Private passport
+  scores concern naturalisation after a qualifying residence status, including
+  language and nationality conditions. The residence-transition criterion
+  concerns entry, work, renewal and settlement; lifestyle and nationality
+  preferences do not penalize it a second time. Preserve weights and unrelated
+  preferences. An optional complete per-country `entry` map in advice v2 holds
+  `{status: 'offer'|'conditions'|'unconfirmed', why}`; absence means unconfirmed,
+  not eligible. Show its concise label next to the country and its reason on
+  the country page/comparison. It does not certify an application or pin scores.
+  Revisions to private advice require an owner-only verified backup, atomic
+  replacement and schema/readback checks; no private facts enter tracked files.
+- **CIT-23 — Accessible supporting evidence.** Criterion basis/weights and
+  profile explanations are operable on touch and keyboard. Country city cards
+  retain housing sources alongside local-tax sources. Ukraine reference values
+  expose their dated evidence in place, without becoming a destination/page.
+
+### Acceptance (CIT-20–23)
+
+1. Regression cases cover equal short labels with different facts, rule status,
+   summary conditions and sources; genuinely identical complete rows still merge.
+2. All 29 self-employment values and Ukraine show base/contributions on the
+   page and in comparison, and one-line matrix cells with the full components
+   in their explanation. France's
+   social contribution rate is never presented alone as income tax; Slovenia's
+   reduced base remains explicit. Non-comparable tax headers are not sort controls.
+3. Private entry assessments reject incomplete/unknown maps and unsafe strings;
+   weighted arithmetic, public-only fallback and escaping remain intact.
+4. Real browser: touch/keyboard evidence, copied links, Reload, Back/Forward,
+   comparison, desktop/mobile layout and offline requests. `pnpm verify`, diff
+   review, private stage asset verification and container restart acceptance.
+5. No financial-store changes, new external calls, Git commit or push.

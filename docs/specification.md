@@ -80,10 +80,11 @@ These are logical contracts, not a request for new database tables. Current work
 
 ### CIT — Citizenship and relocation research
 
-[Citizenship research](specs/citizenship.md) defines CIT-01–15: the authorized
+[Citizenship research](specs/citizenship.md) defines CIT-01–23: the authorized
 29-country public research catalog and protected read-only chapter with a
-short-value matrix, inline country profiles, comparison, source status and
-restorable navigation, plus private local recommendations (CIT-15, MW-053). It is
+short-value matrix, country pages, comparison preserving full conditions, source
+status and restorable navigation, plus private local ratings and separate entry
+conditions (CIT-15–23, MW-053). Tax bases and contributions remain explicit. It is
 independent of financial records and report periods.
 
 ### ING — Acquire and normalize evidence

@@ -103,6 +103,15 @@ describe('CIT-14 structured matrix values',()=>{
   expect(get('US').summary.permanent.note).toBe('Green Card');
   for(const c of catalog.countries)for(const city of c.life.cities)expect(c.life.cities.find(x=>x.name===city.name)!.housing.text).toContain(city.rent.value);
  });
+ it('keeps self-employment bases/contributions explicit for all countries and the reference',()=>{
+  for(const c of [...catalog.countries,catalog.reference]){
+   const v=c.summary.selfEmployment;expect(v.taxBasis?.length).toBeGreaterThan(0);expect(v.contributions?.length).toBeGreaterThan(0);
+  }
+  const france=catalog.countries.find(c=>c.code==='FR')!.summary.selfEmployment;
+  expect(france.value).not.toContain('25.6%');expect(france.contributions).toContain('25.6%');
+  const lithuania=catalog.countries.find(c=>c.code==='LT')!.summary.selfEmployment;
+  expect(lithuania.taxBasis).toBe('прибуток');expect(lithuania.detail).toContain('20% з прибутку мінус кредит');
+ });
 });
 describe('CIT-15–17 private advice boundary',()=>{
  const codes='AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE GB US'.split(' ');
@@ -121,6 +130,12 @@ describe('CIT-15–17 private advice boundary',()=>{
   expect(validAdvice({...advice,scores:{...advice.scores,IE:{alpha:{score:11,why:'x'},beta:{score:5,why:'x'}}}})).toBe(false);
   expect(validAdvice({...advice,scores:{...advice.scores,IE:{alpha:{score:5,why:'<script>'},beta:{score:5,why:'x'}}}})).toBe(false);
   expect(validAdvice({...advice,notes:{NO:'x'}})).toBe(false);
+  const entry=Object.fromEntries(codes.map(code=>[code,{status:'conditions',why:'Synthetic route condition'}]));
+  expect(validAdvice({...advice,entry})).toBe(true);
+  expect(validAdvice({...advice,entry:{IE:entry.IE}})).toBe(false);
+  expect(validAdvice({...advice,entry:{...entry,NO:entry.IE}})).toBe(false);
+  expect(validAdvice({...advice,entry:{...entry,IE:{status:'approved',why:'Synthetic'}}})).toBe(false);
+  expect(validAdvice({...advice,entry:{...entry,IE:{status:'offer',why:'<script>'}}})).toBe(false);
  });
  it('reads only a bounded valid local file and fails closed',async()=>{
   const {LocalCitizenshipAdvice}=await import('../../scripts/citizenship-advice');

@@ -7,7 +7,8 @@ export interface AdviceProfileFact {text:string;source:string}
 /** `weight`: share in the owner's overall rating; the weights of all criteria sum to 1. */
 export interface AdviceCriterion {id:string;title:string;short:string;basis:string;weight:number;uses:number[]}
 export interface AdviceScore {score:number;why:string}
-export interface CitizenshipAdvice {version:2;updatedAt:string;profile:AdviceProfileFact[];criteria:AdviceCriterion[];scores:Record<string,Record<string,AdviceScore>>;notes:Record<string,string>}
+export interface AdviceEntry {status:'offer'|'conditions'|'unconfirmed';why:string}
+export interface CitizenshipAdvice {version:2;updatedAt:string;profile:AdviceProfileFact[];criteria:AdviceCriterion[];scores:Record<string,Record<string,AdviceScore>>;notes:Record<string,string>;entry?:Record<string,AdviceEntry>}
 export interface CitizenshipAdviceSource {read():Promise<CitizenshipAdvice|null>}
 
 const text=(v:unknown,max:number)=>typeof v==='string'&&v.trim().length>0&&v.length<=max&&!/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(v);
@@ -28,6 +29,7 @@ export function validAdvice(v:unknown):v is CitizenshipAdvice{
   if(!ADVICE_COUNTRIES.has(code)||!record(row)||Object.keys(row).length!==ids.size)return false;
   for(const [id,cell] of Object.entries(row))if(!ids.has(id)||!record(cell)||!Number.isInteger(cell.score)||(cell.score as number)<1||(cell.score as number)>10||!text(cell.why,160))return false;
  }
+ if(v.entry!==undefined&&(!record(v.entry)||Object.keys(v.entry).length!==ADVICE_COUNTRIES.size||!Object.entries(v.entry).every(([code,entry])=>ADVICE_COUNTRIES.has(code)&&record(entry)&&['offer','conditions','unconfirmed'].includes(entry.status as string)&&text(entry.why,200))))return false;
  return record(v.notes)&&Object.entries(v.notes).every(([code,note])=>ADVICE_COUNTRIES.has(code)&&text(note,200));
 }
 export class LocalCitizenshipAdvice implements CitizenshipAdviceSource{

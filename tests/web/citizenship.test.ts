@@ -7,7 +7,8 @@ import type {CitizenshipAdvice} from '../../scripts/citizenship-advice';
 type State={view:string;country:string;compare:string[];region:string;cand:boolean;dual:boolean;free:boolean;sort:string;dir:number;diff:boolean;picked:string[];open:string[];more:boolean;search:string};
 const catalog=JSON.parse(JSON.stringify(citizenshipCatalog)) as CitizenshipCatalog;
 const nav=runInNewContext(readFileSync('src/web/navigation.js','utf8').replaceAll('export function ','function ')+';({normalizeCitizenshipState,navigationUrl,readNavigationUrl})',{URLSearchParams});
-const ui=runInNewContext(readFileSync('src/web/citizenship.js','utf8').replaceAll('export function ','function ')+';({filterCitizenshipCountries,sortCitizenshipCountries,citizenshipSortKey,overallScore,renderCitizenship})') as {
+const ui=runInNewContext(readFileSync('src/web/citizenship.js','utf8').replaceAll('export function ','function ')+';({filterCitizenshipCountries,sortCitizenshipCountries,citizenshipSortKey,overallScore,renderCitizenship,shortBasis})') as {
+ shortBasis:(basis:string)=>string;
  filterCitizenshipCountries:(c:CountryResearch[],s:State,candidates?:Set<string>)=>CountryResearch[];
  sortCitizenshipCountries:(c:CountryResearch[],s:State,advice?:CitizenshipAdvice|null)=>CountryResearch[];
  citizenshipSortKey:(s:State,advice:CitizenshipAdvice|null)=>string;
@@ -41,6 +42,7 @@ describe('CIT-16–19 restorable state',()=>{
   expect(state({view:'country'})).toMatchObject({view:'overview',country:''});
   expect(state({country:'<script>',view:'bad',sort:'salary',compare:['IE','IE','NO']})).toMatchObject({country:'',view:'overview',sort:'',compare:['IE','NL','GB','HR']});
   expect(state({sort:'r-Bad Id'}).sort).toBe('');expect(state({sort:'r-alpha'}).sort).toBe('r-alpha');
+  for(const sort of ['self','etf','crypto'])expect(state({sort,dir:-1})).toMatchObject({sort:'',dir:1});
   expect(nav.normalizeCitizenshipState(null)).toEqual(state());
  });
 });
@@ -115,5 +117,57 @@ describe('CIT-13/16 comparison',()=>{
   expect(open).toContain('cit-prose');expect(open).toContain('PFIC');expect(open).toContain('target="_blank" rel="noopener noreferrer"');
   expect(ui.renderCitizenship(catalog,state({view:'compare',compare:['IE','NL']}))).not.toContain('cit-clamp');
   expect(ui.renderCitizenship(catalog,state({view:'compare',compare:['IE','NL'],more:true}))).toContain('cit-clamp');
+ });
+});
+
+describe('CIT-20–23 review regressions',()=>{
+ const row=(html:string,id:string)=>(html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gu)??[]).find(r=>r.includes(`data-cit-xrow="${id}"`))??'';
+ it('retains both residence clocks when the headline is five years, including differences-only',()=>{
+  for(const diff of [false,true]){
+   const html=row(ui.renderCitizenship(catalog,state({view:'compare',compare:['IE','NL'],diff,open:['years']})),'years');
+   expect(html).not.toContain('colspan="2"');expect((html.match(/<td>/gu)??[])).toHaveLength(2);
+   for(const code of ['IE','NL'])expect(html).toContain(catalog.countries.find(c=>c.code===code)!.naturalisation.clock.text);
+  }
+ });
+ it('merges only complete matching facts, preserving differences in status, sources and summary conditions',()=>{
+  const copy=structuredClone(catalog),ie=copy.countries.find(c=>c.code==='IE')!,nl=copy.countries.find(c=>c.code==='NL')!;
+  nl.naturalisation.clock=structuredClone(ie.naturalisation.clock);
+  const render=()=>ui.renderCitizenship(copy,state({view:'compare',compare:['IE','NL'],diff:true,open:['years','etf']}));
+  expect(row(render(),'years')).toBe('');
+  nl.naturalisation.clock.status='uncertain';expect(row(render(),'years')).not.toBe('');
+  nl.naturalisation.clock.status=ie.naturalisation.clock.status;
+  nl.naturalisation.clock.sources=[copy.sources.find(s=>!ie.naturalisation.clock.sources.includes(s.id))!.id];expect(row(render(),'years')).not.toBe('');
+  nl.tax.funds=structuredClone(ie.tax.funds);nl.summary.funds=structuredClone(ie.summary.funds);
+  expect(row(render(),'etf')).toBe('');
+  nl.summary.funds.status='future';expect(row(render(),'etf')).not.toBe('');
+  nl.summary.funds=structuredClone(ie.summary.funds);nl.summary.funds.detail='Synthetic additional condition';expect(row(render(),'etf')).toContain('Synthetic additional condition');
+ });
+ it('shows tax bases and contributions and has no non-comparable tax sort buttons',()=>{
+  const html=ui.renderCitizenship(catalog,state(),false,advice);
+  for(const key of ['self','etf','crypto'])expect(html).not.toContain(`data-cit-sort="${key}"`);
+  expect(html).toContain('data-cit-sort="pit"');
+  for(const c of catalog.countries){expect(html).toContain(c.summary.selfEmployment.taxBasis);expect(html).toContain(c.summary.selfEmployment.contributions);}
+  expect(html).toContain('Внески / збори: ЄСВ: мін. 22% мінзарплати');expect(html).toContain('База: 20% обороту до €60k*');
+  expect(html).toContain('прогр. / 2.2%');expect(html).toContain('соц. 25.6% + CFP 0.2% обороту');
+ });
+ it('keeps every matrix tax cell on one line and the full components on the page and in comparison',()=>{
+  const html=ui.renderCitizenship(catalog,state(),false,advice);
+  expect(html).not.toContain('cit-tax-parts');expect((html.match(/class="cit-line"/gu)??[]).length).toBe((catalog.countries.length+1)*3);
+  expect(html).toContain('· 75% обороту');expect(html).toContain('· фікс. платіж');expect(html).not.toContain('· прибуток');
+  expect(ui.renderCitizenship(catalog,state({view:'country',country:'PT'}),false,advice)).toContain('cit-tax-parts');
+  expect(ui.renderCitizenship(catalog,state({view:'compare',compare:['PT','IT']}),false,advice)).toContain('cit-tax-parts');
+  const cases:Record<string,string>={'прибуток':'','прибуток після пільг':'','прибуток; штат окремо':'','66% обороту / весь оборот*':'66% обороту','67% обороту мінус внески':'67% обороту','оборот − витрати* − внески':'оборот − витрати','55% обороту − пільга':'55% обороту','фіксоване місячне пасмо':'фікс. платіж','фіксована база класу':'фікс. база','дохід / чисті активи':'дохід','20% обороту до €60k*':'20% обороту до €60k'};
+  for(const [basis,short] of Object.entries(cases))expect(ui.shortBasis(basis)).toBe(short);
+ });
+ it('shows entry separately from scores and keeps explanation/evidence controls keyboard accessible',()=>{
+  const assessed={...advice,entry:Object.fromEntries(codes.map(code=>[code,{status:'conditions' as const,why:'Synthetic route condition'}]))};
+  const html=ui.renderCitizenship(catalog,state(),false,assessed);
+  expect(html).toContain('За умовами');expect(html).toContain('popovertarget="cit-rating-method"');
+  expect(html).toContain('Synthetic basis');expect(html).toContain('popovertarget="cit-ref-self"');
+  const plain=ui.renderCitizenship(catalog,state(),false,advice);expect(plain).toContain('Уточнити вхід');
+  const country=ui.renderCitizenship(catalog,state({view:'country',country:'US'}),false,assessed);
+  expect(country).toContain('Synthetic route condition');expect(country).toContain('popovertarget="cit-country-alpha"');
+  const us=catalog.countries.find(c=>c.code==='US')!;
+  for(const city of us.life.cities)for(const id of city.housing.sources)expect(country).toContain(catalog.sources.find(s=>s.id===id)!.url.replaceAll('&','&amp;'));
  });
 });

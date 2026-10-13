@@ -124,7 +124,7 @@ function usCityTax(city:string):ResearchFact {
 // CIT-14 matrix values; researched gaps were checked on 2026-10-12.
 const countries:CountryResearch[]=drafts.map(c=>({...c,summary:countrySummary(c,source,'2026-10-12')}));
 const reference=referenceCountry(source,'2026-10-12');
-export const citizenshipCatalog:CitizenshipCatalog={version:'2026-10-12.2',checkedAt,countries,sources,reference,
+export const citizenshipCatalog:CitizenshipCatalog={version:'2026-10-12.3',checkedAt,countries,sources,reference,
  conclusions:[
   {title:'Англомовний паспортний маршрут',text:'Оцінка: Ірландія — перший кандидат за поєднанням англійської, подвійного громадянства й 5 зараховуваних років. Вхід через реальний qualifying offer; житло та ETF tax — головні компроміси.',countries:['IE','GB']},
   {title:'Континентальна кар’єра',text:'Оцінка: Нідерланди сильні для міжнародного найму, але відмова від попереднього громадянства — принциповий бар’єр. Німеччина, Бельгія та Люксембург заслуговують порівняння, якщо готовий вчити місцеву мову.',countries:['NL','DE','BE','LU']},

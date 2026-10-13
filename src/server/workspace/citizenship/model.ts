@@ -11,7 +11,7 @@ export interface MigrationRoute {
 }
 /** Matrix short values (CIT-14). `value:null` is an explicit gap and renders «?». */
 export type SummaryKey = 'language' | 'processing' | 'permanent' | 'incomeTax' | 'selfEmployment' | 'funds' | 'crypto' | 'english';
-export interface SummaryValue { value: string | null; note?: string; conditional?: boolean; yearly?: string; status: RuleStatus; sources: string[]; detail?: string; }
+export interface SummaryValue { value: string | null; note?: string; conditional?: boolean; yearly?: string; status: RuleStatus; sources: string[]; detail?: string; taxBasis?: string; contributions?: string; }
 /** `rent`: dated market observation for a one-bedroom city-centre flat, never the owner's budget. */
 export interface CityResearch { name: string; rent: { value: string; observedAt: string }; housing: ResearchFact; character: ResearchFact; localTax?: ResearchFact; }
 export interface CountryResearch {

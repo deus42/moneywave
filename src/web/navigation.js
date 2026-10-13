@@ -1,7 +1,7 @@
 // Waves live on the overview (owner, 2026-09-27); a legacy /waves link opens it.
 const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash',accounts:'/accounts',citizenship:'/citizenship'};
 const citizenshipCodes=new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE GB US'.split(' '));
-const citizenshipSorts=['name','years','dual','lang','free','pit','self','etf','crypto','en','total'];
+const citizenshipSorts=['name','years','dual','lang','free','pit','en','total'];
 /** CIT-16–19 state. `view=country` is a country page; legacy CIT-07 `tab` links open it too. */
 export function normalizeCitizenshipState(value={}) {
  const input=value&&typeof value==='object'?value:{};
@@ -12,7 +12,7 @@ export function normalizeCitizenshipState(value={}) {
  const requested=one('view',['overview','compare','country'],'overview'),view=requested==='country'&&!country?'overview':requested;
  const sort=typeof input.sort==='string'&&(citizenshipSorts.includes(input.sort)||/^r-[a-z][a-z0-9-]{0,23}$/u.test(input.sort))?input.sort:'';
  const open=Array.isArray(input.open)?[...new Set(input.open.filter(id=>typeof id==='string'&&/^[a-zA-Z.-]{1,40}$/u.test(id)))].slice(0,40):[];
- return {view,country:view==='country'?country:'',compare:compare.length>=2?compare:['IE','NL','GB','HR'],region:one('region',['west','north','south','central','baltic','america'],''),cand:flag('cand'),dual:flag('dual'),free:flag('free'),sort,dir:input.dir===-1||input.dir==='-1'?-1:1,diff:flag('diff'),picked:codes(input.picked),open,more:input.more===true,search:typeof input.search==='string'?input.search.slice(0,100):''};
+ return {view,country:view==='country'?country:'',compare:compare.length>=2?compare:['IE','NL','GB','HR'],region:one('region',['west','north','south','central','baltic','america'],''),cand:flag('cand'),dual:flag('dual'),free:flag('free'),sort,dir:input.sort&&!sort?1:input.dir===-1||input.dir==='-1'?-1:1,diff:flag('diff'),picked:codes(input.picked),open,more:input.more===true,search:typeof input.search==='string'?input.search.slice(0,100):''};
 }
 // Поїздки and Покупки are tabs of Бюджет (owner, 2026-09-29, UIV-01); each tab keeps its own path.
 const budgetTabPages=['budget','events','purchases'];
