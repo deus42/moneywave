@@ -64,3 +64,29 @@ it('blocks every conflicting copy and earlier reconstruction, including a third 
  for(const id of ['proof:b','conflict','repeated'])expect(projected.bySnapshot.has(id)).toBe(false);
  expect(projected.byEntry.get('d')?.netMinor).toBe('-1000');
 });
+// Owner amendment 2026-10-13 (WAV-24): the anchored limit continues only across exactly continuous balances.
+it('continues the anchored limit across continuous later balances and API observations',()=>{
+ const x=fixture(),later=entry('later','-200',8),api:BalanceProof={id:'api-1',entryId:null,accountId:'synthetic-card',date:'2099-01-09T08:00:00',minor:'3800',kind:'api'};
+ const p=projectCreditBalances([...x.entries,later],[...x.proofs,proof(later,'3800'),{...proof(later,'3800'),id:'later-copy'},api],[x.statement],x.changes);
+ expect(p.byEntry.get('later')).toMatchObject({netMinor:'-1200',debtMinor:'1200',creditLimitMinor:'5000',availableMinor:'3800'});
+ for(const id of ['proof:later','later-copy','api-1'])expect(p.unavailableSnapshots.has(id)).toBe(false);
+ expect(p.bySnapshot.get('api-1')).toMatchObject({netMinor:'-1200',creditLimitMinor:'5000'});
+ expect(p.snapshots.map(s=>s.id)).not.toContain('api-1');
+});
+it('stops continuation at the first unexplained jump and keeps every later balance unavailable',()=>{
+ const x=fixture(),jump=entry('jump','-200',8),after=entry('after','-100',9),api:BalanceProof={id:'api-2',entryId:null,accountId:'synthetic-card',date:'2099-01-10T08:00:00',minor:'3700',kind:'api'};
+ const p=projectCreditBalances([...x.entries,jump,after],[...x.proofs,proof(jump,'3900'),proof(after,'3800'),api],[x.statement],x.changes);
+ for(const id of ['proof:jump','proof:after','api-2'])expect(p.unavailableSnapshots.has(id)).toBe(true);
+ expect(p.byEntry.get('d')?.netMinor).toBe('-1000');
+});
+it('applies an owner-approved limit change after the header period',()=>{
+ const x=fixture(),raised=entry('raised','-200',8);
+ const p=projectCreditBalances([...x.entries,raised],[...x.proofs,proof(raised,'8800')],[x.statement],[...x.changes,{accountId:'synthetic-card',fromEntryId:'d',toEntryId:'raised',differenceMinor:'5000'}]);
+ expect(p.byEntry.get('raised')).toMatchObject({netMinor:'-1200',creditLimitMinor:'10000'});
+ expect(p.explanations.at(-1)).toMatchObject({kind:'credit_limit_change',entryIds:['d','raised'],differenceMinor:'5000'});
+});
+it('stops continuation at a conflicting later copy',()=>{
+ const x=fixture(),later=entry('later','-200',8),next=entry('next','-100',9);
+ const p=projectCreditBalances([...x.entries,later,next],[...x.proofs,proof(later,'3800'),{...proof(later,'3801'),id:'later-conflict'},proof(next,'3700')],[x.statement],x.changes);
+ for(const id of ['proof:later','later-conflict','proof:next'])expect(p.unavailableSnapshots.has(id)).toBe(true);
+});

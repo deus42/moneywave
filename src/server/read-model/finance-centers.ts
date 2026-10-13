@@ -127,6 +127,23 @@ function withOwnerBalances(manual:ManualPositionEvidence[],balances:readonly Cas
   return result;
 }
 
+interface SameTimeSnapshot { id: string; amount: string; entryId: string | null; entryAmount: string | null }
+
+/** CAP-06: the single end of the operation chain among same-moment balances, or null when it is not unique. */
+export function sameTimeChainEnd(rows: readonly SameTimeSnapshot[]): SameTimeSnapshot | null {
+  const byEntry = new Map<string, SameTimeSnapshot>();
+  for (const row of rows) {
+    if (!row.entryId || row.entryAmount === null) return null;
+    const seen = byEntry.get(row.entryId);
+    if (seen && seen.amount !== row.amount) return null;
+    byEntry.set(row.entryId, row);
+  }
+  const links = [...byEntry.values()].map((row) => ({ row, after: BigInt(row.amount), before: BigInt(row.amount) - BigInt(row.entryAmount!) }));
+  const ends = links.filter((link) => !links.some((other) => other !== link && other.before === link.after));
+  const starts = links.filter((link) => !links.some((other) => other !== link && other.after === link.before));
+  return ends.length === 1 && starts.length === 1 ? ends[0]!.row : null;
+}
+
 /** Read-only projections. No import, categorization, FX request or correction on a page read. */
 export class FinanceCenters {
   constructor(private readonly database: EncryptedDatabase, private readonly now = () => new Date()) {}
@@ -185,17 +202,24 @@ export class FinanceCenters {
           position.status = BigInt(position.nativeMinor) < 0n ? "conflict" : "known";
         }
       } else {
-        const snapshots = (await this.database.all<{ id:string; amount: string; observedAt: string; source: string; currency: string }>(`
-          SELECT id,CAST(balance_minor AS TEXT) AS amount, observed_at AS observedAt, evidence_kind AS source, currency
+        const snapshots = (await this.database.all<SameTimeSnapshot & { observedAt: string; source: string; currency: string }>(`
+          SELECT id,CAST(balance_minor AS TEXT) AS amount, observed_at AS observedAt, evidence_kind AS source, currency,
+            (SELECT t.ledger_entry_id FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id
+              WHERE t.source_record_id=balance_snapshots.source_record_id AND e.account_id=balance_snapshots.account_id LIMIT 1) AS entryId,
+            (SELECT CAST(e.amount_minor AS TEXT) FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id
+              WHERE t.source_record_id=balance_snapshots.source_record_id AND e.account_id=balance_snapshots.account_id LIMIT 1) AS entryAmount
           FROM balance_snapshots WHERE account_id = ? AND substr(observed_at, 1, 10) <= ?
           ORDER BY substr(observed_at, 1, 19) DESC, rowid DESC
         `, [account.id, asOf])).filter(s=>!credit.ignoredSnapshots.has(s.id));
-        const latest = snapshots[0];
+        let latest = snapshots[0];
         if (latest) {
+          // CAP-06: same-moment balances of a day-precision statement resolve to the end of the day's operation chain.
+          const sameMoment = snapshots.filter((row) => row.observedAt.slice(0, 19) === latest!.observedAt.slice(0, 19));
+          let conflicting = sameMoment.some((row) => row.amount !== latest!.amount || row.currency !== latest!.currency);
+          const chainEnd = conflicting && sameMoment.every((row) => row.currency === latest!.currency) ? sameTimeChainEnd(sameMoment) : null;
+          if (chainEnd) { latest = sameMoment.find((row) => row.id === chainEnd.id)!; conflicting = false; }
           position.observedAt = latest.observedAt;
           position.source = latest.source;
-          const conflicting = snapshots.some((row) => row.observedAt.slice(0, 19) === latest.observedAt.slice(0, 19)
-            && (row.amount !== latest.amount || row.currency !== latest.currency));
           position.status = conflicting || latest.currency !== account.currency ? "conflict" : "known";
           if (position.status === "known") {
             if (credit.unavailableSnapshots.has(latest.id)) position.status="missing_balance";

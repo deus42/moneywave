@@ -4,7 +4,7 @@ export interface BalanceEntry {
   id:string; accountId:string; currency:string; amountMinor:string; occurredAt:string;
   sourceOrder:number; provider:string; scope:string; groupId:string|null; purpose:string|null;
 }
-export interface BalanceProof { id:string; accountId:string; minor:string; date:string; entryId:string|null }
+export interface BalanceProof { id:string; accountId:string; minor:string; date:string; entryId:string|null; kind?:'statement'|'api' }
 export interface CreditStatement {
   accountId:string; sourceId:string; from:string; to:string; observedAt:string;
   limitMinor:string; debtMinor:string|null; openingMinor:string|null; closingMinor:string;
@@ -49,9 +49,9 @@ export function projectCreditBalances(entries:BalanceEntry[],proofs:BalanceProof
     if(bounded&&es.some(e=>e.occurredAt.slice(0,10)<context.from))result.blockedOpeningAccounts.add(accountId);
     for(const p of raw)if(!covered(p))result.unavailableSnapshots.add(p.id);
     const indexed=raw.filter(p=>p.entryId&&index.has(p.entryId)).sort((a,b)=>index.get(a.entryId!)!-index.get(b.entryId!)!);
-    const unique:BalanceProof[]=[];
-    for(const p of indexed){const last=unique.at(-1);if(last?.entryId===p.entryId){if(last.minor!==p.minor){indexed.filter(v=>v.entryId===p.entryId).forEach(v=>result.unavailableSnapshots.add(v.id));if(covered(p))result.blockedOpeningAccounts.add(accountId);}continue;}unique.push(p);}
-    const net=new Map<string,{value:bigint;limit:bigint|null;sourceIds:string[]}>();
+    const unique:BalanceProof[]=[],conflicted=new Set<string>();
+    for(const p of indexed){const last=unique.at(-1);if(last?.entryId===p.entryId){if(last.minor!==p.minor){indexed.filter(v=>v.entryId===p.entryId).forEach(v=>{result.unavailableSnapshots.add(v.id);conflicted.add(v.id);});if(covered(p))result.blockedOpeningAccounts.add(accountId);}continue;}unique.push(p);}
+    const net=new Map<string,{value:bigint;limit:bigint|null;sourceIds:string[]}>(),apiNet=new Map<string,{value:bigint;limit:bigint|null;sourceIds:string[]}>();
     if(es[0]?.provider==='monobank'&&context){
       const period=unique.filter(covered),last=period.at(-1);
       const closingNet=BigInt(context.closingMinor)-BigInt(context.limitMinor),closingDebt=closingNet<0n?-closingNet:0n;
@@ -74,16 +74,44 @@ export function projectCreditBalances(entries:BalanceEntry[],proofs:BalanceProof
           if(valid&&!result.unavailableSnapshots.has(p.id))net.set(p.entryId!,{value:BigInt(p.minor)-limit,limit,sourceIds:[context.sourceId]});
           else{result.unavailableSnapshots.add(p.id);result.blockedOpeningAccounts.add(accountId);}
         }
+        // Owner amendment 2026-10-13 (WAV-24): after the header the limit continues only across exactly continuous balances or an
+        // approved change; a monobank limit change always shows as a balance jump. API observations join the chain at their time.
+        const anchor=net.get(last.entryId!);
+        if(anchor){
+          const upTo=(date:string)=>es.filter(e=>e.occurredAt.slice(0,19)<=date.slice(0,19)).length;
+          const later=[
+            ...indexed.filter(p=>p.date.slice(0,10)>context.to).map(p=>({p,position:index.get(p.entryId!)!+1})),
+            ...raw.filter(p=>p.kind==='api'&&p.date.slice(0,10)>context.to).map(p=>({p,position:upTo(p.date)})),
+          ].sort((a,b)=>a.position-b.position||Number(a.p.kind==='api')-Number(b.p.kind==='api'));
+          let limit=anchor.limit!,previous={minor:BigInt(last.minor),position:index.get(last.entryId!)!+1,entryId:last.entryId as string|null,date:last.date},open=true;
+          for(const {p,position} of later){
+            if(conflicted.has(p.id))open=false;
+            if(open){
+              const difference=BigInt(p.minor)-previous.minor-(sums[position]!-sums[previous.position]!);
+              if(difference){
+                const approved=p.entryId&&previous.entryId?changes.filter(c=>c.accountId===accountId&&c.fromEntryId===previous.entryId&&c.toEntryId===p.entryId&&BigInt(c.differenceMinor)===difference):[];
+                if(approved.length!==1||limit+difference<0n)open=false;
+                else{result.explanations.push({kind:'credit_limit_change',accountId,entryIds:[previous.entryId!,p.entryId!],from:previous.date,to:p.date,differenceMinor:difference.toString(),provenance:'owner_authorized_statement_reconstruction'});limit+=difference;}
+              }
+            }
+            if(!open){result.unavailableSnapshots.add(p.id);continue;}
+            result.unavailableSnapshots.delete(p.id);
+            const value={value:BigInt(p.minor)-limit,limit,sourceIds:[context.sourceId,p.id]};
+            if(p.entryId)net.set(p.entryId,value);else apiNet.set(p.id,value);
+            previous={minor:BigInt(p.minor),position,entryId:p.entryId,date:p.date};
+          }
+        }
       }
     }
     for(const p of raw){
       if(result.unavailableSnapshots.has(p.id))continue;
-      const normalized=p.entryId?net.get(p.entryId):undefined;
+      const normalized=p.entryId?net.get(p.entryId):apiNet.get(p.id);
       if(es[0]?.provider==='monobank'&&context&&!normalized){result.unavailableSnapshots.add(p.id);continue;}
       const value=normalized?.value??BigInt(p.minor),basis=normalized?'statement_limit_reconstruction':'statement_net_balance';
       const detail=split(value,p.date,normalized?.sourceIds??[p.id],basis,normalized?BigInt(p.minor):null,normalized?.limit??null);
       result.bySnapshot.set(p.id,detail);if(p.entryId)result.byEntry.set(p.entryId,detail);
-      result.snapshots.push({...p,minor:value.toString()});
+      // API observations value the account; statement proofs alone feed the Waves opening lots.
+      if(p.kind!=='api')result.snapshots.push({...p,minor:value.toString()});
     }
     // Infer missing intermediate balances only inside an exactly closed, bounded segment.
     for(let i=1;i<unique.length;i++){
@@ -105,9 +133,9 @@ export async function readCreditBalanceProjection(db:EncryptedDatabase):Promise<
       (SELECT l.movement_group_id FROM movement_legs l JOIN movement_groups g ON g.id=l.movement_group_id WHERE l.ledger_entry_id=e.id AND g.status IN ('confirmed','reconciled') LIMIT 1) AS groupId,
       (SELECT json_extract(s.source_metadata_json,'$.wavePurpose') FROM transaction_evidence t JOIN source_records s ON s.id=t.source_record_id WHERE t.ledger_entry_id=e.id ORDER BY t.rowid DESC LIMIT 1) AS purpose
       FROM ledger_entries e JOIN accounts a ON a.id=e.account_id JOIN providers p ON p.id=a.provider_id WHERE e.occurred_at IS NOT NULL AND p.code IN ('monobank','privatbank') AND a.owner_scope='PERSONAL'`),
-    db.all<BalanceProof>(`SELECT b.id,b.account_id AS accountId,CAST(b.balance_minor AS TEXT) AS minor,b.observed_at AS date,
+    db.all<BalanceProof>(`SELECT b.id,b.account_id AS accountId,CAST(b.balance_minor AS TEXT) AS minor,b.observed_at AS date,b.evidence_kind AS kind,
       (SELECT t.ledger_entry_id FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id WHERE t.source_record_id=b.source_record_id AND e.account_id=b.account_id LIMIT 1) AS entryId
-      FROM balance_snapshots b WHERE b.evidence_kind='statement' ORDER BY b.observed_at,b.rowid`),
+      FROM balance_snapshots b WHERE b.evidence_kind='statement' OR b.evidence_kind='api' AND b.account_id IN (SELECT a.id FROM accounts a JOIN providers p ON p.id=a.provider_id WHERE p.code='monobank') ORDER BY b.observed_at,b.rowid`),
     db.all<CreditStatement>(`SELECT DISTINCT e.account_id AS accountId,b.artifact_id AS sourceId,
       json_extract(s.source_metadata_json,'$.statementFrom') AS 'from',json_extract(s.source_metadata_json,'$.statementTo') AS 'to',
       json_extract(s.source_metadata_json,'$.statementCreditAsOf') AS observedAt,json_extract(s.source_metadata_json,'$.statementCreditLimitMinor') AS limitMinor,
