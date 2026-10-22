@@ -322,7 +322,8 @@ Each row is a required scenario, not a historical pass result. For a change, nam
 
 ### Verification commands and limits
 
-- `pnpm verify`: lint, typecheck, synthetic tests and repository security checks under Node 24.
+- `pnpm typecheck`: pinned tsrs checks the existing `tsconfig.json` without emitting code, with two checker workers and a separate ignored `tsconfig.tsrs.tsbuildinfo` cache. Product source, scripts and synthetic tests remain in scope; private data and worklogs remain excluded. Type errors must return a nonzero status and stop verification before release. TypeScript remains installed for ESLint/editor compatibility; `pnpm exec tsc --noEmit` is an explicit compatibility check, not an automatic fallback.
+- `pnpm verify`: lint, tsrs typecheck, synthetic tests and repository security checks under Node 24. `pnpm stage:deploy` uses this same gate before building the immutable image; tsrs is a development dependency and is excluded from the production container.
 - `pnpm verify:real-data`: separately authorized local checks with safe result codes; not evidence of a data mutation or complete reconciliation.
 - `pnpm verify:codex-subscription`: separately authorized external acceptance using synthetic text.
 - `pnpm stage:deploy` / `pnpm stage:status`: stage deployment/status under the existing standing application-release authorization; browser and restart evidence remain separate.

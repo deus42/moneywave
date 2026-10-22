@@ -4,6 +4,18 @@ import {buildWaveLineage} from '@/server/workspace/wave-lineage';
 import {syntheticFlow} from '../fixtures/synthetic/wave-flow';
 
 describe('owner routing and independent history scope',()=>{
+ it.each(['confirmed','reconciled'])('lets a %s movement supersede an earlier partial route without changing canonical evidence',status=>{
+  const data=syntheticFlow(),credit=data.entries.find(e=>e.id==='c1')!,account=data.accounts.find(a=>a.id===credit.accountId)!;
+  Object.assign(credit,{groupId:'first',groupStatus:status,evidence:'synthetic',legKind:'transfer_in'});
+  const values={flowRoutes:[{entryId:credit.id,provider:account.provider,direction:'credit',origin:'SYNTHETIC obsolete origin',counterpartyAccountId:'SYNTHETIC absent old account',purpose:'investment_contribution',missing:'SYNTHETIC formerly missing side'}]};
+  const before=JSON.stringify(data),flow=buildWaveLineage(data.entries,data.accounts,data.routes,data.range);
+  projectOwnerFlowRoutes(data.entries,data.accounts,values);projectOwnerFlowRoutes(data.entries,data.accounts,values);
+  expect(JSON.stringify(data)).toBe(before);
+  expect(buildWaveLineage(data.entries,data.accounts,data.routes,data.range)).toEqual(flow);
+  expect(()=>projectOwnerFlowRoutes(data.entries,data.accounts,{flowRoutes:[{...values.flowRoutes[0],provider:'SYNTHETIC wrong provider'}]})).toThrow('WAVE_OWNER_ROUTE_CONFLICT');
+  expect(()=>projectOwnerFlowRoutes(data.entries,data.accounts,{flowRoutes:[{...values.flowRoutes[0],direction:'debit'}]})).toThrow('WAVE_OWNER_ROUTE_CONFLICT');
+  expect(()=>projectOwnerFlowRoutes(data.entries,data.accounts,{flowRoutes:[...values.flowRoutes,...values.flowRoutes]})).toThrow('WAVE_OWNER_ROUTE_DUPLICATE');
+ });
  it('applies a pinned source without creating cash or matching an absent bank side',()=>{
   const data=syntheticFlow(),credit=data.entries.find(e=>e.id==='pay1')??data.entries.find(e=>e.direction==='credit')!;
   credit.groupId=null;const account=data.accounts.find(a=>a.id===credit.accountId)!;

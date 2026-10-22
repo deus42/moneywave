@@ -13,7 +13,9 @@ export function projectOwnerFlowRoutes(entries:WaveEntry[],accounts:WaveAccount[
  for(const route of policy.flowRoutes){
   if(seen.has(route.entryId))throw new Error('WAVE_OWNER_ROUTE_DUPLICATE');seen.add(route.entryId);
   const e=entries.find(e=>e.id===route.entryId);if(!e)continue;
-  if(e.direction!==route.direction||accounts.find(a=>a.id===e.accountId)?.provider!==route.provider||e.groupId)throw new Error('WAVE_OWNER_ROUTE_CONFLICT');
+  if(e.direction!==route.direction||accounts.find(a=>a.id===e.accountId)?.provider!==route.provider)throw new Error('WAVE_OWNER_ROUTE_CONFLICT');
+  // A subsequently accepted movement supersedes this partial route, without rewriting either source.
+  if(e.groupId)continue;
   if(route.sourceRoute&&(e.direction!=='credit'||route.sourceRoute.at(-1)!==route.provider)||route.origin&&e.direction!=='credit')throw new Error('WAVE_OWNER_ROUTE_DIRECTION');
   if(route.counterpartyAccountId&&(!accounts.some(a=>a.id===route.counterpartyAccountId)||route.counterpartyAccountId===e.accountId))throw new Error('WAVE_OWNER_COUNTERPARTY_ACCOUNT_CONFLICT');
   if(route.counterpartyScope){

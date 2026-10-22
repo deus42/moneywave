@@ -11,7 +11,7 @@
   "packageManager": "pnpm@11.16.0",
   "scripts": {
     "lint": "eslint . --max-warnings=0",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsrs --noEmit --checkers 2 --tsBuildInfoFile tsconfig.tsrs.tsbuildinfo",
     "test": "vitest run",
     "test:watch": "vitest",
     "keychain:build": "tsx scripts/build-keychain.ts",
@@ -45,6 +45,7 @@
   "devDependencies": {
     "@types/node": "24.13.3",
     "eslint": "9.39.5",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "5.9.3",
     "typescript-eslint": "8.69.0",
     "vitest": "4.1.11"

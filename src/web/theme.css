@@ -63,18 +63,13 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .header-tools :is(.history-button,.privacy-button):not(:disabled):hover{background:var(--mw-surface-3);color:var(--mw-ink)}
 .header-tools .privacy-button[aria-pressed=true]{background:var(--mw-brand-soft);color:var(--mw-brand)}
 @media(min-width:701px) and (max-width:1240px){.app-header .period-trigger small{display:none}}
-/* The lighter header keeps one row down to 1101 px; narrower tablets put the chapters on a second row. Sticky rows sit below it. */
-@media(max-width:1360px) and (min-width:1101px){
- .header-inner{grid-template-columns:auto minmax(0,1fr) auto auto;row-gap:0;padding-top:0;padding-bottom:0}
- .app-header .brand{grid-column:1;grid-row:1}
- .app-header .nav{grid-column:2;grid-row:1;margin-inline:0;overflow:visible}
- .app-header #periods{grid-column:3;grid-row:1;justify-self:end}
- .app-header .header-tools{grid-column:4;grid-row:1}
- .app-header .nav :is(a,button){min-height:56px;padding:0 11px}
-}
-@media(max-width:1100px) and (min-width:701px){
+/* Chapters use the existing second row through 1360 px. Sticky rows sit below both rows. */
+@media(max-width:1360px) and (min-width:701px){
  :root{--mw-header-h:104px}
  .app-header .nav :is(a,button){min-height:44px;padding:0 12px}
+}
+@media(min-width:1361px){
+ .app-header .period-trigger-text{flex-direction:column;align-items:flex-start;gap:0}
 }
 
 /* Cards and money headlines (UIP-02): hairline cards without shadows; the € is set like the number. */

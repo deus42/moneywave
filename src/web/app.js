@@ -93,6 +93,8 @@ async function showActivePanel(){
 }
 async function restoreNavigation(state){
  const token=++navigationRender,from=sidePanel()?activePanel:null,sameChapter=state.page===page,samePeriod=Boolean(view)&&state.period===period,samePage=samePeriod&&sameChapter,y=window.scrollY;
+ // Even a cached chapter switch supersedes an in-flight period/investment read.
+ ++generation;$('#screen').removeAttribute('aria-busy');$('#periods').classList.remove('loading');
  clearDetail();waveScroll=null;
  ({page,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,budgetOutliersExpanded=false,collectionQuery,collectionKind,allCollections,seasonOnly,openCollection='',waveRoot}=state);
  activePanel=state.panel;
@@ -273,7 +275,7 @@ async function selectPeriod(next) {
   workspace=current;period=next;view=result;previous=result.comparison;
   if(token!==generation)return;
   render();
- }catch(error){failure(error);}finally{if(token===generation){$('#screen').removeAttribute('aria-busy');$('#periods').classList.remove('loading');}}
+ }catch(error){if(token===generation)failure(error);}finally{if(token===generation){$('#screen').removeAttribute('aria-busy');$('#periods').classList.remove('loading');}}
 }
 let enterTimer=0;
 // Cards rise once when a chapter opens (UIN-01); reduced motion is handled in theme.css.

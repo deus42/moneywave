@@ -108,7 +108,7 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-`pnpm verify` runs lint, type checking, synthetic tests and repository security checks.
+`pnpm verify` runs lint, type checking with pinned [tsrs](https://github.com/oxc-project/tsrs), synthetic tests and repository security checks. `pnpm typecheck` runs the same no-emit check used by private stage deployments. TypeScript remains installed for ESLint and editors; use `pnpm exec tsc --noEmit` for an explicit compatibility check.
 
 > [!IMPORTANT]
 > **The website requires an initialized workspace.** A fresh checkout does not include a database, recovery key, bank statements or report. First-run setup is not packaged into a general-purpose wizard. The existing initialization and recovery services are described in the [architecture](docs/architecture.md); [data handling](data/README.md) documents the local storage boundary.

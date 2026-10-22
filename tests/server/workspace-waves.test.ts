@@ -243,6 +243,24 @@ describe('complete Waves read model',()=>{
   const server=createWorkspaceServer({store,centers:new FinanceCenters(db),waves:new WorkspaceWavesReader(db),staticDirectory:join(process.cwd(),'src/web'),sourceCurrent:true,now:()=>new Date('2090-04-01')});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   try{const address=server.address();if(!address||typeof address==='string')throw Error('TEST_ADDRESS');const origin=`http://127.0.0.1:${address.port}`;expect((await fetch(origin+'/api/waves?period=all')).status).toBe(401);const home=await fetch(origin);const cookie=home.headers.get('set-cookie')!.split(';')[0]!;const res=await fetch(origin+'/api/waves?period=all',{headers:{cookie}});expect(res.status).toBe(200);expect((await res.json()).counts.credits).toBe(1);expect((await fetch(origin+'/waves.js')).status).toBe(200);}finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
  });
+ it('serves repeated concurrent period reads after a partial owner route gains a confirmed pair',async()=>{
+  await entry('synthetic-sent','a','-1000');await entry('synthetic-received','b','1000','transfer_in');await group('synthetic-accepted',['synthetic-sent','synthetic-received']);
+  await db.run("INSERT INTO audit_events(id,event_code,entity_type,entity_id,safe_details_json) VALUES('synthetic-policy','WAVE_OWNER_SOURCE_POLICY','synthetic','dispositions',?)",[JSON.stringify({flowRoutes:[{entryId:'synthetic-received',provider:'synthetic',direction:'credit',origin:'SYNTHETIC older origin',purpose:'own_transfer',missing:'SYNTHETIC formerly missing counterpart'}]})]);
+  const store=new WorkspaceStore(db);await store.seed(report());
+  const before=await db.all('SELECT * FROM ledger_entries'),legs=await db.all('SELECT * FROM movement_legs'),policy=await db.all('SELECT * FROM audit_events');
+  await db.exec('PRAGMA query_only=ON');
+  const server=createWorkspaceServer({store,centers:new FinanceCenters(db),waves:new WorkspaceWavesReader(db),staticDirectory:join(process.cwd(),'src/web'),sourceCurrent:true,now:()=>new Date('2090-04-01')});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+  try{
+   const address=server.address();if(!address||typeof address==='string')throw Error('TEST_ADDRESS');const origin=`http://127.0.0.1:${address.port}`;
+   const cookie=(await fetch(origin)).headers.get('set-cookie')!.split(';')[0]!;
+   for(let round=0;round<2;round++)await Promise.all(['last12','all','2090-02','last12'].map(async period=>{
+    const response=await fetch(`${origin}/api/waves?period=${period}`,{headers:{cookie}});expect(response.status).toBe(200);
+    const result=await response.json();expect(result.routes.find((route:{id:string})=>route.id==='group:synthetic-accepted')?.entryIds.sort()).toEqual(['synthetic-received','synthetic-sent']);
+    expect(result.entries.find((entry:{id:string})=>entry.id==='synthetic-received')).toMatchObject({groupId:'synthetic-accepted',groupStatus:'confirmed',amountMinor:'1000'});
+   }));
+   expect(await db.all('SELECT * FROM ledger_entries')).toEqual(before);expect(await db.all('SELECT * FROM movement_legs')).toEqual(legs);expect(await db.all('SELECT * FROM audit_events')).toEqual(policy);
+  }finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
+ });
  it('replays Waves once per period, day and data version and keeps the two latest results (OVR-05)',async()=>{
   await entry('incoming','b','500','business_income','2090-04-01');const store=new WorkspaceStore(db);await store.seed(report());
   const reader=new WorkspaceWavesReader(db);let reads=0;

@@ -65,6 +65,7 @@ Status: steps 2–3 (released together with the Overview and Budget composition,
 - A white sticky bar with a hairline.
 - The brand, then the five chapters as text tabs; the current one has a 2 px brand underline (`aria-current` unchanged).
 - The period control is an outlined button with its steppers.
+- From 701–1360 px, chapter tabs occupy a second header row so they cannot overlap the brand, period or tools. Sticky content starts below both rows. At 1280 px every header control remains visible and independently clickable, including with a long selected range; phones retain their bottom navigation. Wider headers keep one navigation row and place the period's secondary dates under its title, preserving room for long ranges.
 - The period picker stays on screen at every width (QA, 2026-10-07): from 1024 px it opens in two columns under the trigger; on tablets (701–1023 px) in one column under the trigger; on phones at full width under the header.
 - Then «Виписки» with its icon, the edit history and the privacy button.
 - The ticker is one thin line: quotes in secondary ink, changes coloured, source and date in each quote's title (OVR-04 unchanged).
