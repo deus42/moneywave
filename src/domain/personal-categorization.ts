@@ -10,6 +10,7 @@ export interface PersonalCategorizationInput {
   sourceCategory: string | null;
   mcc?: string | null;
   aliasCategoryCode?: string | null;
+  confirmedPayeeCategoryCode?: string | null;
 }
 
 export type PersonalCategorizationResult = {
@@ -87,7 +88,7 @@ export function safeMerchantLabel(description: string): string {
 }
 
 export function classifyPersonalEntry(input: PersonalCategorizationInput): PersonalCategorizationResult {
-  if (input.entryKind === "explicit_fee") return assigned("bank_fees", "deterministic", 1, true);
+  if (input.entryKind === "explicit_fee" || input.sourceCategory === "bank_fee") return assigned("bank_fees", "deterministic", 1, true);
   const description = input.description?.normalize("NFKC") ?? "";
   const sourceCategory = input.sourceCategory?.normalize("NFKC") ?? "";
   const searchable = `${sourceCategory} ${description}`;
@@ -101,6 +102,8 @@ export function classifyPersonalEntry(input: PersonalCategorizationInput): Perso
     return assigned("transfers", "deterministic", input.entryKind === "unclassified" ? 0.9 : 1, false);
   }
   if (input.direction === "credit") return assigned("personal_income", "deterministic", 0.9, false);
+
+  if (input.confirmedPayeeCategoryCode) return assigned(input.confirmedPayeeCategoryCode, "user_rule", 1, true);
 
   const merchant=confirmedMerchantCategory(description);
   if(merchant&&!/(?:переказ|перерахуван|transfer|card\s+to\s+card)/iu.test(sourceCategory))return assigned(merchant.categoryCode,'user_rule',1,true);

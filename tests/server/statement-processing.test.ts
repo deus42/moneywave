@@ -14,6 +14,7 @@ import {processStatement,readStatementProgress,type StatementProgress} from '../
 import {workbookFromRows} from '../helpers/workbook';
 import {createWorkspaceServer} from '@/server/workspace/http';
 import {FinanceCenters} from '@/server/read-model/finance-centers';
+import {CategoryPolicyService} from '@/server/categorization/category-policy-service';
 const key=Buffer.alloc(32,61),identifierKey=deriveIdentifierHmacKey(key);
 const headers=['Дата i час операції','Деталі операції','MCC','Сума в валюті картки (UAH)','Сума в валюті операції','Валюта','Курс','Сума комісій (UAH)','Сума кешбеку (UAH)','Залишок після операції'];
 const english=['Date and time','Description','MCC','Card currency amount, (UAH)','Operation amount','Operation currency','Exchange rate','Commission, (UAH)','Cashback amount, (UAH)','Balance'];
@@ -37,6 +38,47 @@ describe('automatic statement processing',()=>{
  afterEach(async()=>{await db.close();await rm(directory,{recursive:true,force:true});});
  async function save(bytes:Buffer,extension='xlsx'){return archive.save({filename:`SYNTHETIC.${extension}`,revision:(await archive.read()).revision},bytes);}
  async function process(artifactId:string,onProgress:(p:StatementProgress)=>void=()=>{}){return processStatement({database:db,key,artifactId,backup,onProgress});}
+ it('categorizes new Erste payee invoices atomically, preserves source evidence and does not broaden the rule',async()=>{
+  await db.run("INSERT INTO providers(id,code,display_name) VALUES('provider-erste','erste','Synthetic Erste')");
+  await db.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name,identifier_hmac) VALUES('erste','provider-erste','PERSONAL','current','EUR','SYNTHETIC',?)",[hmacIdentifier('HR1210010051863000160',identifierKey)]);
+  const policy=new CategoryPolicyService(db);await policy.saveConfirmedPayeeRules([{providerCode:'erste',counterpartyName:'Synthetic Utility Ltd',categoryCode:'utilities'}]);
+  const fixture=(invoice:string,month='01')=>Buffer.from(['Own IBAN,Booking Date,Amount,Currency,Partner Name,Text,Reference',
+   `HR1210010051863000160,02.${month}.2090,-10.00,EUR,Synthetic Utility Ltd,SYNTHETIC invoice ${invoice},SYNTHETIC-${invoice}`,
+   `HR1210010051863000160,03.${month}.2090,-1.00,EUR,Synthetic Utility Ltd,Naknada,SYNTHETIC-FEE-${invoice}`,
+   `HR1210010051863000160,04.${month}.2090,10.00,EUR,Synthetic Utility Ltd,SYNTHETIC refund,SYNTHETIC-CREDIT-${invoice}`,
+   `HR1210010051863000160,05.${month}.2090,-2.00,EUR,Synthetic Other Ltd,SYNTHETIC invoice,SYNTHETIC-OTHER-${invoice}`].join('\n'));
+  const first=await save(fixture('1001'),'csv'),before=await store.read();
+  const injected=vi.spyOn(CategoryPolicyService.prototype,'applyImportedRulesInTransaction').mockRejectedValueOnce(new Error('SYNTHETIC_CATEGORY_FAILURE'));
+  expect(await process(first.receipt.artifactId)).toMatchObject({status:'failed'});expect(injected).toHaveBeenCalledOnce();injected.mockRestore();
+  expect(await db.all("SELECT id FROM ledger_entries WHERE account_id='erste'")).toHaveLength(0);
+  expect(await db.all('SELECT id FROM category_assignments')).toHaveLength(0);expect((await store.read()).revision).toBe(before.revision);
+  expect(await process(first.receipt.artifactId)).toMatchObject({status:'complete',created:4});
+  const second=await save(fixture('9002','02'),'csv');expect(await process(second.receipt.artifactId)).toMatchObject({status:'complete',created:4});
+  const assignments=await db.all(`SELECT c.code,a.method,e.entry_kind AS kind FROM category_assignments a JOIN categories c ON c.id=a.category_id JOIN ledger_entries e ON e.id=a.ledger_entry_id`);
+  expect(assignments).toEqual(Array.from({length:2},()=>({code:'utilities',method:'user_rule',kind:'terminal_personal_expense'})));
+  expect((await db.get<{bytes:Buffer}>('SELECT encrypted_bytes AS bytes FROM import_artifacts WHERE id=?',[first.receipt.artifactId]))!.bytes).toEqual(fixture('1001'));
+  expect((await store.read()).report).toEqual(before.report);expect((await store.read()).state).toEqual(before.state);
+  expect(await process(second.receipt.artifactId)).toMatchObject({status:'complete',created:0});expect(await db.all('SELECT id FROM category_assignments')).toHaveLength(2);
+ });
+ it('applies recurring Monobank descriptions inside the import transaction on subsequent uploads',async()=>{
+  await new CategoryPolicyService(db).saveConfirmedDescriptionRules([
+   {providerCode:'monobank',description:'Synthetic Mobile',mode:'merchant_token',categoryCode:'utilities'},
+   {providerCode:'monobank',description:'Synthetic Vignette',mode:'merchant_token',categoryCode:'transport'},
+   ...['Synthetic Recipient A','Synthetic Recipient B'].map(description=>({providerCode:'monobank' as const,description,mode:'exact' as const,categoryCode:'p2p'})),
+  ]);
+  const fixture=(start:number,detail:string)=>workbookFromRows([['Рахунок: SYNTHETIC-A'],['Інформація по картці: SYNTHETIC-CARD-A'],headers,
+   ...['Synthetic Mobile\n'+detail,'SYNTHETIC* Synthetic Vignette','Synthetic Recipient A','Synthetic Recipient B'].map((description,i)=>[`${String(start+i).padStart(2,'0')}.01.2090 12:00:00`,description,4829,-10,-10,'UAH',1,0,0,1000-i*10])]);
+  const bytes=fixture(1,'SYNTHETIC TOPUP 111'),first=await save(bytes),before=await store.read();
+  const injected=vi.spyOn(CategoryPolicyService.prototype,'applyImportedRulesInTransaction').mockRejectedValueOnce(new Error('SYNTHETIC_CATEGORY_FAILURE'));
+  expect(await process(first.receipt.artifactId)).toMatchObject({status:'failed'});expect(injected).toHaveBeenCalledOnce();injected.mockRestore();
+  expect(await db.all('SELECT id FROM ledger_entries')).toHaveLength(0);expect(await db.all('SELECT id FROM category_assignments')).toHaveLength(0);expect((await store.read()).revision).toBe(before.revision);
+  expect(await process(first.receipt.artifactId)).toMatchObject({status:'complete',created:4});
+  const second=await save(fixture(11,'SYNTHETIC TOPUP 999'));expect(await process(second.receipt.artifactId)).toMatchObject({status:'complete',created:4});
+  expect(await db.all('SELECT c.code,count(*) AS n FROM category_assignments a JOIN categories c ON c.id=a.category_id GROUP BY c.code ORDER BY c.code')).toEqual([{code:'p2p',n:4},{code:'transport',n:2},{code:'utilities',n:2}]);
+  expect((await db.get<{bytes:Buffer}>('SELECT encrypted_bytes AS bytes FROM import_artifacts WHERE id=?',[first.receipt.artifactId]))!.bytes.equals(bytes)).toBe(true);
+  expect((await store.read()).report).toEqual(before.report);expect((await store.read()).state).toEqual(before.state);
+  expect(await process(second.receipt.artifactId)).toMatchObject({status:'complete',created:0});expect(await db.all('SELECT id FROM category_assignments')).toHaveLength(8);
+ });
  it('commits counted progress, both exact source copies, source dates and revision without replacing report/overlay',async()=>{
   const bytes=workbook(),saved=await save(bytes),before=await store.read(),events:StatementProgress[]=[];
   const result=await process(saved.receipt.artifactId,p=>events.push(p));

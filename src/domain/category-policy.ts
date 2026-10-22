@@ -9,6 +9,7 @@ export const HEALTH_BEAUTY_GROUP = 'Здоров’я та краса';
 export const CATEGORY_GROUPS: Readonly<Record<string, string>> = {
   coffee: 'Кава', transport: 'Авто', travel: 'Відпустки та подорожі',
   gifts_charity: 'Подарунки', other_payouts: 'Інші виплати', dining: 'Кафе та ресторани', shopping: PURCHASES_KEY, health: HEALTH_BEAUTY_GROUP,
+  utilities: 'Комунальні та зв’язок', p2p: 'Перекази людям',
 };
 const key = (value: string) => value.normalize('NFKC').replace(/[’ʼ`]/gu,"'").toLocaleLowerCase('uk-UA').replace(/\s+/gu,' ').trim();
 const groupAliases = new Map(Object.entries({

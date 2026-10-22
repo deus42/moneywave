@@ -24,7 +24,7 @@ const secretStore=new MacKeychainStore({helperPath:config.keychainHelper,service
 function run(file:string,args:string[],options:{input?:Buffer;inherit?:boolean}={}):Promise<Buffer>{return new Promise((resolve,reject)=>{
   const child=spawn(file,args,{cwd:repo,stdio:['pipe',options.inherit?'inherit':'pipe',options.inherit?'inherit':'pipe']}),chunks:Buffer[]=[];let size=0;
   child.stdout?.on('data',(chunk:Buffer)=>{size+=chunk.length;if(size<16*1024*1024)chunks.push(chunk);else child.kill();});child.stderr?.resume();
-  child.once('error',()=>reject(new Error('STAGE_COMMAND_START_FAILED')));child.once('close',code=>code===0?resolve(Buffer.concat(chunks)):reject(new Error('STAGE_COMMAND_FAILED')));
+  child.once('error',()=>reject(new Error('STAGE_COMMAND_START_FAILED')));child.once('close',code=>code===0?resolve(Buffer.concat(chunks)):reject(new Error(`STAGE_COMMAND_FAILED ${file.split('/').at(-1)} ${args[0]??''} exit=${code}`)));
   child.stdin!.on('error',()=>{});child.stdin!.end(options.input);
 });}
 const docker=(args:string[],input?:Buffer)=>run('/opt/homebrew/bin/docker',['--context',config.context,...args],{input});
@@ -85,7 +85,11 @@ async function candidateBroker(name:string){
 async function installSupervisor(){
   await run('/usr/bin/python3',['-c',"import json,plistlib,sys; c=json.loads(sys.argv[1]); open(sys.argv[2],'wb').write(plistlib.dumps(c))",JSON.stringify({Label:label,ProgramArguments:['/usr/bin/caffeinate','-s','/opt/homebrew/opt/node@24/bin/node',config.supervisorPath,configPath],RunAtLoad:true,KeepAlive:true,ThrottleInterval:10,EnvironmentVariables:{PATH:'/opt/homebrew/bin:/usr/bin:/bin'},StandardOutPath:join(root,'supervisor.log'),StandardErrorPath:join(root,'supervisor.log')}),plistPath]);
   await run('/bin/launchctl',['bootout',`${domain}/${label}`]).catch(()=>undefined);
-  await run('/bin/launchctl',['bootstrap',domain,plistPath]);
+  // launchd may still be removing the preceding job after bootout returns.
+  for(let attempt=0;;attempt++){
+    try{await run('/bin/launchctl',['bootstrap',domain,plistPath]);break;}
+    catch(error){if(attempt===2)throw error;await delay(1000);}
+  }
 }
 
 async function deploy(){

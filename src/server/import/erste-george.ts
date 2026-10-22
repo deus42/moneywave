@@ -32,7 +32,7 @@ export class ErsteGeorgeStatementAdapter implements StatementAdapter<GeorgeExpor
     if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)\.\d{2}$/u.test(v.Amount!))throw new Error('ERSTE_AMOUNT_INVALID');
     const occurredAt=parseBankDate(v['Booking Date']);if(!occurredAt||occurredAt.slice(11)!=='00:00:00')throw new Error('ERSTE_DATE_INVALID');
     const amountMinor=parseMinorUnits(v.Amount!,'EUR'),direction=amountMinor<0n?'debit':'credit',reference=v.Reference!.trim()||undefined;
-    const sourceMetadata={...base.sourceMetadata,statementCategory:foreignStatementCategory('erste',{},direction,v.Text!)},target=context.ownership.get(ownIdentifierHash);
+    const sourceMetadata={...base.sourceMetadata,counterpartyName:v['Partner Name']!.trim(),statementCategory:foreignStatementCategory('erste',{},direction,v.Text!)},target=context.ownership.get(ownIdentifierHash);
     if(!target)return {...base,sourceMetadata,state:'unresolved',reasonCode:'OWNERSHIP_MAPPING_REQUIRED'};
     return {...base,sourceMetadata,state:'posted',direction,observations:[{id:stableDigest([sourceRecordId,target.accountId]),sourceRecordId,provider:'erste',accountId:target.accountId,ownerScope:target.ownerScope,direction,amountMinor,currency:'EUR',occurredAt,ownIdentifierHash,providerReference:reference,description:[v.Text,v['Partner Name']].filter(s=>s?.trim()).join(' · ')}]};
    }catch(error){return {...base,state:'rejected',reasonCode:error instanceof Error&&/^ERSTE_[A-Z_]+$/u.test(error.message)?error.message:'ERSTE_ROW_INVALID'};}

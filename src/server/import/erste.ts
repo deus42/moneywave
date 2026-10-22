@@ -51,7 +51,7 @@ export class ErsteStatementAdapter implements StatementAdapter<ParsedErste> {
         const debit = money(v[5]!), credit = money(v[6]!), balance = money(v[7]!);
         if ((debit === undefined) === (credit === undefined) || (debit ?? credit)! < 0n || balance === undefined) throw new Error("ERSTE_AMOUNT_AMBIGUOUS");
         const amountMinor = (credit ?? 0n) - (debit ?? 0n);
-        const sourceMetadata = { valueDate, balanceMinor: balance.toString(), datePrecision: "day", statementCategory: foreignStatementCategory("erste", {}, debit === undefined ? "credit" : "debit", v[3]!) };
+        const sourceMetadata = { valueDate, balanceMinor: balance.toString(), datePrecision: "day", counterpartyName: v[10]!.trim(), statementCategory: foreignStatementCategory("erste", {}, debit === undefined ? "credit" : "debit", v[3]!) };
         const target = context.ownership.get(ownIdentifierHash);
         if (!target) return { ...base, sourceMetadata, state: "unresolved", reasonCode: "OWNERSHIP_MAPPING_REQUIRED" };
         const direction = debit === undefined ? "credit" : "debit";

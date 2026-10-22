@@ -114,7 +114,8 @@ export async function verifyStageChannel(input:{image:string;context:string;root
     await processed();
     // Independently synthetic public evidence keeps this check offline while exercising the native backup gate.
     const {CRYPTO_QUOTE_URL}=await import('./crypto-market-quotes');
-    const quote={capturedAt:new Date().toISOString(),sourceUrl:CRYPTO_QUOTE_URL,evidenceSha256:'c'.repeat(64),prices:{NEARUSDT:'3',ETHUSDT:'2500',EURUSDT:'1.25'}};
+    // A settled timestamp avoids millisecond host/VM clock skew while remaining inside the 30s cache window.
+    const quote={capturedAt:new Date(Date.now()-5000).toISOString(),sourceUrl:CRYPTO_QUOTE_URL,evidenceSha256:'c'.repeat(64),prices:{NEARUSDT:'3',ETHUSDT:'2500',EURUSDT:'1.25'}};
     await writeFile(join(directory,'public-crypto-quotes.json'),JSON.stringify(quote),{mode:0o600});
     const quoteBefore=await store.read(),backupCount=(await readdir(join(directory,'backups'))).length;
     const refreshed=await call('/api/crypto/refresh',headers,{});

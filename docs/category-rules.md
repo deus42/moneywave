@@ -21,6 +21,20 @@ The initial September 12 merge added the former home/health/care category to pur
 
 The explicitly requested merchant capture uses the existing encrypted `category_aliases` table. It remembers exact normalized bank descriptions per provider for purchases and health/beauty, using base categories so a trip attachment does not redefine a merchant. A descriptor found in multiple base categories is skipped and any alias owned by this capture is disabled. A changed unambiguous category updates an owned alias; independently defined conflicting rules are preserved. Case and whitespace variants match; unseen descriptions are not assumed to be the same shop. Existing bounded merchant rules still cover their spelling variants. Do not copy the private merchant inventory to source code, worklogs or shared memory.
 
+## Confirmed statement payees (CAT-01, CAT-05)
+
+An explicitly confirmed recurring payee may have an exact provider-scoped expense rule in encrypted `categorization_rules`. Erste CSV adapters retain the statement's structured payee name as `counterpartyName`; matching normalizes only Unicode, case and whitespace. Changing invoice text, references or dates does not change the payee match. Similar names, other banks and missing payee metadata do not match. Private names never enter source code or fixtures.
+
+Manual assignments and exact-entry decisions win. Fees, credits, proven movements and transfer/FX signals keep their existing semantics. Conflicting payee rules fail closed. Existing source records are not rewritten: a backed-up correction uses exact-entry decisions and workspace overrides for the confirmed historical rows. New imports consume the payee rule before automatic fallback, without AI. Verification covers both Erste adapters, changed invoice references, precedence, provider/name boundaries and idempotent processing with synthetic data.
+
+The account-upload processor applies these confirmed payee rules to still-unassigned entries in the current Erste batch, inside the import transaction. A failure rolls back the import; repeat uploads do not add assignments. Existing assignments and exact decisions remain untouched. This does not run broad categorization or refresh the curated report; subsequent report refresh consumes the saved canonical categories. Provider-labelled fees remain fees even when payable to a confirmed utility payee.
+
+## Confirmed statement descriptions (CAT-01, CAT-05)
+
+Owner-confirmed Monobank merchant and recipient descriptions may have provider-scoped rules in encrypted `categorization_rules`. Recipient rules compare the complete normalized description exactly. Merchant rules match a literal normalized token with Unicode letter/number/mark boundaries; changing a reference, phone top-up detail or other surrounding text does not invalidate the merchant name. Matching is case/whitespace/Unicode normalized, with no fuzzy names, regex input, amounts or dates. Private descriptors and names stay only in SQLCipher; fixtures are independently synthetic.
+
+The same precedence, fee/credit/movement protections, fail-closed conflicts and audit provenance apply as for structured payees. The upload processor applies only confirmed recurring rules to still-unassigned matching personal entries in the current batch, atomically with the import; it does not broadly reclassify history or refresh the report. Verification covers subsequent imports with changed details, both recipient identities, merchant boundaries, other providers, conflicts, manual/exact precedence, rollback and repeat-upload stability. Rule installation requires a verified encrypted backup, restored-copy rehearsal, idempotent readback and unchanged financial/source/workspace state.
+
 ## Currency purchases
 
 Source-proven own transfers and FX remain non-spending movements. The requester-confirmed currency purchases are stored as exact ledger-entry rules. **There is no amount-only FX rule.** A new payment in that range remains an expense unless its own evidence or an explicit decision establishes otherwise. Exclusion does not invent a matching leg, account ownership, cash balance, exchange rate or fee.

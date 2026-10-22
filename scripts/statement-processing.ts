@@ -18,6 +18,7 @@ import {RevolutConsolidatedAdapter,alignConsolidatedOverlaps} from '../src/serve
 import type {OwnerScope} from '../src/server/import/types';
 import {statementAccountIds,type StatementReceipt} from './account-statements';
 import {detectStatementAccount} from './statement-account-detection';
+import {CategoryPolicyService} from '../src/server/categorization/category-policy-service';
 
 export interface StatementProgress {id:string;artifactId:string;status:'running'|'complete'|'failed'|'interrupted';phase:'checking'|'backup'|'importing'|'verifying'|'complete';completed:number;total:number|null;created:number;warnings:number;error?:string}
 export const validArtifactId=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(value);
@@ -141,6 +142,7 @@ export async function processStatement(input:{database:EncryptedDatabase;key:Buf
    const expectedBalances=expected.flatMap(r=>[...r.observations.filter(o=>o.resultingBalanceMinor!==undefined&&o.resultingBalanceCurrency).map(o=>({line:r.sourceRowNumber,account:o.accountId,amount:o.resultingBalanceMinor!.toString(),currency:o.resultingBalanceCurrency,date:o.occurredAt})),...(r.balances??[]).map(b=>({line:r.sourceRowNumber,account:b.accountId,amount:b.amountMinor.toString(),currency:b.currency,date:b.observedAt}))]);
    if(JSON.stringify(balances.map(r=>JSON.stringify(r)).sort())!==JSON.stringify(expectedBalances.map(r=>JSON.stringify(r)).sort()))throw new Error('STATEMENT_PROCESSING_READBACK');
    if((await db.all('PRAGMA foreign_key_check')).length)throw new Error('STATEMENT_PROCESSING_READBACK');
+   if(['erste','monobank'].includes(adapter.providerCode))await new CategoryPolicyService(db).applyImportedRulesInTransaction(result.batchId);
    const revision=await db.get<{revision:number}>('SELECT revision FROM workspace_state WHERE id=1');if(!revision)throw new Error('WORKSPACE_NOT_INITIALIZED');
    const done={...state,status:'complete',phase:'complete',created:result.canonicalEntriesCreated,warnings:result.unresolvedCount+result.rejectedCount+check.issues.length};
    await db.run("INSERT INTO workspace_history(revision,action,before_json,after_json) VALUES(?,'statementProcess','{}',?)",[revision.revision+1,JSON.stringify(done)]);
