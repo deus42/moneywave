@@ -7,12 +7,12 @@ import type {CitizenshipAdvice,CitizenshipAdviceSource} from '../../../scripts/c
 import { serialize, deserialize } from 'node:v8';
 import { createInterface } from 'node:readline';
 import type { EncryptedDatabase, SqlParameter, RunResult } from './database';
-import type { CryptoQuoteSource,CryptoQuotes } from '../../../scripts/crypto-market-quotes';
+import type { CryptoCloseSource,CryptoCloses,CryptoQuoteSource,CryptoQuotes } from '../../../scripts/crypto-market-quotes';
 import type {IndexQuoteSource,IndexQuotes,IndexRefresh} from '../../../scripts/public-index-quotes';
 import type { FxQuoteSource,FxQuotes } from '../../../scripts/public-fx-quotes';
 
 /** Docker attach is a local, unlogged pipe to the macOS SQLCipher owner. */
-export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}>{
+export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;cryptoCloses:CryptoCloseSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}>{
   const pending=new Map<number,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>;onProgress?:(progress:StatementProgress)=>void}>();let nextId=0,closed=false;
   let ready!:()=>void;const connected=new Promise<void>(resolve=>{ready=resolve;});
   const lines=createInterface({input:process.stdin});
@@ -37,7 +37,7 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCry
   }
   await connected;
   const heartbeat=setInterval(()=>{void call('ping').catch(()=>undefined);},5000);heartbeat.unref();
-  const database:EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}={
+  const database:EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;cryptoCloses:CryptoCloseSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}={
     backupCryptoRefresh:async()=>{await call('cryptoRefreshBackup');},
     integrations:{read:()=>call('integrationsRead') as ReturnType<IntegrationSource['read']>,connect:async id=>{await call('integrationConnect','',[id]);},start:async id=>{await call('integrationStart','',[id]);},cancel:async id=>{await call('integrationCancel','',[id]);}},
     statements:{process:(artifactId,onProgress)=>call('statementProcess','',[artifactId],onProgress) as Promise<StatementProgress>,processing:()=>call('statementProgress') as Promise<StatementProgress|null>,read:()=>call('statementsRead') as ReturnType<AccountStatementSource['read']>,detect:(input,bytes)=>call('statementDetect','',[JSON.stringify(input),bytes]) as ReturnType<AccountStatementSource['detect']>,save:(input,bytes)=>call('statementSave','',[JSON.stringify(input),bytes]) as ReturnType<AccountStatementSource['save']>},
@@ -47,6 +47,7 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCry
     indexQuotes:{read:()=>call('indexQuotesRead') as Promise<IndexQuotes|null>,refresh:()=>call('indexQuotesRefresh') as Promise<IndexRefresh>},
     fxQuotes:{read:()=>call('fxQuotesRead') as Promise<FxQuotes|null>,refresh:()=>call('fxQuotesRefresh') as Promise<FxQuotes>},
     cryptoQuotes:{read:()=>call('cryptoQuotesRead') as Promise<CryptoQuotes|null>,refresh:()=>call('cryptoQuotesRefresh') as Promise<CryptoQuotes>},
+    cryptoCloses:{refresh:()=>call('cryptoClosesRefresh') as Promise<CryptoCloses>},
     path:'host:moneywave.db',
     run:(sql,parameters)=>call('run',sql,parameters) as Promise<RunResult>,
     get:<T>(sql:string,parameters?:readonly SqlParameter[])=>call('get',sql,parameters) as Promise<T|undefined>,

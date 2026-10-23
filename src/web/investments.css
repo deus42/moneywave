@@ -52,9 +52,17 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
 .invest-tile-fact{margin-top:4px;font-size:12.5px;color:var(--invest-muted)}
 .invest-tile-fact span{font-weight:600}
 .invest-spark{display:block;width:100%;height:52px;margin-top:12px}
-.invest-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;align-items:start}
+.invest-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}
 .invest-pair .near-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-.invest-pair .near-metrics.cash-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* Side by side, Гроші and NEAR share one row grid (head, figures, key, chart, details): equal heights and aligned charts.
+   Open NEAR details lengthen only the NEAR card (UIP-02, owner 2026-10-23). */
+@media(min-width:960px){
+ .invest-pair{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:0}
+ .invest-pair>:only-child{grid-column:1/-1}
+ .invest-pair>section{display:grid;grid-row:span 5;grid-template-rows:subgrid;align-items:start}
+ .invest-pair:has(.near-method[open])>.investment-cash{grid-row:span 4}
+ .invest-pair .near-chart-legend{margin-bottom:0}.invest-pair .near-chart{margin-top:8px}
+}
 .invest-portfolio .capital-card-investments{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px;margin:20px 0 0;padding-top:16px;border-top:1px solid var(--invest-hair)}
 .invest-summary{min-width:0}
 .invest-portfolio .capital-card-investments>.capital-plot{grid-column:1/-1;margin-top:8px}
@@ -93,14 +101,13 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
 .invest-rewards{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 18px;margin-top:16px;padding-top:16px;border-top:1px solid var(--invest-hair);font-size:13px;color:var(--invest-ink-2)}
 .invest-rewards strong{color:var(--mw-crypto,#6450cf);font-weight:600}.invest-rewards small{margin-left:auto;font-size:12px;color:var(--invest-muted)}
 
-/* Cash: the card title and a 26 headline, three figures, then the key and the chart. */
+/* Cash: the card title and a 26 headline, figures two per row as in NEAR, then the key and the chart. */
 .investments-page .investment-cash>.near-subhead{display:block;margin:0}
 .investments-page .investment-cash>.near-subhead h2{margin:0;font-size:14px;font-weight:600;letter-spacing:0;line-height:1.35;color:var(--invest-ink)}
 .investments-page .investment-cash>.near-subhead strong{display:block;margin-top:10px;font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--invest-ink)}
 .investment-analysis-chart{height:300px;width:100%;min-width:0}.investment-analysis-chart:focus-visible{outline:2px solid var(--mw-brand,#0b7a5f);outline-offset:2px;border-radius:6px}
 .investments-page .investment-cash>.investment-analysis-chart{margin-top:8px}
 /* One cash chart (IPF-10/11): balance, the same euros in the S&P 500, after inflation, projection, goal and deadline. */
-@media(min-width:901px){.near-metrics.cash-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .investments-page .investment-cash>.near-legend{margin-top:20px;padding-top:16px;border-top:1px solid var(--invest-hair)}
 .investment-cash-chart{height:300px}
 .near-legend .near-key-cash,.capital-tip-row i.near-key-cash{width:16px;height:2.5px;border-radius:2px;background:var(--mw-brand,#0b7a5f)}

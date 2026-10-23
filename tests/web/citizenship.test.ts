@@ -7,7 +7,7 @@ import type {CitizenshipAdvice} from '../../scripts/citizenship-advice';
 type State={view:string;country:string;compare:string[];region:string;cand:boolean;dual:boolean;free:boolean;sort:string;dir:number;diff:boolean;picked:string[];open:string[];more:boolean;search:string};
 const catalog=JSON.parse(JSON.stringify(citizenshipCatalog)) as CitizenshipCatalog;
 const nav=runInNewContext(readFileSync('src/web/navigation.js','utf8').replaceAll('export function ','function ')+';({normalizeCitizenshipState,navigationUrl,readNavigationUrl})',{URLSearchParams});
-const uiSource=['citizenship-model.js','citizenship-model-ui.js','citizenship.js'].map(file=>readFileSync('src/web/'+file,'utf8').replace(/^import .*;$/gmu,'').replaceAll('export function ','function ').replaceAll('export const ','const ')).join('\n');
+const uiSource=['citizenship-tax.js','citizenship-model.js','citizenship-model-ui.js','citizenship.js'].map(file=>readFileSync('src/web/'+file,'utf8').replace(/^import .*;$/gmu,'').replaceAll('export function ','function ').replaceAll('export const ','const ')).join('\n');
 const ui=runInNewContext(uiSource+';({filterCitizenshipCountries,sortCitizenshipCountries,citizenshipSortKey,overallScore,renderCitizenship,shortBasis})') as {
  shortBasis:(basis:string)=>string;
  filterCitizenshipCountries:(c:CountryResearch[],s:State,candidates?:Set<string>)=>CountryResearch[];
@@ -166,7 +166,10 @@ describe('CIT-20–23 review regressions',()=>{
  it('keeps every matrix tax cell on one line and the full components on the page and in comparison',()=>{
   const html=ui.renderCitizenship(catalog,state(),false,advice);
   expect(html).not.toContain('cit-tax-parts');expect((html.match(/class="cit-line"/gu)??[]).length).toBe((catalog.countries.length+1)*3);
-  expect(html).toContain('· 75% обороту');expect(html).toContain('· фікс. платіж');expect(html).not.toContain('· прибуток');
+  const lines=[...html.matchAll(/<span class="cit-line"><span class="cit-lv">(.*?)<\/span><\/span><\/span>/gu)].map(m=>m[1]);
+  expect(lines).toHaveLength(catalog.countries.length*3+2);
+  for(const line of lines){expect(line).not.toMatch(/cit-n|cit-cond|cit-yr|в ISA|після|щороку|оборот/u);}
+  expect(html).toContain('ISA');expect(html).toContain('після 6 міс.');
   expect(ui.renderCitizenship(catalog,state({view:'country',country:'PT'}),false,advice)).toContain('cit-tax-parts');
   expect(ui.renderCitizenship(catalog,state({view:'compare',compare:['PT','IT']}),false,advice)).toContain('cit-tax-parts');
   const cases:Record<string,string>={'прибуток':'','прибуток після пільг':'','прибуток; штат окремо':'','66% обороту / весь оборот*':'66% обороту','67% обороту мінус внески':'67% обороту','оборот − витрати* − внески':'оборот − витрати','55% обороту − пільга':'55% обороту','фіксоване місячне пасмо':'фікс. платіж','фіксована база класу':'фікс. база','дохід / чисті активи':'дохід','20% обороту до €60k*':'20% обороту до €60k'};
@@ -260,5 +263,27 @@ describe('CIT-28–31 independent dimensions and grouped investments',()=>{
   const family=html.split('id="cit-family-IE"')[1].split('</td>')[0];
   expect(family).toContain('Після 20 страхових років');expect(family).toContain('Соціальний захист');
   expect(family).not.toContain('Освіта для дітей');expect(family).not.toContain('HSE');
+ });
+});
+
+describe('CIT-40–42 personal tax, culture and climate rendering',()=>{
+ const ids=['passport','tax','career','family','health','education','safety','invest','sea','city','culture'];
+ const weights=[.14,.25,.105,.07,.07,.07,.07,.07,.056,.049,.05];
+ const personal:CitizenshipAdvice={version:2,updatedAt:'2026-10-23',profile:[],notes:{},criteria:ids.map((id,i)=>({id,title:id==='sea'?'Клімат':id==='culture'?'Культура':id==='tax'?'Податки':id,short:id==='sea'?'Клімат':id,weight:weights[i],basis:'Synthetic basis',uses:[]})),scores:Object.fromEntries(codes.map(c=>[c,Object.fromEntries(ids.map(id=>[id,{score:5,why:'Synthetic'}]))])),taxScenario:{annualIncomeEur:50000,periodStart:'2025-01-01',periodEnd:'2025-12-31',observedAt:'2026-10-23',source:'Synthetic receipts'}};
+ it('shows eleven criteria and exact decimal weights with accessible effective-rate details',()=>{
+  const html=ui.renderCitizenship(catalog,state(),false,personal);
+  expect((html.match(/data-cit-sort="r-/gu)??[]).length).toBe(11);
+  expect(html).toContain('10,5%');expect(html).toContain('5,6%');expect(html).toContain('4,9%');
+  for(const code of codes)expect(html).toContain(`id="cit-self-rate-${code}"`);
+  const triggers=[...html.matchAll(/popovertarget="cit-self-rate-[A-Z]{2}" aria-label="[^"]*" title="[^"]*">(.*?)<\/button>/gu)].map(m=>m[1].replace(/<[^>]*>/gu,''));
+  expect(triggers).toHaveLength(30);expect(triggers.every(v=>/^≈\d+,\d(?:–\d+,\d)?%$/u.test(v))).toBe(true);
+  expect(html).toContain('≈20,7%');expect(html).toContain('Клімат');expect(html).toContain('Культура');
+ });
+ it('uses the same personal rates and provenance on comparison and country pages',()=>{
+  for(const s of [state({view:'country',country:'IE'}),state({view:'compare',compare:['IE','NL','GB','HR'],open:['self']})]){
+   const html=ui.renderCitizenship(catalog,s,false,personal);
+   expect(html).toContain('≈20,7%');expect(html).toContain('Synthetic receipts');expect(html).toContain('2025');expect(html).toContain('USC:');
+  }
+  expect(ui.renderCitizenship(catalog,state({view:'country',country:'DE'}),false,personal)).toContain('стандартна DRV');
  });
 });

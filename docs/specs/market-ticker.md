@@ -15,4 +15,17 @@ Offline GET `/api/period` returns cached quotes. The existing session/Origin/CSR
 ## Verification
 CRY-04 correction (2026-10-12): the crypto part reports success only after validated quotes are appended to the existing SQLCipher journal behind a verified native backup gate. Offline valuation reads use saved cutoff-eligible prices across reload, restart and subsequent days, independently of this informational ticker's public file. Original NAV, quantities, bank evidence, report and overlay bytes remain unchanged; earlier quote history is retained. Backup or storage failure keeps the prior saved valuation. No schema migration or generic SQL permission change.
 
+Refresh days in capital history (owner, 2026-10-23: «Історія капіталу має прогалину… коли я оновлюю то не оновлюється графік», then «зроби обидва, дозаповни і прискор»; [MW-054](../decisions.md)):
+- **Refresh days.** Each UTC day with a saved crypto quote is a capital history point valued at that day's latest saved quote. Banks and cash carry from the latest observation, as on NEAR price days.
+- **Daily closes.**
+  - A refresh also saves the public Binance daily closes (complete UTC candles, NEARUSDT/ETHUSDT/EURUSDT) for days missing between the last daily price and yesterday. The last daily price is the NEAR ledger's, or else the first saved refresh.
+  - Each such day becomes a point valued at its close, priced at the day's last millisecond. NEAR quantities carry from the ledger, as for today's point.
+  - The request runs only when a day is missing. If it fails, the refresh still succeeds and those days stay dashed.
+  - Closes value history days only; current capital and details keep the refreshed quote.
+- **Ledger precedence.** Quotes and closes from before the current NEAR ledger capture give way to its daily prices.
+- **Days without evidence.** A day without any evidence gets no point and stays dashed on the chart (UIP-02).
+- **Fast redraw.** The server keeps the bank base of capital history. After a refresh whose transaction saved only quotes or closes, history revalues from the first affected day, with the same result as a full rebuild. Any other change rebuilds.
+- **Page update.** A refresh shows the current figures as soon as the period is read. Capital history and investment analytics are polled without a blocking request and drawn when ready, and the busy control stays until then.
+- **Failed reload.** If the chart reload fails, the previous charts stay and the notice asks for a page reload.
+
 Synthetic tests cover fixed requests and privacy, missing/invalid/oversized/future/wrong-symbol data, exact change calculation, partial failures, coalescing and persisted readback, protected refresh and financial invariance. Browser acceptance covers top placement, all 11 instruments, animated motion, refresh as the only button, no visible market label or standalone date, hover/focus pause, reduced motion, keyboard/manual scrolling, 320/390 and desktop widths, no duplicate accessibility announcements, navigation and forms. Stage completion includes asset identity, health and restart recovery. Chart heading is consistently “Заощадження”; calculations remain unchanged.

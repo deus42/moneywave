@@ -11,11 +11,11 @@ import { fileURLToPath } from 'node:url';
 import { resolve,join,dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import {PublicIndexQuotes} from './public-index-quotes.ts';
-import { PublicCryptoQuotes } from './crypto-market-quotes.ts';
+import { PublicCryptoCloses,PublicCryptoQuotes } from './crypto-market-quotes.ts';
 import { PublicFxQuotes } from './public-fx-quotes.ts';
 
 export function allowedCryptoCommand(message){
-  return ['investmentReferencesRead','brokerTradesRead','citizenshipAdviceRead','cryptoQuotesRead','cryptoQuotesRefresh','cryptoRefreshBackup','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
+  return ['investmentReferencesRead','brokerTradesRead','citizenshipAdviceRead','cryptoQuotesRead','cryptoQuotesRefresh','cryptoClosesRefresh','cryptoRefreshBackup','fxQuotesRead','fxQuotesRefresh','indexQuotesRead','indexQuotesRefresh'].includes(message.method)&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
 }
 
 export function allowedStatementCommand(message){
@@ -41,7 +41,7 @@ function run(file,args){return new Promise((resolve,reject)=>{
 export async function supervise(config){
   const references=new PublicInvestmentReferences(resolve(config.dataRoot,'public-investment-references.json'));
   const advice=new LocalCitizenshipAdvice(resolve(config.dataRoot,'citizenship-advice.json'));
-  const quotes=new PublicCryptoQuotes(resolve(config.dataRoot,'public-crypto-quotes.json'));
+  const quotes=new PublicCryptoQuotes(resolve(config.dataRoot,'public-crypto-quotes.json')),closes=new PublicCryptoCloses();
   const indexQuotes=new PublicIndexQuotes(resolve(config.dataRoot,'public-index-quotes.json'));
   const fxQuotes=new PublicFxQuotes(resolve(config.dataRoot,'public-fx-quotes.json'));
   const sqlite=createRequire(import.meta.url)(config.driverEntry);
@@ -158,7 +158,7 @@ export async function supervise(config){
             }
             // Fixed local source reads and public quote work never open a write transaction.
             // brokerTrades reads the private hash-bound PDF; public sources receive no financial payload.
-            const source=message.method==='investmentReferencesRead'?references:message.method==='citizenshipAdviceRead'?advice:message.method==='brokerTradesRead'?brokerTrades:message.method.startsWith('index')?indexQuotes:message.method.startsWith('fx')?fxQuotes:quotes;
+            const source=message.method==='investmentReferencesRead'?references:message.method==='citizenshipAdviceRead'?advice:message.method==='brokerTradesRead'?brokerTrades:message.method.startsWith('index')?indexQuotes:message.method.startsWith('fx')?fxQuotes:message.method.startsWith('cryptoCloses')?closes:quotes;
             void source[message.method.endsWith('Read')?'read':'refresh']().then(value=>send({id:message.id,value}),()=>send({id:message.id,error:'PUBLIC_QUOTES_UNAVAILABLE'}));
             continue;
           }

@@ -1,6 +1,6 @@
 import {validateOperationSplits} from './operation-splits';
 import { createHash } from 'node:crypto';
-import {validCryptoQuotes,type CryptoQuotes} from '../../../scripts/crypto-market-quotes';
+import {validCryptoCloses,validCryptoQuotes,type CryptoCloses,type CryptoQuotes} from '../../../scripts/crypto-market-quotes';
 import {cryptoHistorySchema} from './crypto-history';
 import {validateInvestmentBinding} from './investments';
 import type { EncryptedDatabase } from '@/server/db/database';
@@ -61,31 +61,46 @@ export class WorkspaceStore {
       return quote;
     });
   }
-  /** Existing encrypted journal, verified backup first, with source/report/overlay bytes preserved. */
-  saveCryptoQuotes(input:CryptoQuotes,backup:()=>Promise<void>):Promise<{revision:number;previousRevision:number}> {
-    const payload=JSON.stringify(input);
+  /** Saved public daily closes for days that no owner refresh covered (capital history backfill). */
+  async cryptoCloses():Promise<CryptoCloses[]> {
+    const rows=await this.db.all<{after_json:string}>(`SELECT after_json FROM workspace_history WHERE action='crypto_daily_close' ORDER BY revision DESC`);
+    return rows.map(row=>{
+      const closes:unknown=JSON.parse(row.after_json);
+      if(!validCryptoCloses(closes,this.now()))throw new Error('CRYPTO_CLOSES_INVALID');
+      return closes;
+    });
+  }
+  /** Existing encrypted journal, verified backup first, with source/report/overlay bytes preserved. Daily closes, when
+      given, join the same backup and transaction; `versions` are the store stamps around that transaction. */
+  saveCryptoQuotes(input:CryptoQuotes,backup:()=>Promise<void>,closes:CryptoCloses|null=null):Promise<{revision:number;previousRevision:number;versions?:{before:string;after:string}}> {
+    const payload=JSON.stringify(input),closesPayload=closes?JSON.stringify(closes):null;
     const pending=this.#queue.then(async()=>{
       const quote:unknown=JSON.parse(payload);
       if(!validCryptoQuotes(quote,this.now()))throw new Error('CRYPTO_QUOTES_INVALID');
+      if(closesPayload&&!validCryptoCloses(JSON.parse(closesPayload),this.now()))throw new Error('CRYPTO_CLOSES_INVALID');
       const prior=(await this.cryptoQuotes())[0];
       if(prior&&quote.capturedAt<=prior.capturedAt){
         if(JSON.stringify(quote)!==JSON.stringify(prior))throw new Error('CRYPTO_QUOTES_CONFLICT');
-        const revision=await this.revision();return {revision,previousRevision:revision};
+        if(!closesPayload){const revision=await this.revision();return {revision,previousRevision:revision};}
       }
       await backup();
       return this.db.transaction(async()=>{
         // Another native connection may have saved the same quote while our backup was verifying.
-        const latest=(await this.cryptoQuotes())[0];
-        if(latest&&quote.capturedAt<=latest.capturedAt){
-          if(JSON.stringify(quote)!==JSON.stringify(latest))throw new Error('CRYPTO_QUOTES_CONFLICT');
-          const revision=await this.revision();return {revision,previousRevision:revision};
-        }
-        const previousRevision=await this.revision(),revision=previousRevision+1;
-        await this.db.run('INSERT INTO workspace_history(revision,action,before_json,after_json) VALUES(?,?,?,?)',[revision,'crypto_quote_refresh','{}',payload]);
+        const latest=(await this.cryptoQuotes())[0],newQuote=!latest||quote.capturedAt>latest.capturedAt;
+        if(!newQuote&&JSON.stringify(quote)!==JSON.stringify(latest))throw new Error('CRYPTO_QUOTES_CONFLICT');
+        if(!newQuote&&!closesPayload){const revision=await this.revision();return {revision,previousRevision:revision};}
+        const before=await this.version(),previousRevision=await this.revision(),entries:Array<[string,string]>=[];
+        if(newQuote)entries.push(['crypto_quote_refresh',payload]);
+        if(closesPayload)entries.push(['crypto_daily_close',closesPayload]);
+        for(const [offset,[action,json]] of entries.entries())await this.db.run('INSERT INTO workspace_history(revision,action,before_json,after_json) VALUES(?,?,?,?)',[previousRevision+offset+1,action,'{}',json]);
+        const revision=previousRevision+entries.length;
         await this.db.run('UPDATE workspace_state SET revision=? WHERE id=1',[revision]);
-        const saved=await this.db.get<{after_json:string}>('SELECT after_json FROM workspace_history WHERE revision=? AND action=?',[revision,'crypto_quote_refresh']);
-        if(saved?.after_json!==payload||await this.revision()!==revision)throw new Error('CRYPTO_QUOTES_READBACK_FAILED');
-        return {revision,previousRevision};
+        for(const [offset,[action,json]] of entries.entries()){
+          const saved=await this.db.get<{after_json:string}>('SELECT after_json FROM workspace_history WHERE revision=? AND action=?',[previousRevision+offset+1,action]);
+          if(saved?.after_json!==json)throw new Error('CRYPTO_QUOTES_READBACK_FAILED');
+        }
+        if(await this.revision()!==revision)throw new Error('CRYPTO_QUOTES_READBACK_FAILED');
+        return {revision,previousRevision,versions:{before,after:await this.version()}};
       });
     });
     this.#queue=pending.catch(()=>undefined);
@@ -233,7 +248,7 @@ export class WorkspaceStore {
       let next;
       if (mutation.action === 'undo') {
         const previous = await this.db.get<{before_json:string;action:string}>('SELECT before_json,action FROM workspace_history WHERE revision=?',[current.revision]);
-        if (!previous || ['undo','report_refresh','statementUpload','statementProcess','crypto_quote_refresh'].includes(previous.action)) throw new Error('NOTHING_TO_UNDO');
+        if (!previous || ['undo','report_refresh','statementUpload','statementProcess','crypto_quote_refresh','crypto_daily_close'].includes(previous.action)) throw new Error('NOTHING_TO_UNDO');
         next = stateSchema.parse(JSON.parse(previous.before_json));
         if(!CASH_ACTIONS.includes(previous.action))for(const field of CASH_FIELDS)Object.assign(next,{[field]:current.state[field]});
       } else if(mutation.action==='cashExpense'){

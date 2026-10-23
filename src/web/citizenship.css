@@ -311,6 +311,10 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 .cit-m .cit-col-r-health{width:69px}.cit-m .cit-col-r-invest{width:66px}.cit-m .cit-col-r-sea{width:60px}
 .cit-m thead th.cit-rh{padding-inline:3px}
 .cit-m .cit-col-years{width:50px}.cit-m .cit-col-dual{width:80px}.cit-m .cit-col-lang{width:74px}.cit-m .cit-col-free{width:128px}
-.cit-m .cit-col-pit{width:72px}.cit-m .cit-col-self{width:156px}.cit-m :is(.cit-col-etf,.cit-col-crypto){width:112px}.cit-m .cit-col-en{width:106px}
+.cit-m .cit-col-pit{width:72px}.cit-m .cit-col-self{width:96px}.cit-m :is(.cit-col-etf,.cit-col-crypto){width:88px}.cit-m .cit-col-en{width:106px}
+.cit-m td.cit-tax-self{font-size:12px}.cit-m td.cit-tax-self>.cit-score-trigger{text-align:left;color:var(--mw-ink,#111a18)}
 .cit-m td:not(.cit-rc){padding-inline:6px}
 .cit-m td:first-child{padding-left:12px}
+
+/* CIT-40: new criteria retain the existing content-width table geometry. */
+.cit-m .cit-col-r-tax{width:66px}.cit-m .cit-col-r-culture{width:72px}

@@ -19,13 +19,13 @@ describe('capital history cache (synthetic only)',()=>{
  let root:string,db:EncryptedDatabase,store:WorkspaceStore,day:string,runs:number,fail:boolean;
  const servers:Server[]=[];
  const now=()=>new Date(`${day}T12:00:00Z`);
- async function start(extra:{warmCapitalHistoryAfterMs?:number}={}){
+ async function start(extra:{warmCapitalHistoryAfterMs?:number}={},pause?:Promise<void>){
   const centers=new FinanceCenters(db,now);
-  const counted={capital:centers.capital.bind(centers),capitalHistory:(...args:Parameters<FinanceCenters['capitalHistory']>)=>{runs++;if(fail)return Promise.reject(new Error('SYNTHETIC_FAILURE'));return centers.capitalHistory(...args);}};
+  const counted={capital:centers.capital.bind(centers),capitalHistory:async(...args:Parameters<FinanceCenters['capitalHistory']>)=>{runs++;if(fail)throw new Error('SYNTHETIC_FAILURE');await pause;return centers.capitalHistory(...args);}};
   const server=createWorkspaceServer({store,centers:counted,now,staticDirectory:resolve('src/web'),sourceCurrent:true,...extra});servers.push(server);
   await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));const address=server.address();if(!address||typeof address==='string')throw new Error('NO_ADDRESS');
   const origin=`http://127.0.0.1:${address.port}`,Cookie=(await fetch(origin)).headers.get('set-cookie')!.split(';')[0];
-  return {history:async()=>{const response=await fetch(origin+'/api/capital-history',{headers:{Cookie}});return {status:response.status,points:response.ok?await response.json() as Point[]:[]};}};
+  return {history:async(poll=false)=>{const response=await fetch(origin+'/api/capital-history'+(poll?'?wait=0':''),{headers:{Cookie}});return {status:response.status,points:response.ok?await response.json() as Point[]:[]};}};
  }
  beforeEach(async()=>{
   day='2090-03-12';runs=0;fail=false;
@@ -63,6 +63,18 @@ describe('capital history cache (synthetic only)',()=>{
   expect((await history()).status).toBe(400);
   fail=false;
   expect((await history()).status).toBe(200);expect(runs).toBe(2);
+ });
+ it('polls one cold history without holding open a response',async()=>{
+  let release!:()=>void;const pause=new Promise<void>(done=>{release=done;}),{history}=await start({},pause);
+  expect((await history(true)).status).toBe(202);expect((await history(true)).status).toBe(202);
+  await vi.waitFor(()=>expect(runs).toBe(1));release();
+  await vi.waitFor(async()=>expect((await history(true)).status).toBe(200));expect(runs).toBe(1);
+ });
+ it('rejects mixed-version history if evidence changes during a cold computation',async()=>{
+  let release!:()=>void;const pause=new Promise<void>(done=>{release=done;}),{history}=await start({},pause);
+  const pending=history();await vi.waitFor(()=>expect(runs).toBe(1));
+  await db.run("UPDATE cash_opening_balances SET balance_minor=12000 WHERE account_id='synthetic-cash'");release();
+  expect((await pending).status).toBe(400);expect((await history()).points.at(-1)?.knownMinor).toBe('12000');expect(runs).toBe(2);
  });
  it('warms the cache when the server starts listening, so the first read reuses it',async()=>{
   const {history}=await start({warmCapitalHistoryAfterMs:0});

@@ -80,7 +80,7 @@ These are logical contracts, not a request for new database tables. Current work
 
 ### CIT — Citizenship and relocation research
 
-[Citizenship research](specs/citizenship.md) defines CIT-01–39: the authorized
+[Citizenship research](specs/citizenship.md) defines CIT-01–42: the authorized
 29-country public research catalog and protected read-only chapter with a
 short-value matrix, country pages, comparison preserving full conditions, source
 status and restorable navigation, plus private local ratings and separate entry
@@ -96,6 +96,11 @@ inputs never enter the catalog, advice, URLs, persistent storage or financial DB
 CIT-37–38 removes the tab strips: one overview toolbar with inline filters,
 comparison and rating settings as pages, and a diverging score colour scale.
 CIT-39 shows the public market ticker there from a quotes-only endpoint.
+CIT-40–44 adds tax (25%) and culture (5%) priorities, a private observed-income
+self-employment estimate for all 29 countries with explicit assumptions and
+percentage-only cells (details on hover/click), and the broader climate
+criterion. This is a bounded private-scenario exception to financial independence;
+page reads still do not query the ledger.
 
 ### ING — Acquire and normalize evidence
 
@@ -137,13 +142,13 @@ The Waves card of the overview (OVR-05) retains the source disclosure contract i
 - **CAP-03:** The period determines the capital cutoff: selected month/year/range end capped at today; full-history and current trailing-month views resolve to the current date. Do not include later observations in historical capital. Current cash-entry hints may use the separately returned current capital and must be labelled accordingly.
 - **CAP-04:** Manual monthly observations become eligible at the explicit month-end boundary. Known subsequent cash movements are applied with respect to the relevant balance anchor. Never subtract a manual expense again when a later balance already includes it. Missing/conflicting accounts and rates keep the subtotal explicitly partial.
 - **CAP-05:** Capital history retains completed month-end points and includes one current as-of point when bank/cash, broker or crypto positions exist. Its account/cash, broker and crypto subtotals must match current capital, including cash corrections and missing/unpriced counts. An unfinished current month is explicitly labelled in charts and tooltips; its date is the valuation cutoff, not a new source observation. Do not duplicate a month-end point, include the current point in past selections, invent an empty portfolio point, write snapshots or fetch external prices on reads. Original historical values and source observation dates remain unchanged.
-
 - **CAP-06:** Statements with day-precision timestamps can show several balances at the same moment. The day's balance is the end of its operation chain (each balance equals the previous one plus its operation) when every balance is linked to its operation and exactly one chain end exists; otherwise the position stays a conflict. Owner request 2026-10-13: Revolut had no October valuation for this reason.
+
 ### BRK — Brokerage and combined net worth
 
 [Brokerage observations and combined net worth](specs/brokerage-net-worth.md) defines BRK-01–05: sourced historical IBKR NAV/statistics, independently dated owner cash confirmations and combined asset history. Full broker transaction accounting remains deferred.
 
-[Investments workspace](specs/investments.md) defines IPF-01–08: a dedicated portfolio/history page with mutually exclusive total/composition chart views, bounded source performance, and an encrypted owner investment journal with allocation intent, staking intent and dated reserve goals. Plans and thesis mentions never create holdings or trades.
+[Investments workspace](specs/investments.md) defines IPF-01–08: a dedicated portfolio/history page with mutually exclusive total/composition chart views, bounded source performance, and an encrypted owner investment journal with allocation intent, staking intent and dated reserve goals. Plans and thesis mentions never create holdings or trades. [IPF-13](specs/investments.md#ipf-13--progressive-recoverable-loading-2026-10-23) defines progressive analytics loading, bounded read retries and in-place recovery.
 
 ### CRY — Captured crypto and historical estimates
 

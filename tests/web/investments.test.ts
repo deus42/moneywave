@@ -13,6 +13,12 @@ const money=(value:string)=>`€${(Number(value)/100).toFixed(2)}`,date=(v:strin
 const options={money,date,hasHistory:true};
 
 describe('investment presentation',()=>{
+ it('offers history recovery inside the portfolio instead of leaving a blank chart',()=>{
+  const capital={asOf:'2090-03-04',positions:[],crypto:[]};
+  const failed=page.renderInvestments({broker:null,near:null},capital,{...options,hasHistory:false,historyState:'failed'});
+  expect(failed).toContain('data-action="retryCapitalHistory"');expect(failed).not.toContain('Завантаження історії');
+  expect(page.renderInvestments({},capital,{...options,hasHistory:false,historyState:'loading'})).toContain('Завантаження історії');
+ });
  it('removes standalone reserve cards while retaining a cash-chart surface',()=>{
   const journal={recordedAt:'2090-03-04',strategy:{trigger:'SYN',core:'SYN',coreNote:'SYN',horizonMinYears:7,horizonMaxYears:12,satellite:'SYN',satelliteNote:'SYN'},convictions:[],cases:[],insights:[],goals:[{id:'synthetic-goal',title:'SYNTHETIC target',targetMonth:'2091-11',currency:'EUR',targetMinor:1234567,note:'SYNTHETIC'}]};
   const html=page.renderInvestments({journal},{asOf:'2090-03-04',positions:[],crypto:[]},options);

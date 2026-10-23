@@ -64,7 +64,8 @@ export function capitalPeaks(points,series){
     Month-end history, its switch to daily points and sparse samples stay solid (design pass, 2026-10-23). */
 export function capitalGaps(times){
  const day=864e5,steps=times.slice(1).map((t,i)=>t-times[i]),gaps=new Set();
- steps.forEach((step,i)=>{const prev=steps[i-1],next=steps[i+1];if(step>4*day&&prev!==undefined&&prev<=2*day&&(next===undefined||step>3*next))gaps.add(i+1);});
+ // A step over 4 days after daily points, or after another gap, is a gap, unless month-end history resumes after it.
+ steps.forEach((step,i)=>{const prev=steps[i-1],next=steps[i+1];if(step>4*day&&prev!==undefined&&(prev<=2*day||gaps.has(i))&&(next===undefined||next<25*day||step>3*next))gaps.add(i+1);});
  return gaps;
 }
 export function compactEuro(value){

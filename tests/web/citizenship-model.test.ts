@@ -13,7 +13,7 @@ type Rank={min:number;max:number};
 type Robust={rows:(Decision&{rank:Rank;weightRange:Rank;scoreRange:Rank;stableTop3:boolean})[];excluded:Decision[];weightCases:number;scoreCases:number;budgetCases:number};
 type Quote={city:string;currency:string;amount:number;date:string};
 const catalog=JSON.parse(JSON.stringify(citizenshipCatalog));
-const sources=['citizenship-model.js','citizenship-model-ui.js','citizenship.js'].map(file=>readFileSync('src/web/'+file,'utf8').replace(/^import .*;$/gmu,'').replaceAll('export function ','function ').replaceAll('export const ','const ')).join('\n');
+const sources=['citizenship-tax.js','citizenship-model.js','citizenship-model-ui.js','citizenship.js'].map(file=>readFileSync('src/web/'+file,'utf8').replace(/^import .*;$/gmu,'').replaceAll('export function ','function ').replaceAll('export const ','const ')).join('\n');
 const model=runInNewContext(sources+';({decisionGates,exactQualityScore,budgetScenario,purchasingScore,scenarioNumber,marketRent,rentInEuro,decisionRows,rankingRobustness,renderCitizenship,sortCitizenshipCountries,scoreScales})') as {
  decisionGates:(country:CountryResearch,advice:CitizenshipAdvice|null,state:State)=>Gate;
  exactQualityScore:(advice:CitizenshipAdvice|null,code:string)=>number|null;

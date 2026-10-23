@@ -84,12 +84,20 @@ Status: steps 2–3 (released together with the Overview and Budget composition,
 - Colours: cash/brand `#0b7a5f`, IBKR `#d4651f`, crypto `#6450cf`, negative `#b4381f`, neutral `#8d9a97`. Hidden amounts render as `****` on axes, labels and tooltips.
 - The Investments charts (cash and NEAR) follow these rules (released 2026-10-06).
 - Days missing from a daily history break the line. A dashed segment of the same colour joins the two known points, without a tooltip; month-end history stays solid (2026-10-23).
+  - Sparse refresh days after a daily history keep every missing stretch dashed, for example 30 Sep → 12 Oct → 19 Oct. Consecutive refresh days are solid. Once a refresh saves the daily closes, those days are points and the line is solid ([CRY-04 refresh days](market-ticker.md)).
 
 **Investments cards** carry the same hairline ring (released with the NEAR card work on 2026-10-06); their composition stays as it is.
 
 **Page width** (2026-10-23): every chapter uses the same 1336 px page, and the statements page no longer narrows to 1040 px. Громадянство is the exception: its 20-column table keeps a wide page (up to 1920 px). A table wider than its card scales down as a whole to fit, so there is no horizontal scroller (owner: «прибери горизонтальний скролер»); below 70 % (tablets) the card scrolls. The citizenship header icon shows on phones only.
 
-**Card rows** (2026-10-23): cards side by side keep their own height, so a short card never shows a stretched blank bottom (Overview «Рахунки»/«Дохід», Cash, the Investments pair).
+**Card rows** (2026-10-23): cards side by side keep their own height, so a short card never shows a stretched blank bottom (Overview «Рахунки»/«Дохід», Cash).
+
+The Investments pair «Гроші · рахунки та готівка» and «NEAR · результат» is the exception (owner: «пофіксай лейаут рівність блоків»). From 960 px the two cards share one row grid of head, figures, key, chart and details:
+- Both cards are equally tall.
+- The figures go two per row in both cards.
+- The key, the plot and the x-axis are on the same lines.
+- Opening the NEAR details lengthens only the NEAR card.
+- Below 960 px the cards stack as before.
 
 **Acceptance:** UIN-01/02 acceptance with these tokens; no element keeps a shadow, gradient or blur (floating panels and sheets keep a soft elevation); 1440/1100/390 without overflow or console error.
 

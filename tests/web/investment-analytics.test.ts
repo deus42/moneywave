@@ -78,5 +78,6 @@ describe('one cash chart: inflation, the same euros in the S&P 500 and the proje
   expect(api.cashAnalysisHtml({journal:{goals:goal},comparisons:{cash:{points:lossPoints,through:'2090-02-28',alternatives,projection:planned}}},{bankNetMinor:'1'},options)).toContain('<span>Ціль при €20/міс</span><strong>≈ 03.2091</strong>');
   const done={...projection,goals:[{...projection.goals[0]!,requiredMonthlyMinor:'0'}]};expect(api.cashAnalysisHtml({journal:{goals:goal},comparisons:{cash:{points:lossPoints,through:'2090-02-28',alternatives,projection:done}}},{bankNetMinor:'1'},options)).toContain('<span>Ціль</span><strong>досягнута</strong>');expect(html.match(/data-investment-analysis=/gu)).toHaveLength(1);
   expect(api.cashAnalysisHtml({cashPending:true,comparisons:{cash:null}},{bankNetMinor:'1'},options)).toContain('Завантаження');
+  const failed=api.cashAnalysisHtml({cashError:true,comparisons:{cash:null}},{bankNetMinor:'1'},options);expect(failed).toContain('data-action="retryInvestmentCash"');expect(failed).not.toContain('бракує довідника');
  });
 });

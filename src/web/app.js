@@ -166,11 +166,26 @@ window.addEventListener('resize',syncPanelTop);
 phoneLayout.addEventListener('change',syncPanelInert);
 function goBack(){if(navigation.canBack())navigation.back();else if(activePanel?.type==='row')close();else navigate({page:page==='transactions'?'budget':'overview',category:'',query:''});}
 
-async function api(path,body) {
-  const response = await fetch(path,body ? {method:'POST',headers:{'Content-Type':'application/json','X-Moneywave-Csrf':workspace.csrf},body:JSON.stringify(body)} : {});
+async function api(path,body,options={}) {
+  const response = await fetch(path,body ? {method:'POST',headers:{'Content-Type':'application/json','X-Moneywave-Csrf':workspace.csrf},body:JSON.stringify(body)} : options);
   const value = await response.json();
   if(!response.ok) throw new Error(value.error ?? 'REQUEST_FAILED');
   return value;
+}
+// Only read-only analytics are retried. Each attempt also bounds response-body reads on a stalled connection.
+async function readAnalytics(path){
+ const deadline=Date.now()+300000,url=path+(path.includes('?')?'&':'?')+'wait=0';
+ for(let attempt=0;;){
+  if(Date.now()>=deadline)throw new Error('ANALYTICS_TIMEOUT');
+  let value;
+  try{value=await api(url,undefined,{signal:window.AbortSignal.timeout(30000)});}
+  catch(error){
+   if(attempt===2||['SESSION_REQUIRED','REQUEST_DENIED','CHANGE_DENIED'].includes(error.message))throw error;
+   await new Promise(resolve=>setTimeout(resolve,750*(++attempt)));continue;
+  }
+  if(!value?.pending)return value;
+  await new Promise(resolve=>setTimeout(resolve,1000));
+ }
 }
 function formError(error){const el=$('#form-error');if(el){el.hidden=false;el.textContent=({SPLIT_TOTAL_MISMATCH:'Сума частин має точно дорівнювати списанню.',SPLIT_PARENT_ALREADY_LINKED:'Спочатку прибери прив’язку повного списання до покупки чи події.',SPLIT_PURCHASE_INVALID:'Частину витрат можна прив’язати лише до наявної покупки без ручної оплати. Прибери прив’язку перед видаленням покупки.',SPLIT_REQUIRES_UNLINKED_EXPENSE:'Розподіл доступний для витрати без пов’язаних повернень.',SPLIT_REQUIRES_NATIVE_DEBIT:'Потрібна точна сума списання у валюті рахунку.',SPLIT_CURRENCY_MISMATCH:'Валюта розподілу має збігатися з валютою списання.',CASH_RATE_UNAVAILABLE:'Немає підтвердженого курсу EUR на цю дату. Витрату ще не збережено; введені дані залишилися у формі.',CASH_ACCOUNT_INVALID:'Готівковий рахунок недоступний. Обери інший.',CASH_BEFORE_OPENING:'Ця дата передує початку обліку вибраного рахунку.',FUTURE_CASH_EXPENSE:'Вкажи сьогоднішню або минулу дату.',CASH_EXPENSE_EXISTS:'Цю витрату вже збережено. Відкрий її в Операціях.',CASH_EXPENSE_NOT_FOUND:'Цю витрату вже видалено. Онови сторінку.',CASH_BALANCE_FUTURE:'Цей місяць ще не закінчився.',CASH_BALANCE_EXISTS:'Залишок за цей місяць уже внесено.',CASH_BALANCE_FROM_WORKBOOK:'Цей місяць уже є в таблиці.',CASH_BALANCE_NOT_FOUND:'Цей залишок уже видалено. Онови сторінку.',CASH_RECURRING_EUR_ONLY:'Щомісячні витрати поки лише для готівки в EUR.',CASH_RECURRING_END_INVALID:'Остання оплата не може бути раніше першої.',CASH_RECURRING_EXISTS:'Цю витрату вже збережено.',CASH_RECURRING_NOT_FOUND:'Цю витрату вже видалено. Онови сторінку.',CATEGORY_NAME_TAKEN:'Така назва вже є в іншої категорії. Обери іншу.',CATEGORY_NOT_FOUND:'Категорію більше не знайдено. Онови сторінку.',AMOUNT_INVALID:'Вкажи суму цифрами, наприклад 12,50.',AMOUNT_NOT_POSITIVE:'Вкажи суму, більшу за нуль.',MANUAL_PAYMENT_WITH_BANK_DEBIT:'Прибери ручну суму: вже обрано банківську оплату.',PAYMENT_LINK_LOCKED:'Це прив’язане джерело з таблиці. Зміни його зв’язок окремо, щоб не подвоїти витрати.',LINK_INELIGIBLE:'Для прив’язки обери підтверджену нерозподілену витрату або повернення.',PAYMENT_LINK_INVALID:'Оплата з таблиці пов’язана з банківським записом. Збережи його прив’язку, щоб уникнути дублювання.',PAYMENT_ID_DUPLICATE:'Ця оплата вже є в записі.',REVISION_CONFLICT:'Дані змінилися в іншому вікні. Онови сторінку й повтори правку.'})[error.message]??'Не вдалося зберегти. Перевір поля та спробуй ще раз.';}else failure(error);}
 function notice(message) { const n=$('#notice');n.textContent=message;n.hidden=false;n.className='toast';setTimeout(()=>n.hidden=true,4500); }
@@ -184,19 +199,23 @@ async function reload() { workspace=await api('/api/workspace');loadCapitalHisto
 let capitalHistoryRequest=0,capitalHistoryRenderPending=false,capitalHistoryState='loading';
 let investmentCashRequest=null;
 function loadInvestmentCash(){
- if(page!=='investments'||!investmentData?.cashPending||capitalHistoryState!=='ready'||investmentCashRequest)return;
- const data=investmentData,token=generation;
- investmentCashRequest=api(`/api/investments?period=${encodeURIComponent(period)}&cash=1`).then(next=>{
-  if(token!==generation||investmentData!==data)return;
+ if(page!=='investments'||!investmentData?.cashPending)return;
+ const data=investmentData,key=investmentPeriod;
+ if(investmentCashRequest?.data===data)return;
+ const request={data};investmentCashRequest=request;
+ request.promise=readAnalytics(`/api/investments?period=${encodeURIComponent(period)}&cash=1`).then(next=>{
+  // A cached chapter switch doesn't invalidate this selection; a new period or revision does.
+  if(investmentData!==data||investmentPeriod!==key)return;
   if(next.revision!==data.revision)throw new Error('DATA_CHANGED');
   investmentData=next;renderCapitalHistory();
- }).catch(()=>{if(investmentData===data){investmentData={...data,cashPending:false};renderCapitalHistory();}}).finally(()=>{investmentCashRequest=null;loadInvestmentCash();});
+ }).catch(()=>{if(investmentData===data&&investmentPeriod===key){investmentData={...data,cashPending:false,cashError:true};renderCapitalHistory();}}).finally(()=>{if(investmentCashRequest===request)investmentCashRequest=null;});
 }
-function renderCapitalHistory(){if(!view||!['overview','investments'].includes(page)||!detailPage.hidden)return;const y=window.scrollY;render();window.scrollTo(0,y);}
+function retryInvestmentCash(){if(!investmentData?.cashError)return;investmentData={...investmentData,cashPending:true,cashError:false};render();}
+function renderCapitalHistory(){if(!view||!['overview','investments'].includes(page)||!detailPage.hidden)return;if($('#period-popover')&&!$('#period-popover').hidden){capitalHistoryRenderPending=true;return;}const y=window.scrollY;render();window.scrollTo(0,y);}
 function loadCapitalHistory(){
  const token=++capitalHistoryRequest,before=capitalHistory;
  if(!capitalHistory.length)capitalHistoryState='loading';
- return api('/api/capital-history').then(points=>{
+ return readAnalytics('/api/capital-history').then(points=>{
   // A newer request, or a refresh that already replaced the history, wins.
   if(token!==capitalHistoryRequest||capitalHistory!==before)return;
   capitalHistory=points;capitalHistoryState='ready';
@@ -205,7 +224,7 @@ function loadCapitalHistory(){
  }).catch(error=>{
   if(token!==capitalHistoryRequest)return;
   // Without earlier points the overview offers a retry in place of the charts; elsewhere, or over stale charts, the notice explains.
-  if(!capitalHistory.length){capitalHistoryState='failed';renderCapitalHistory();}
+  capitalHistoryState='failed';renderCapitalHistory();
   if(capitalHistory.length||page!=='overview')failure(error);
  });
 }
@@ -269,11 +288,13 @@ async function selectPeriod(next) {
  if(!validPeriod(next))next='all';
  const token=++generation;$('#screen').setAttribute('aria-busy','true');$('#periods').classList.add('loading');
  try {
-  let current=workspace,result=await api(`/api/period?period=${encodeURIComponent(next)}`);
-  for(let attempt=0;result.revision!==current.revision&&attempt<2;attempt++){current=await api('/api/workspace');result=await api(`/api/period?period=${encodeURIComponent(next)}`);}
-  if(result.revision!==current.revision)throw new Error('DATA_CHANGED');
+  const investments=page==='investments';
+  const read=()=>Promise.all([api(`/api/period?period=${encodeURIComponent(next)}`),investments?readAnalytics(`/api/investments?period=${encodeURIComponent(next)}`):null]);
+  let current=workspace,[result,data]=await read();
+  for(let attempt=0;(result.revision!==current.revision||data&&data.revision!==current.revision)&&attempt<2;attempt++){current=await api('/api/workspace');[result,data]=await read();}
+  if(result.revision!==current.revision||data&&data.revision!==current.revision)throw new Error('DATA_CHANGED');
   if(token!==generation)return;
-  if(page==='investments'){const data=await api(`/api/investments?period=${encodeURIComponent(next)}${capitalHistoryState==='ready'?'&cash=1':''}`);if(data.revision!==current.revision)throw new Error('DATA_CHANGED');if(token!==generation)return;investmentData=data;investmentPeriod=`${next}|${current.revision}`;}
+  if(investments){investmentData=data;investmentPeriod=`${next}|${current.revision}`;}
   workspace=current;period=next;view=result;previous=result.comparison;
   if(token!==generation)return;
   render();
@@ -481,13 +502,21 @@ async function refreshCrypto(allRates=false){
   quotesUpdated=!allRates||result.fx==='updated'||result.crypto==='updated'||['updated','partial'].includes(result.indices);
   // Only our quote-only revision can advance an edited form's base; other concurrent edits still conflict.
   if(result.previousRevision===workspace.revision)workspace.revision=result.revision;
-  const selected=period,token=generation;
-  const [updated,chart,investments]=await Promise.all([api(`/api/period?period=${encodeURIComponent(selected)}`),api('/api/capital-history'),page==='investments'?api(`/api/investments?period=${encodeURIComponent(selected)}&cash=1`):null]);
-  capitalHistory=chart;capitalHistoryState='ready';
-  if(selected===period&&token===generation){
-   if(investments&&investments.revision===updated.revision){investmentData=investments;investmentPeriod=`${selected}|${investments.revision}`;}
+  const selected=period,token=generation,current=()=>selected===period&&token===generation;
+  // A new quote makes the server recompute capital history and investment analytics (about a minute on a real ledger):
+  // the current figures show as soon as they are read, the charts are polled and drawn when ready, the button spins until then.
+  const analytics=Promise.all([readAnalytics('/api/capital-history'),page==='investments'?readAnalytics(`/api/investments?period=${encodeURIComponent(selected)}&cash=1`):null]);
+  analytics.catch(()=>undefined);
+  const updated=await api(`/api/period?period=${encodeURIComponent(selected)}`);
+  if(current()){
    view={...view,capital:updated.capital,currentCapital:updated.currentCapital,cryptoQuoteTime:updated.cryptoQuoteTime,marketRates:updated.marketRates};
    render();if(activePanel?.type==='crypto')open('Крипто',cryptoBox());
+  }
+  const [chart,investments]=await analytics;
+  capitalHistory=chart;capitalHistoryState='ready';
+  if(current()){
+   if(investments&&investments.revision===updated.revision){investmentData=investments;investmentPeriod=`${selected}|${investments.revision}`;}
+   renderCapitalHistory();
   }
   const unavailable=allRates?[result.fx!=='updated'?'FX':null,result.crypto!=='updated'?'NEAR':null,result.indices!=='updated'?'індекси':null].filter(Boolean):[];
   notice(!allRates?'Курси криптовалют оновлено':!unavailable.length?'Курси та індекси оновлено':quotesUpdated?`Оновлено частково. Недоступні: ${unavailable.join(', ')}. Попередні котирування збережено.`:'Не вдалося оновити курси. Попередні котирування збережено.');
@@ -929,7 +958,7 @@ function render() {
  const investmentHistory=page==='investments'?withBenchmarks(investmentPoints(capitalHistory,period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,view.capital.asOf),investmentData?.comparisons):[];
  document.body.dataset.page=page;
  document.body.toggleAttribute('data-category-insights',page==='transactions'&&Boolean(category));
- $('#screen').innerHTML={overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1,benchmark:investmentHistory.some(p=>p.brokerSpxMinor!=null||p.nearSpxMinor!=null||p.bankSpxMinor!=null)}),budget,cash,accounts:renderAccountUpdates,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions,citizenship:()=>renderCitizenship(citizenshipData,citizenshipState,citizenshipError,citizenshipAdvice)}[page]();
+ $('#screen').innerHTML={overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1,historyState:capitalHistoryState,benchmark:investmentHistory.some(p=>p.brokerSpxMinor!=null||p.nearSpxMinor!=null||p.bankSpxMinor!=null)}),budget,cash,accounts:renderAccountUpdates,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions,citizenship:()=>renderCitizenship(citizenshipData,citizenshipState,citizenshipError,citizenshipAdvice)}[page]();
  const head=$('#screen .head, #screen .journey-head');$('#page-heading').replaceChildren(...(head?[head]:[]));
  if((!activePanel||sidePanel())&&head?.children.length>1){const actions=document.createElement('div');actions.className='page-actions';actions.append(...[...head.children].slice(1));head.append(actions);}
  $('.topbar').hidden=sidePanel()||!activePanel&&!(page==='transactions'&&category);
@@ -1435,8 +1464,8 @@ function renderBudgetYearComparison(){
 }
 async function showHistory() {
  const records=await api('/api/history');
- const labels={operationSplit:'Розподіл оплати',cashExpense:'Витрата готівкою',deleteCashExpense:'Видалення готівкової витрати',cashRecurring:'Щомісячна витрата готівкою',deleteCashRecurring:'Видалення щомісячної витрати',cashBalance:'Залишок готівки',deleteCashBalance:'Видалення залишку готівки',row:'Назва та категорія операції',categoryName:'Назва категорії',budget:'Бюджет категорії',budgetPeriods:'Періоди бюджету',collection:'Подія або покупка',deleteCollection:'Видалення запису',undo:'Скасування правки',report_refresh:'Оновлення фінансового звіту',statementUpload:'Збереження виписки',gift_category_split:'Подарунки — окрема категорія',wave_history_projection:'Оновлення історії хвиль',crypto_quote_refresh:'Оновлення криптооцінки'};
- open('Історія правок',`<p class="quiet">Виписки ${date(workspace.statementCoverage.start)}–${date(workspace.statementCoverage.end)}</p>${records[0]&&!['undo','report_refresh','statementUpload','crypto_quote_refresh'].includes(records[0].action)?'<button class="button outline" data-action="undo">Скасувати останню</button>':''}${records.map(r=>`<div class="line"><span title="${esc(r.action)}">${esc(labels[r.action]??'Службове оновлення даних')}<small class="subline display-block">${new Date(r.createdAt).toLocaleString('uk-UA')}</small></span><b>v${r.revision}</b></div>`).join('')||'<p class="empty">Правок немає</p>'}`);
+ const labels={operationSplit:'Розподіл оплати',cashExpense:'Витрата готівкою',deleteCashExpense:'Видалення готівкової витрати',cashRecurring:'Щомісячна витрата готівкою',deleteCashRecurring:'Видалення щомісячної витрати',cashBalance:'Залишок готівки',deleteCashBalance:'Видалення залишку готівки',row:'Назва та категорія операції',categoryName:'Назва категорії',budget:'Бюджет категорії',budgetPeriods:'Періоди бюджету',collection:'Подія або покупка',deleteCollection:'Видалення запису',undo:'Скасування правки',report_refresh:'Оновлення фінансового звіту',statementUpload:'Збереження виписки',gift_category_split:'Подарунки — окрема категорія',wave_history_projection:'Оновлення історії хвиль',crypto_quote_refresh:'Оновлення криптооцінки',crypto_daily_close:'Денні ціни криптовалют'};
+ open('Історія правок',`<p class="quiet">Виписки ${date(workspace.statementCoverage.start)}–${date(workspace.statementCoverage.end)}</p>${records[0]&&!['undo','report_refresh','statementUpload','crypto_quote_refresh','crypto_daily_close'].includes(records[0].action)?'<button class="button outline" data-action="undo">Скасувати останню</button>':''}${records.map(r=>`<div class="line"><span title="${esc(r.action)}">${esc(labels[r.action]??'Службове оновлення даних')}<small class="subline display-block">${new Date(r.createdAt).toLocaleString('uk-UA')}</small></span><b>v${r.revision}</b></div>`).join('')||'<p class="empty">Правок немає</p>'}`);
 }
 function tripPrintReport() {
  const selected=selectedCollections('trip').sort((a,b)=>a.start.localeCompare(b.start));
@@ -1520,7 +1549,7 @@ document.addEventListener('click',async event=>{
  if(b.dataset.nearPage){nearLedgerPage=Math.max(0,nearLedgerPage+Number(b.dataset.nearPage));open('Крипто',cryptoBox());return;}
  if(b.dataset.provider){showPanel({type:'accounts',provider:b.dataset.provider});return;}
  if(b.dataset.delete){await mutate({action:'deleteCollection',id:b.dataset.delete});return;}
- const actions={transactionFilters:()=>{transactionFiltersOpen=!transactionFiltersOpen;render();document.querySelector('.tx-filter-toggle')?.focus({preventScroll:true});},retryCategoryInsights:()=>{categoryInsightKey='';loadCategoryInsights();},retryCapitalHistory:()=>{loadCapitalHistory();render();},retryWaves,newExpense:()=>showPanel({type:'cashExpense',id:null},fromPage),cashOperations:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'cash',transactionProvider:'',transactionLimit:80}),cashFxOperations:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'cash_fx',transactionProvider:'',transactionLimit:80}),deleteExpense:()=>deleteCashExpense(),newRecurring:()=>showPanel({type:'cashRecurring',id:null},fromPage),deleteRecurring:()=>{const form=$('#cash-recurring-form');if(form)return changeCashLedger(form,{action:'deleteCashRecurring',id:form.dataset.id},'Щомісячну витрату видалено');},deleteBalance:()=>{const form=$('#cash-balance-form');if(form)return changeCashLedger(form,{action:'deleteCashBalance',id:form.dataset.id},'Залишок видалено');},back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'},fromPage),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();navigation.remember();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),reviewTransfers:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'review',transactionProvider:'',transactionLimit:80}),budgetOver:()=>navigate({page:'budget',budgetSort:'difference',budgetSortDirection:'asc'}),crypto:()=>showPanel({type:'crypto'}),refreshMarketRates:()=>refreshCrypto(true),periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'})};
+ const actions={transactionFilters:()=>{transactionFiltersOpen=!transactionFiltersOpen;render();document.querySelector('.tx-filter-toggle')?.focus({preventScroll:true});},retryInvestmentCash,retryCategoryInsights:()=>{categoryInsightKey='';loadCategoryInsights();},retryCapitalHistory:()=>{loadCapitalHistory();render();},retryWaves,newExpense:()=>showPanel({type:'cashExpense',id:null},fromPage),cashOperations:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'cash',transactionProvider:'',transactionLimit:80}),cashFxOperations:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'cash_fx',transactionProvider:'',transactionLimit:80}),deleteExpense:()=>deleteCashExpense(),newRecurring:()=>showPanel({type:'cashRecurring',id:null},fromPage),deleteRecurring:()=>{const form=$('#cash-recurring-form');if(form)return changeCashLedger(form,{action:'deleteCashRecurring',id:form.dataset.id},'Щомісячну витрату видалено');},deleteBalance:()=>{const form=$('#cash-balance-form');if(form)return changeCashLedger(form,{action:'deleteCashBalance',id:form.dataset.id},'Залишок видалено');},back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'},fromPage),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();navigation.remember();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),reviewTransfers:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'review',transactionProvider:'',transactionLimit:80}),budgetOver:()=>navigate({page:'budget',budgetSort:'difference',budgetSortDirection:'asc'}),crypto:()=>showPanel({type:'crypto'}),refreshMarketRates:()=>refreshCrypto(true),periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'})};
  if(actions[b.dataset.action])await actions[b.dataset.action]();
 });
 document.addEventListener('wave-root-select',event=>{waveRoot=event.detail;fillOverviewWaves(event.target.closest?.('.wv-flow')?.dataset.waveFlow);navigation?.remember();$('.wv-detail:not([hidden]) h4')?.focus({preventScroll:true});});

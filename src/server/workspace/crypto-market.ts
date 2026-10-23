@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
-import type {CryptoQuotes} from '../../../scripts/crypto-market-quotes';
-import {validCryptoQuotes} from '../../../scripts/crypto-market-quotes';
+import type {CryptoCloses,CryptoQuotes} from '../../../scripts/crypto-market-quotes';
+import {CRYPTO_CLOSE_SOURCE,validCloseQuotes,validCryptoQuotes} from '../../../scripts/crypto-market-quotes';
 import type {CryptoPosition} from './crypto';
 import {parseCryptoQuantity,type CryptoHistory} from './crypto-history';
 const Exact=Decimal.clone({precision:50,rounding:Decimal.ROUND_HALF_UP});
@@ -25,9 +25,17 @@ export function identifiedAsset(p:CryptoPosition,part:CryptoPosition['parts'][nu
  return asset;
 }
 
-/** Saved owner-refreshed evidence eligible at the cutoff; carry forward its actual price time. */
+/** Saved owner-refreshed evidence (or a saved daily close) eligible at the cutoff; carry forward its actual price time. */
 export function currentCryptoQuotes(quotes:CryptoQuotes|null,asOf:string,now=new Date()):CryptoQuotes|null{
- return quotes&&asOf<=now.toISOString().slice(0,10)&&quotes.capturedAt.slice(0,10)<=asOf&&validCryptoQuotes(quotes,now)?quotes:null;
+ return quotes&&asOf<=now.toISOString().slice(0,10)&&quotes.capturedAt.slice(0,10)<=asOf&&(validCryptoQuotes(quotes,now)||validCloseQuotes(quotes,now))?quotes:null;
+}
+
+/** Saved daily closes as dated quotes priced at the end of each UTC day; a later save of the same day wins. */
+export function closeQuotes(saved:readonly CryptoCloses[]):CryptoQuotes[]{
+ const days=new Map<string,CryptoQuotes>();
+ for(const closes of [...saved].sort((a,b)=>a.capturedAt.localeCompare(b.capturedAt)))
+  for(const day of closes.days)days.set(day.date,{capturedAt:`${day.date}T23:59:59.999Z`,sourceUrl:CRYPTO_CLOSE_SOURCE,evidenceSha256:closes.evidenceSha256,prices:day.prices});
+ return [...days.values()];
 }
 
 export function savedCryptoQuotes(history:readonly CryptoQuotes[],asOf:string,now=new Date()):CryptoQuotes|null{

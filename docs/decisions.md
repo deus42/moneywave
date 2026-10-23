@@ -410,3 +410,28 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
   advice file with finance, access the ledger or persist/transmit inputs. Reload
   clears scenarios; ordinary in-app navigation retains them in memory. Published
   rent snapshots are explicit optional inputs with city/date/currency provenance.
+- **2026-10-23 extension (CIT-41):** the owner explicitly requested a personal
+  self-employment percentage based on known FOP income. A read-only local operator
+  may aggregate classified receipts for a verified period into the ignored advice
+  scenario. This narrowly supersedes the qualitative-only restriction for that
+  bounded annual amount and its provenance. The existing protected host channel
+  may return it; financial records, logging, external transmission, imports and
+  ledger writes remain excluded. Country tax models use public rules and disclose
+  assumptions and gaps; no page-load financial query or remote tax calculator.
+
+## MW-054: Daily close backfill and incremental capital history after a refresh
+
+- **Authorization:** on 2026-10-23 the owner asked why capital history had a gap that refreshes did not fill and then approved both proposed fixes: «зроби обидва, дозаповни і прискор».
+- **Decision:** an explicit owner refresh also saves public Binance daily closes ([CRY-04 refresh days](specs/market-ticker.md)).
+  - The closes cover the complete UTC days after the last daily price up to yesterday. The last daily price is the NEAR ledger's, or else the first saved refresh.
+  - Capital history then has a point on every such day, valued at that day's close. NEAR quantities carry from the NEAR ledger, as for today's point; banks and cash carry from their latest observation.
+  - The server keeps the bank base of capital history. When a refresh transaction saved only quotes or closes (store stamps around it), history revalues from the first affected day instead of rebuilding.
+- **Privacy and architecture review:**
+  - The macOS host makes three fixed, parameter-free requests: `api/v3/klines` with `interval=1d`, for NEARUSDT, ETHUSDT and EURUSDT, on the MW-036 host `data-api.binance.vision`.
+  - They go through one new allow-listed attach-channel operation (`cryptoClosesRefresh`) with no SQL or parameters. They are sent without credentials, redirects, wallet, quantity, account or financial data, and only when a day is missing, never on a read.
+  - Responses are size- and time-bounded and strictly validated; only complete days present for all three pairs are kept.
+  - The used days are appended to the existing SQLCipher journal as `crypto_daily_close` evidence (source URLs and hashes), in the refresh's verified backup and transaction, with readback.
+  - The evidence cannot be undone. No migration, generic SQL permission, container egress or new provider is added.
+- **Boundary:**
+  - Closes value capital history days only. Current capital, details, the ticker and the NEAR result (IPF-09) keep their sources.
+  - A failed close request leaves the refresh successful and those days dashed. A later NEAR ledger import supersedes closes for the days it covers. No backfill without an owner refresh.

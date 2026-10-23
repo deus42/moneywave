@@ -20,11 +20,13 @@ function fixture(initialCode:string|null='SESSION_REQUIRED',allRates=false){
   if(path==='/')return new Response('SYNTHETIC bootstrap');
   if(path==='/api/workspace')return json({csrf:'synthetic-fresh-token',revision:8,state:{note:'SYNTHETIC server edit'}});
   if(path.startsWith('/api/period?'))return json({capital:{synthetic:2},currentCapital:{synthetic:2},cryptoQuoteTime:'after'});
-  if(path==='/api/capital-history')return json([{synthetic:2}]);
+  if(path==='/api/capital-history?wait=0')return json([{synthetic:2}]);
   throw new Error('UNEXPECTED_TEST_REQUEST');
  });
  const context={workspace,view:original,capitalHistory:[{synthetic:1}],period:'2090-05',generation:1,page:'overview',investmentData:null,investmentPeriod:'',refreshingCrypto:false,activePanel:null,
-  fetch:fetcher,notice:vi.fn(),render:vi.fn(),document:{activeElement:{matches:()=>true},querySelectorAll:()=>[button],querySelector:()=>button}};
+  // Analytics retries and polls wait through setTimeout; here they resume at once.
+  window:{AbortSignal},setTimeout:(resume:()=>void)=>setTimeout(resume,0),
+  fetch:fetcher,notice:vi.fn(),render:vi.fn(),renderCapitalHistory:vi.fn(),document:{activeElement:{matches:()=>true},querySelectorAll:()=>[button],querySelector:()=>button}};
  const run=runInNewContext(api+'\n'+refresh+'\nrefreshCrypto',context) as (allRates?:boolean)=>Promise<void>;
  return {run,context,fetcher,button,original,paths:()=>fetcher.mock.calls.map(([path])=>path)};
 }
@@ -33,7 +35,7 @@ describe('manual crypto refresh session recovery',()=>{
  it.each(['SESSION_REQUIRED','CHANGE_DENIED'])('renews %s once without replacing local state or selection',async code=>{
   const f=fixture(code),state=f.context.workspace.state;
   await f.run();
-  expect(f.paths()).toEqual(['/api/crypto/refresh','/','/api/workspace','/api/crypto/refresh','/api/period?period=2090-05','/api/capital-history']);
+  expect(f.paths()).toEqual(['/api/crypto/refresh','/','/api/workspace','/api/crypto/refresh','/api/capital-history?wait=0','/api/period?period=2090-05']);
   expect(f.fetcher.mock.calls[1][1]).toEqual({credentials:'same-origin',cache:'no-store'});
   expect(f.context.workspace).toEqual({csrf:'synthetic-fresh-token',revision:7,state});
   expect(f.context.workspace.state).toBe(state);expect(f.context.period).toBe('2090-05');
@@ -58,10 +60,11 @@ describe('manual crypto refresh session recovery',()=>{
   f.fetcher.mockImplementation((path,options)=>path==='/'?Promise.resolve(json({error:'REQUEST_DENIED'},403)):base(path,options));
   await f.run();expect(f.paths()).toEqual(['/api/crypto/refresh','/']);expect(f.context.workspace.csrf).toBe('synthetic-old-token');expect(f.context.view).toBe(f.original);
  });
- it('distinguishes successful quotes from a failed display reload and leaves both old views intact',async()=>{
+ it('shows the current figures but keeps the old charts when their reload fails, and asks for a page reload',async()=>{
   const f=fixture(null),base=f.fetcher.getMockImplementation()!;
-  f.fetcher.mockImplementation((path,options)=>path==='/api/capital-history'?Promise.resolve(json({error:'REQUEST_FAILED'},500)):base(path,options));
-  await f.run();expect(f.context.view).toBe(f.original);expect(f.context.capitalHistory).toEqual([{synthetic:1}]);
+  f.fetcher.mockImplementation((path,options)=>path==='/api/capital-history?wait=0'?Promise.resolve(json({error:'REQUEST_FAILED'},500)):base(path,options));
+  await f.run();expect(f.context.view.capital).toEqual({synthetic:2});expect(f.context.capitalHistory).toEqual([{synthetic:1}]);
+  expect(f.context.renderCapitalHistory).not.toHaveBeenCalled();expect(f.paths().filter(path=>path==='/api/capital-history?wait=0')).toHaveLength(3);
   expect(f.context.notice).toHaveBeenLastCalledWith('Курси оновлено, але не вдалося завантажити нову оцінку. Онови сторінку.');
   expect(f.paths()).not.toContain('/');
  });
@@ -74,9 +77,19 @@ describe('manual crypto refresh session recovery',()=>{
  });
  it('recovers the combined refresh once and reports a partial provider failure without dropping the readback',async()=>{
   const f=fixture('SESSION_REQUIRED',true);await f.run(true);
-  expect(f.paths()).toEqual(['/api/market-rates/refresh','/','/api/workspace','/api/market-rates/refresh','/api/period?period=2090-05','/api/capital-history']);
+  expect(f.paths()).toEqual(['/api/market-rates/refresh','/','/api/workspace','/api/market-rates/refresh','/api/capital-history?wait=0','/api/period?period=2090-05']);
   expect(f.context.notice).toHaveBeenLastCalledWith('Оновлено частково. Недоступні: FX, індекси. Попередні котирування збережено.');
   expect(f.context.view.capital).toEqual({synthetic:2});expect(f.button.disabled).toBe(false);
+ });
+ it('draws the current figures first and the recomputed charts when ready, busy until then (CRY-04 refresh days)',async()=>{
+  const f=fixture(null),base=f.fetcher.getMockImplementation()!;let ready=false;
+  f.fetcher.mockImplementation((path,options)=>path==='/api/capital-history?wait=0'&&!ready?Promise.resolve(json({pending:true},202)):base(path,options));
+  const pending=f.run();
+  await vi.waitFor(()=>expect(f.context.render).toHaveBeenCalledOnce());
+  expect(f.context.view.capital).toEqual({synthetic:2});expect(f.context.capitalHistory).toEqual([{synthetic:1}]);expect(f.button.disabled).toBe(true);
+  ready=true;await pending;
+  expect(f.context.capitalHistory).toEqual([{synthetic:2}]);expect(f.context.renderCapitalHistory).toHaveBeenCalledOnce();
+  expect(f.button.disabled).toBe(false);expect(f.context.notice).toHaveBeenLastCalledWith('Курси криптовалют оновлено');
  });
  it('advances only its own persisted quote revision and refreshes the investment data with capital',async()=>{
   const f=fixture(null),base=f.fetcher.getMockImplementation()!,state=f.context.workspace.state;

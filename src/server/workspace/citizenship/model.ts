@@ -17,7 +17,7 @@ export interface CityResearch { name: string; rent: { value: string; observedAt:
 export type FamilyKey = 'age' | 'pension' | 'health' | 'education' | 'protection';
 export interface FamilyBenefit extends ResearchFact { value: string; }
 /** One city anchors both environmental and urban-life assessments. Missing air is not zero. */
-export interface PlaceResearch { city:string; sea:ResearchFact; urban:ResearchFact; air:ResearchFact; }
+export interface PlaceResearch { city:string; sea:ResearchFact; urban:ResearchFact; air:ResearchFact; climate:ResearchFact; culture:ResearchFact; }
 export interface CountryResearch {
  code: string; name: string; englishName: string; region: Region; eu: boolean;
  fit: string; tradeoff: string; entryGate: string;

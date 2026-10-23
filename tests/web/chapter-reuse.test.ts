@@ -52,6 +52,7 @@ it.each(['overview','budget','citizenship'].flatMap(destination=>['period','inve
    api:(path:string)=>path.startsWith('/api/period?')?(phase==='period'?pending:Promise.resolve({revision:7,comparison:{}})):path.startsWith('/api/investments?')?pending:Promise.resolve({revision:7}),
    render:()=>renders.push({page:context.page,period:context.period,view:context.view}),
   };
+  context.readAnalytics=context.api;
   runInNewContext(restore+'\n'+select+'\nglobalThis.restoreNavigation=restoreNavigation;globalThis.selectPeriod=selectPeriod;',context);
   const old=(context.selectPeriod as (period:string)=>Promise<void>)('all');
   await new Promise(resolve=>setTimeout(resolve,0)); // Drain cross-realm promise jobs into the investment read.

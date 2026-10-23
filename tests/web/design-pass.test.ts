@@ -27,6 +27,9 @@ describe('design pass 2026-10-23',()=>{
   expect(chart.capitalGaps(['2090-01-31','2090-02-28','2090-03-31','2090-04-30'].map(day)).size).toBe(0);
   expect(chart.capitalGaps(['2090-01-31','2090-02-28','2090-03-05'].map(day)).size).toBe(0);
   expect(chart.capitalGaps(['2090-12-31','2091-01-31','2091-02-01','2091-02-02'].map(day)).size).toBe(0);
+  // After daily points, sparse refresh days keep every missing stretch dashed; month-end history resuming stays solid.
+  expect([...chart.capitalGaps(['2090-09-28','2090-09-29','2090-09-30','2090-10-12','2090-10-19','2090-10-20','2090-10-21','2090-10-23'].map(day))]).toEqual([3,4]);
+  expect(chart.capitalGaps(['2090-06-14','2090-06-15','2090-06-30','2090-07-31','2090-08-31'].map(day)).size).toBe(0);
   const o=chart.capitalChartOption({points:daily,kind:'components',money:chart.euro,date:chart.date,hidden:new Set()});
   const crypto=o.series.find(s=>s.id==='cryptoMinor')!,join=o.series.find(s=>s.id==='cryptoMinor-gap')!;
   expect(crypto.data[10]).toEqual([(day('2090-09-30')+day('2090-10-23'))/2,null,-1]);expect(crypto.data[11]).toEqual([day('2090-10-23'),300,10]);
@@ -42,7 +45,17 @@ describe('design pass 2026-10-23',()=>{
   const invest=readFileSync('src/web/investments.css','utf8');
   expect(theme).toContain('.ov-dashboard.mw-overview{grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:none;gap:16px;align-items:start}');
   expect(style).toContain('.cash-dash{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px;align-items:start');
-  expect(invest).toContain('.invest-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;align-items:start');
+  expect(invest).toContain('.invest-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}');
+ });
+ it('makes the Investments pair equally tall with aligned figures, keys and charts; open NEAR details lengthen only NEAR (owner, 2026-10-23)',()=>{
+  const invest=readFileSync('src/web/investments.css','utf8'),analytics=readFileSync('src/web/investment-analytics.js','utf8');
+  expect(invest).toContain('.invest-pair>section{display:grid;grid-row:span 5;grid-template-rows:subgrid;align-items:start}');
+  expect(invest).toContain('.invest-pair:has(.near-method[open])>.investment-cash{grid-row:span 4}');
+  // Both cards show their figures two per row, so the figure rows match.
+  expect(invest).toContain('.invest-pair .near-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}');
+  expect(invest).not.toContain('cash-metrics{grid-template-columns:repeat(3');
+  // The cash x-axis sits on the NEAR chart's line.
+  expect(analytics).toContain('grid:{left:8,right:16,top:30,bottom:4,containLabel:true}');
  });
  it('gives a phone budget row two lines and one sort list instead of six header buttons (item 2)',()=>{
   const fn=app.slice(app.indexOf('function budgetSortSelect('),app.indexOf('function budgetSortHeading('));

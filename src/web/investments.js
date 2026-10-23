@@ -93,14 +93,14 @@ function brokerReport(broker,lead,{date}){
  <div class="ibkr-columns">${broker.annualReturns.length?`<div class="ibkr-block"><h3>По роках</h3><div class="ibkr-years" data-ibkr-years role="img" aria-label="Дохідність IBKR по роках"></div><ul class="sr-only">${broker.annualReturns.map(r=>`<li>${esc(String(r.year))}: <span data-private>${pct(r.twr)}</span></li>`).join('')}</ul></div>`:''}${best.length?`<div class="ibkr-block"><h3>Найкращі угоди</h3><div class="ibkr-rows">${best.map(p=>`<div class="ibkr-row"><span>${esc(p.symbol)}</span><strong class="${gain(p.realized)}" data-private>${esc(dollars(p.realized))}</strong></div>`).join('')}</div><p class="invest-caption" data-private>${winners.length} з ${closed.length} позицій у плюс</p></div>`:''}</div></section>`;
 }
 
-export function renderInvestments(data,capital,{money,date,hasHistory,benchmark=false}){
+export function renderInvestments(data,capital,{money,date,hasHistory,historyState,benchmark=false}){
  if(!data)return '<div class="head"><h1 tabindex="-1">Інвестиції</h1></div><p class="empty">Завантаження…</p>';
  const {broker,near}=data;
  const hasHoldings=capital.positions?.some(p=>p.reportMinor!=null)||capital.crypto?.some(p=>p.eurMinor!=null);
  return `<div class="head"><h1 tabindex="-1">Інвестиції</h1></div><div class="investments-page">
  <section class="invest-card invest-portfolio" aria-labelledby="invest-capital-title"><div class="invest-summary">${cardHead('invest-capital-title','Інвестиційний капітал',`на ${esc(date(capital.asOf))}`)}
  <div class="invest-capital" data-private>${hasHoldings?heroAmount(money(capital.knownNetMinor,2)):'—'}</div>${hasHoldings?'<p class="invest-change" data-invest-change="knownMinor" hidden></p>':''}
- ${allocation(capital,{money,date})}</div>${hasHistory?investmentHistoryHtml({benchmark}):''}
+ ${allocation(capital,{money,date})}</div>${hasHistory?investmentHistoryHtml({benchmark}):historyState==='loading'?'<p class="quiet" role="status">Завантаження історії…</p>':''}${historyState==='failed'?'<p class="quiet" role="alert">Не вдалося завантажити історію. <button type="button" class="link" data-action="retryCapitalHistory">Повторити</button></p>':''}
  ${!data.nearPerformance&&near?.rewards!=null?`<div class="invest-rewards"><span>Винагороди стейкінгу</span><strong data-private>+${number(near.rewards)} NEAR</strong><small>${esc(date(near.from))} — ${esc(date(near.through))}</small></div>`:''}
  </section>
  ${tiles(data,capital,{money})}

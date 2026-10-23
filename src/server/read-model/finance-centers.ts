@@ -306,9 +306,11 @@ export class FinanceCenters {
       UNION SELECT substr(opening_date,1,7) FROM cash_opening_balances ORDER BY period`);
     const periods = [...new Set([...rows.map(r=>r.period),...facts.outflows.map(e=>e.date.slice(0,7)),...facts.balances.map(b=>b.period)])].sort().map(period=>({period})).filter(({ period }) => /^\d{4}-(0[1-9]|1[0-2])$/u.test(period) && period <= asOf.slice(0, 7) && monthEnd(period) <= asOf);
     const history: CapitalHistoryPoint[] = [];
-    for (const { period } of periods) {
-      const view = await this.capital(monthEnd(period), currency, includePosition,facts,balanceContext);
-      history.push({ ...capitalCashBreakdown(view), asOf: view.asOf, knownMinor: view.knownNetMinor, knownAssetsMinor: view.knownAssetsMinor, staleRateCount: view.positions.filter(p => p.rateStale).length, valuedCount: view.positions.length - view.unvaluedCount,
+    // These date reads are independent. A small batch keeps the host query pipe busy without
+    // queuing the entire history; Promise.all retains chronological output despite completion order.
+    for (let offset=0;offset<periods.length;offset+=4) {
+      const views=await Promise.all(periods.slice(offset,offset+4).map(({period})=>this.capital(monthEnd(period),currency,includePosition,facts,balanceContext)));
+      for(const view of views)history.push({ ...capitalCashBreakdown(view), asOf: view.asOf, knownMinor: view.knownNetMinor, knownAssetsMinor: view.knownAssetsMinor, staleRateCount: view.positions.filter(p => p.rateStale).length, valuedCount: view.positions.length - view.unvaluedCount,
         missingCount: view.unvaluedCount, manualCount: view.positions.filter((p) => p.source === "manual_document" || p.source === "manual_cash").length });
     }
     return history;

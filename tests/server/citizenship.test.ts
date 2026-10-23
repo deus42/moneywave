@@ -65,7 +65,7 @@ describe('CIT protected offline endpoint',()=>{
    expect((await fetch(base+'/api/citizenship')).status).toBe(401);
    const landing=await fetch(base+'/citizenship?view=country&country=NL');expect(landing.status).toBe(200);
    const cookie=landing.headers.get('set-cookie')!.split(';')[0];
-   for(const asset of ['citizenship-model.js','citizenship-model-ui.js']){
+   for(const asset of ['citizenship-tax.js','citizenship-model.js','citizenship-model-ui.js']){
     const served=await fetch(base+'/'+asset,{headers:{cookie}});
     expect(served.status).toBe(200);expect(served.headers.get('content-type')).toContain('text/javascript');
     expect(await served.text()).toBe(readFileSync(resolve('src/web',asset),'utf8'));
@@ -256,5 +256,24 @@ describe('CIT-25–27 family benefit evidence',()=>{
   expect(city.rent).toBeNull();expect(city.housing.status).toBe('uncertain');
   expect(city.housing.assessment).toBe(true);expect(city.housing.text).not.toMatch(/€|Numbeo/u);
   expect(city.character.sources.map(id=>catalog.sources.find(s=>s.id===id)?.publisher)).toContain('opatija.hr');
+ });
+});
+
+describe('CIT-40–42 bounded private scenario and city context',()=>{
+ it('accepts eleven complete criteria, rejects twelve and invalid private financial inputs',async()=>{
+  const {validAdvice,ADVICE_COUNTRIES}=await import('../../scripts/citizenship-advice');
+  const make=(count:number):CitizenshipAdvice=>{
+   const criteria=Array.from({length:count},(_,i)=>({id:`item-${i}`,title:'Synthetic',short:'Synthetic',basis:'Synthetic',uses:[],weight:1/count}));
+   return {version:2,updatedAt:'2026-10-23',profile:[],notes:{},criteria,scores:Object.fromEntries([...ADVICE_COUNTRIES].map(code=>[code,Object.fromEntries(criteria.map(c=>[c.id,{score:5,why:'Synthetic'}]))])),taxScenario:{annualIncomeEur:50000,periodStart:'2025-01-01',periodEnd:'2025-12-31',observedAt:'2026-10-23',source:'Synthetic annual receipts'}};
+  };
+  expect(validAdvice(make(11))).toBe(true);expect(validAdvice(make(12))).toBe(false);
+  for(const amount of [0,-1,NaN,Infinity,'50000',1e10]){const x=make(11);Object.assign(x.taxScenario!,{annualIncomeEur:amount});expect(validAdvice(x)).toBe(false);}
+  for(const field of ['periodStart','periodEnd','observedAt']){const x=make(11);Object.assign(x.taxScenario!,{[field]:'2025-02-30'});expect(validAdvice(x)).toBe(false);}
+  const reverse=make(11);reverse.taxScenario!.periodStart='2026-01-01';expect(validAdvice(reverse)).toBe(false);
+ });
+ it('keeps seasonal climate and culture separate from sea access and urban scale',()=>{
+  for(const c of catalog.countries){expect(c.life.place.climate.assessment).toBe(true);expect(c.life.place.culture.assessment).toBe(true);expect(c.life.place.culture.text).toContain(c.life.place.city);}
+  expect(catalog.countries.find(c=>c.code==='FI')!.life.place.climate.text).toMatch(/холодна.*темна/u);
+  expect(catalog.countries.find(c=>c.code==='HR')!.life.place.culture.text).toContain('Gervais');
  });
 });

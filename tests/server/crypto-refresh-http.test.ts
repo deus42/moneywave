@@ -12,7 +12,7 @@ import {reportSchema} from '@/server/workspace/model';
 import {createWorkspaceServer} from '@/server/workspace/http';
 import {FinanceCenters} from '@/server/read-model/finance-centers';
 import {CryptoStore} from '@/server/workspace/crypto';
-import {CRYPTO_QUOTE_URL,type CryptoQuotes} from '../../scripts/crypto-market-quotes';
+import {CRYPTO_PAIRS,CRYPTO_QUOTE_URL,cryptoCloseUrl,type CryptoCloses,type CryptoQuotes} from '../../scripts/crypto-market-quotes';
 import {fxQuoteUrl,type FxQuotes} from '../../scripts/public-fx-quotes';
 let time=new Date('2090-05-16T12:00:00.000Z');
 const now=()=>time;
@@ -23,15 +23,18 @@ describe('protected manual price refresh',()=>{
  const indexRefresh=vi.fn(async()=>({updated:6,total:6}));
  const fxRefresh=vi.fn(async()=>fx);
  const refresh=vi.fn(async()=>{quotes=fresh;return fresh;});
+ // Daily closes are unavailable unless a test provides them.
+ const closesRefresh=vi.fn(async():Promise<CryptoCloses>=>{throw new Error('CRYPTO_CLOSES_UNAVAILABLE');});
+ const closesFor=(dates:string[],near:Record<string,string>={}):CryptoCloses=>({capturedAt:now().toISOString(),evidenceSha256:'e'.repeat(64),sources:CRYPTO_PAIRS.map(pair=>({pair,url:cryptoCloseUrl(pair),sha256:'f'.repeat(64)})),days:dates.map(date=>({date,prices:{NEARUSDT:near[date]??'3',ETHUSDT:'2500',EURUSDT:'1.25'}}))});
  const backup=vi.fn(async()=>{await createVerifiedBackup({database:db,key:Buffer.alloc(32,39),destinationPath:join(dir,randomUUID()+'.backup'),reason:'manual'});});
  async function start(){
-  server=createWorkspaceServer({store,crypto:new CryptoStore(db,now),backupCryptoRefresh:backup,indexQuotes:{read:async()=>null,refresh:indexRefresh},fxQuotes:{read:async()=>fx,refresh:fxRefresh},cryptoQuotes:{read:async()=>quotes,refresh},centers:new FinanceCenters(db,now),now,staticDirectory:resolve('src/web'),sourceCurrent:true});
+  server=createWorkspaceServer({store,crypto:new CryptoStore(db,now),backupCryptoRefresh:backup,indexQuotes:{read:async()=>null,refresh:indexRefresh},fxQuotes:{read:async()=>fx,refresh:fxRefresh},cryptoQuotes:{read:async()=>quotes,refresh},cryptoCloses:{refresh:closesRefresh},centers:new FinanceCenters(db,now),now,staticDirectory:resolve('src/web'),sourceCurrent:true});
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const address=server.address();if(!address||typeof address==='string')throw new Error('TEST_ADDRESS');origin=`http://127.0.0.1:${address.port}`;
   const home=await fetch(origin);cookie=home.headers.getSetCookie()[0].split(';')[0];csrf=(await(await fetch(origin+'/api/workspace',{headers:{Cookie:cookie}})).json()).csrf;
  }
  beforeEach(async()=>{
   time=new Date('2090-05-16T12:00:00.000Z');backup.mockClear();
-  quotes=null;indexRefresh.mockReset();indexRefresh.mockResolvedValue({updated:6,total:6});refresh.mockClear();fxRefresh.mockReset();fxRefresh.mockResolvedValue(fx);dir=await mkdtemp(join(tmpdir(),'moneywave-crypto-http-'));db=await openEncryptedDatabase(join(dir,'synthetic.db'),Buffer.alloc(32,39));await applyMigrations(db);
+  quotes=null;indexRefresh.mockReset();indexRefresh.mockResolvedValue({updated:6,total:6});refresh.mockClear();closesRefresh.mockClear();fxRefresh.mockReset();fxRefresh.mockResolvedValue(fx);dir=await mkdtemp(join(tmpdir(),'moneywave-crypto-http-'));db=await openEncryptedDatabase(join(dir,'synthetic.db'),Buffer.alloc(32,39));await applyMigrations(db);
   store=new WorkspaceStore(db,now);await store.seed(reportSchema.parse({version:1,coverage:{start:'2090-04-01',end:'2090-05-16',generatedAt:now().toISOString()},ledgerDigest:'synthetic',sources:[],rows:[],months:[{month:'2090-04',income:0,tax:0,bank:0,fx:0,grossSpending:0,netSpending:0,partial:false},{month:'2090-05',income:0,tax:0,bank:0,fx:0,grossSpending:0,netSpending:0,partial:true}],plan:{},collections:[]}));
   const crypto=new CryptoStore(db,now);const observation={chain:'near',account:'synthetic.near',source:'Pikespeak',sourceUrl:'https://pikespeak.ai/account/synthetic.near',observedAt:'2090-05-12T12:00:00.000Z',usdMinor:10000,evidenceSha256:'a'.repeat(64),parts:[{label:'Synthetic NEAR',quantity:'25 NEAR',usdMinor:10000}]};await crypto.save(observation);await crypto.save({...observation,observedAt:'2090-04-12T12:00:00.000Z'});
   await start();
@@ -115,6 +118,48 @@ describe('protected manual price refresh',()=>{
   refresh.mockImplementationOnce(async()=>{quotes=newer;return newer;});backup.mockRejectedValueOnce(new Error('private backup detail'));
   const result=await post();expect(result.status).toBe(503);expect(await result.json()).toEqual({error:'CRYPTO_QUOTES_SAVE_FAILED'});
   expect((await get('/api/period?period=all')).capital).toEqual(before);expect(await store.read()).toEqual(state);expect(await store.cryptoQuotes()).toEqual([fresh]);
+ });
+ it('keeps each refresh day in the capital history at its own quote and leaves days without a refresh out (MW-036)',async()=>{
+  time=new Date('2090-05-19T09:00:00.000Z');
+  const first={...fresh,capturedAt:now().toISOString()};
+  refresh.mockImplementationOnce(async()=>{quotes=first;return first;});await post();
+  time=new Date('2090-05-21T09:00:00.000Z');
+  const newer={...fresh,capturedAt:now().toISOString(),prices:{...fresh.prices,NEARUSDT:'9'}};
+  refresh.mockImplementationOnce(async()=>{quotes=newer;return newer;});await post();
+  const chart=await get('/api/capital-history') as Array<{asOf:string;cryptoMinor:string}>;
+  expect(chart.find(p=>p.asOf==='2090-05-19')).toMatchObject({cryptoMinor:'6000'});
+  expect(chart.some(p=>p.asOf==='2090-05-20')).toBe(false);
+  expect(chart.at(-1)).toMatchObject({asOf:'2090-05-21',cryptoMinor:'18000'});
+ });
+ it('backfills missing days with saved daily closes in the same backup and revalues from them without rebuilding banks',async()=>{
+  await post();expect(closesRefresh).not.toHaveBeenCalled();
+  time=new Date('2090-05-19T09:00:00.000Z');
+  const banks=vi.spyOn(FinanceCenters.prototype,'capitalHistory');
+  await get('/api/capital-history');const builds=banks.mock.calls.length;
+  const newer={...fresh,capturedAt:now().toISOString(),prices:{...fresh.prices,NEARUSDT:'9'}};
+  refresh.mockImplementationOnce(async()=>{quotes=newer;return newer;});
+  closesRefresh.mockResolvedValueOnce(closesFor(['2090-05-15','2090-05-16','2090-05-17','2090-05-18'],{'2090-05-17':'4','2090-05-18':'5'}));
+  const before=await store.revision(),backups=backup.mock.calls.length;
+  expect(await(await post()).json()).toMatchObject({closes:2,revision:before+2,previousRevision:before});
+  expect(closesRefresh).toHaveBeenCalledOnce();expect(backup.mock.calls.length).toBe(backups+1);
+  expect((await store.cryptoCloses()).flatMap(c=>c.days.map(d=>d.date))).toEqual(['2090-05-17','2090-05-18']);
+  const chart=await get('/api/capital-history') as Array<{asOf:string;cryptoMinor:string}>;
+  expect(banks.mock.calls.length).toBe(builds);
+  expect(Object.fromEntries(chart.filter(p=>p.asOf>='2090-05-16').map(p=>[p.asOf,p.cryptoMinor]))).toEqual({'2090-05-16':'6000','2090-05-17':'8000','2090-05-18':'10000','2090-05-19':'18000'});
+  // A cold rebuild gives the same history; quote and close evidence stays out of undo.
+  await new Promise<void>(r=>server.close(()=>r()));await start();
+  expect(await get('/api/capital-history')).toEqual(chart);expect(banks.mock.calls.length).toBeGreaterThan(builds);banks.mockRestore();
+  await expect(store.mutate({action:'undo',revision:await store.revision()})).rejects.toThrow('NOTHING_TO_UNDO');
+  // Nothing is missing any more, so the next refresh asks for no closes.
+  time=new Date('2090-05-19T10:00:00.000Z');const later={...newer,capturedAt:now().toISOString()};
+  refresh.mockImplementationOnce(async()=>{quotes=later;return later;});await post();expect(closesRefresh).toHaveBeenCalledOnce();
+ });
+ it('saves the quote when daily closes are unavailable and keeps those days out',async()=>{
+  await post();time=new Date('2090-05-19T09:00:00.000Z');
+  const newer={...fresh,capturedAt:now().toISOString()};refresh.mockImplementationOnce(async()=>{quotes=newer;return newer;});
+  expect(await(await post()).json()).toMatchObject({closes:0});expect(closesRefresh).toHaveBeenCalledOnce();
+  expect(await store.cryptoQuotes()).toEqual([newer,fresh]);expect(await store.cryptoCloses()).toEqual([]);
+  expect((await get('/api/capital-history') as Array<{asOf:string}>).some(p=>p.asOf==='2090-05-17'||p.asOf==='2090-05-18')).toBe(false);
  });
  it('retains each dated quote when a later refresh changes current capital, with no historical backfill',async()=>{
   await post();time=new Date('2090-06-01T12:00:00.000Z');

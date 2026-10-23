@@ -20,12 +20,12 @@ import {purchaseLinkAudit} from './purchase-links';
 import { annualComparison, annualComparisonSchema, collectionTotals, comparisonFor, effectiveRows, purchaseValue, reportingCoverage, summary, workspaceCalendar } from './model';
 import {cashFacts} from './cash-ledger';
 import {withCryptoHistory} from './crypto-history';
-import {currentCryptoQuotes,savedCryptoQuotes,withCryptoMarket} from './crypto-market';
+import {closeQuotes,currentCryptoQuotes,savedCryptoQuotes,withCryptoMarket} from './crypto-market';
 import Decimal from 'decimal.js';
 import {marketRates} from './market-rates';
 import type {IndexQuoteSource} from '../../../scripts/public-index-quotes';
 import type {FxQuoteSource} from '../../../scripts/public-fx-quotes';
-import type {CryptoQuoteSource} from '../../../scripts/crypto-market-quotes';
+import type {CryptoCloseSource,CryptoCloses,CryptoQuoteSource} from '../../../scripts/crypto-market-quotes';
 import { includeNetWorthPosition } from './capital';
 import { savingsView } from './savings';
 import { budgetYears } from './budget-years';
@@ -52,7 +52,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   if(count > 128_000) throw new Error('BODY_TOO_LARGE');
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; integrations?:IntegrationSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource;citizenshipAdvice?:CitizenshipAdviceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
+export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; integrations?:IntegrationSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource;cryptoCloses?:CryptoCloseSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource;citizenshipAdvice?:CitizenshipAdviceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
   const remote = options.tailscale ? new URL(options.tailscale.origin) : undefined;
   if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.net')
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
@@ -76,24 +76,58 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     '/category-insights.css':{file:'category-insights.css',type:'text/css'},
     '/merchant-name.js':{file:'merchant-name.js',type:'text/javascript'},
     '/citizenship.js':{file:'citizenship.js',type:'text/javascript'},
+    '/citizenship-tax.js':{file:'citizenship-tax.js',type:'text/javascript'},
     '/citizenship-model.js':{file:'citizenship-model.js',type:'text/javascript'},
     '/citizenship-model-ui.js':{file:'citizenship-model-ui.js',type:'text/javascript'},
     '/citizenship.css':{file:'citizenship.css',type:'text/css'},
   };
   // Capital history values the capital at every observation date (thousands of ledger reads), so the last result stays in
   // memory under a key covering its inputs: the day and store change stamp, including saved crypto quotes. A failed run is dropped.
-  let capitalHistoryCache:{key:string;value:Promise<unknown[]>}|null=null;
+  // The bank base (observation dates and days carried between them) stays with it, so a refresh that saved only price
+  // evidence revalues from the first day that evidence reaches instead of rebuilding the whole history.
+  type CapitalBasePoint=Awaited<ReturnType<FinanceCenters['capitalHistory']>>[number];
+  type CapitalBase={report:Awaited<ReturnType<WorkspaceStore['read']>>['report'];points:CapitalBasePoint[];basePoints:CapitalBasePoint[];bankDates:Map<string,string>};
+  let capitalHistoryCache:{key:string;value:Promise<unknown[]>;base:Promise<CapitalBase>}|null=null;
   async function capitalHistory():Promise<unknown[]> {
     const currentDate=(options.now?.()??new Date()).toISOString().slice(0,10);
     const key=[currentDate,await options.store.version()].join('|');
     if(capitalHistoryCache?.key!==key){
-      const value=computeCapitalHistory(currentDate);
-      capitalHistoryCache={key,value};
-      value.catch(()=>{if(capitalHistoryCache?.value===value)capitalHistoryCache=null;});
+      const base=capitalBase(currentDate);
+      cacheCapitalHistory(key,base,base.then(value=>valueCapitalHistory(value,currentDate)));
     }
-    return capitalHistoryCache.value;
+    return capitalHistoryCache!.value;
   }
-  async function computeCapitalHistory(currentDate:string):Promise<unknown[]> {
+  function cacheCapitalHistory(key:string,base:Promise<CapitalBase>,computed:Promise<unknown[]>){
+    const value=computed.then(async points=>{
+      if([(options.now?.()??new Date()).toISOString().slice(0,10),await options.store.version()].join('|')!==key)throw new Error('DATA_CHANGED');
+      return points;
+    });
+    capitalHistoryCache={key,value,base};
+    base.catch(()=>undefined);value.catch(()=>{if(capitalHistoryCache?.value===value)capitalHistoryCache=null;});
+  }
+  /** After a refresh whose transaction saved only quotes or daily closes (store stamps before/after it), keep the cached
+      bank base and the days before `from`, and revalue the rest. Any other change misses the cached key and rebuilds. */
+  function reuseCapitalHistory(versions:{before:string;after:string},from:string){
+    const currentDate=(options.now?.()??new Date()).toISOString().slice(0,10),prior=capitalHistoryCache;
+    if(!prior||prior.key!==[currentDate,versions.before].join('|'))return;
+    const earlier=prior.value.then(history=>(history as Array<{asOf:string}>).filter(point=>point.asOf<from));
+    cacheCapitalHistory([currentDate,versions.after].join('|'),prior.base,Promise.all([prior.base,earlier]).then(([base,points])=>valueCapitalHistory(base,currentDate,{from,earlier:points})));
+  }
+  // Yield long CPU stretches so host query replies and heartbeat messages can be processed promptly.
+  function breather(){
+    let slice=performance.now();
+    return async()=>{if(performance.now()-slice>50){await new Promise(resolve=>setImmediate(resolve));slice=performance.now();}};
+  }
+  // A day between bank observations carries the latest base point (banks and cash as last observed).
+  function carryCapital(base:Pick<CapitalBase,'points'|'basePoints'|'bankDates'>,dates:Set<string>,date:string){
+    const {basePoints}=base;let low=0,high=basePoints.length;
+    while(low<high){const mid=(low+high)>>1;if(basePoints[mid]!.asOf<=date)low=mid+1;else high=mid;}
+    const from=low?basePoints[low-1]:undefined;
+    base.points.push({...from,asOf:date,knownMinor:from?.knownMinor??'0',knownAssetsMinor:from?.knownAssetsMinor??'0',staleRateCount:from?.staleRateCount??0,valuedCount:from?.valuedCount??0,missingCount:from?.missingCount??0,manualCount:from?.manualCount??0});
+    dates.add(date);
+    if(from)base.bankDates.set(date,from.asOf);
+  }
+  async function capitalBase(currentDate:string):Promise<CapitalBase> {
     const {report,state} = await options.store.read();
     const points=await options.centers.capitalHistory(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate));
     if(!points.some(point=>point.asOf===currentDate)){
@@ -102,36 +136,44 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         missingCount:current.unvaluedCount,manualCount:current.positions.filter(p=>p.source==='manual_document'||p.source==='manual_cash').length});
     }
     const investmentDates=new Set([...(report.nearLedger?.checkpoints??[]).map(p=>p.quoteAt.slice(0,10)),...(report.brokerage?.observations??[]).map(o=>o.date),...(report.nearLedger?.prices??[]).filter(p=>p.date>=report.nearLedger!.from).map(p=>monthEnd(p.date.slice(0,7)))]);
-    // Each host query has a 15 s deadline counted from sending, so long synchronous stretches yield about every 50 ms.
-    let slice=performance.now();
-    const breathe=async()=>{if(performance.now()-slice>50){await new Promise(resolve=>setImmediate(resolve));slice=performance.now();}};
-    const dates=new Set(points.map(p=>p.asOf));
-    for(const date of investmentDates){
-      if(date>currentDate||dates.has(date))continue;
-      const c=await options.centers.capital(date,'EUR',includeNetWorthPosition,cashFacts(state,currentDate));
-      points.push({...capitalCashBreakdown(c),asOf:c.asOf,knownMinor:c.knownNetMinor,knownAssetsMinor:c.knownAssetsMinor,staleRateCount:c.positions.filter(p=>p.rateStale).length,valuedCount:c.positions.length-c.unvaluedCount,missingCount:c.unvaluedCount,manualCount:c.positions.filter(p=>p.precision==='month').length});
-      dates.add(c.asOf);
+    const breathe=breather(),dates=new Set(points.map(p=>p.asOf));
+    const extraDates=[...investmentDates].filter(date=>date<=currentDate&&!dates.has(date));
+    for(let offset=0;offset<extraDates.length;offset+=4){
+      const capitals=await Promise.all(extraDates.slice(offset,offset+4).map(date=>options.centers.capital(date,'EUR',includeNetWorthPosition,cashFacts(state,currentDate))));
+      for(const c of capitals){
+        points.push({...capitalCashBreakdown(c),asOf:c.asOf,knownMinor:c.knownNetMinor,knownAssetsMinor:c.knownAssetsMinor,staleRateCount:c.positions.filter(p=>p.rateStale).length,valuedCount:c.positions.length-c.unvaluedCount,missingCount:c.unvaluedCount,manualCount:c.positions.filter(p=>p.precision==='month').length});
+        dates.add(c.asOf);
+      }
     }
     points.sort((a,b)=>a.asOf.localeCompare(b.asOf));
-    const bankDates=new Map<string,string>(),basePoints=[...points];
-    // Latest base point on or before a date (basePoints is sorted by date).
-    const baseAt=(date:string)=>{let low=0,high=basePoints.length;while(low<high){const mid=(low+high)>>1;if(basePoints[mid]!.asOf<=date)low=mid+1;else high=mid;}return low?basePoints[low-1]:undefined;};
+    const base={report,points,basePoints:[...points],bankDates:new Map<string,string>()};
     for(const price of report.nearLedger?.prices??[]){
       await breathe();
       if(price.date<report.nearLedger!.from||price.date>currentDate||dates.has(price.date))continue;
-      const base=baseAt(price.date);
-      points.push({...base,asOf:price.date,knownMinor:base?.knownMinor??'0',knownAssetsMinor:base?.knownAssetsMinor??'0',staleRateCount:base?.staleRateCount??0,valuedCount:base?.valuedCount??0,missingCount:base?.missingCount??0,manualCount:base?.manualCount??0});
-      dates.add(price.date);
-      if(base)bankDates.set(price.date,base.asOf);
+      carryCapital(base,dates,price.date);
     }
-    points.sort((a,b)=>a.asOf.localeCompare(b.asOf));
+    return base;
+  }
+  /** Values the base days plus the days of saved price evidence; with `from`, only those on/after it (after `earlier`). */
+  async function valueCapitalHistory(base:CapitalBase,currentDate:string,{from='',earlier=[]}:{from?:string;earlier?:unknown[]}={}):Promise<unknown[]> {
+    const {report}=base,now=options.now?.()??new Date(),breathe=breather();
+    // Every owner refresh and every saved daily close keeps its day (MW-036, backfill 2026-10-23), valued at that day's
+    // latest evidence. Evidence older than the NEAR ledger capture gives way to its daily prices.
+    const [savedQuotes,closes]=await Promise.all([options.store.cryptoQuotes(),options.store.cryptoCloses()]);
+    const evidence=[...savedQuotes,...closeQuotes(closes)];
+    const own={...base,points:[...base.points],bankDates:new Map(base.bankDates)},dates=new Set(own.points.map(p=>p.asOf));
+    for(const quote of evidence){
+      const date=quote.capturedAt.slice(0,10);
+      if(date>currentDate||dates.has(date)||(report.nearLedger&&quote.capturedAt<report.nearLedger.capturedAt))continue;
+      carryCapital(own,dates,date);
+    }
+    const points=own.points.filter(p=>p.asOf>=from).sort((a,b)=>a.asOf.localeCompare(b.asOf)),bankDates=own.bankDates;
     const observedByDate=await options.crypto?.positionsForDates?.(points.map(p=>p.asOf));
-    const savedQuotes=await options.store.cryptoQuotes(),now=options.now?.()??new Date();
-    const history=[],checkpoints=new Map<string,string>();
+    const history=[...earlier],checkpoints=new Map<string,string>();
     for(const checkpoint of report.nearLedger?.checkpoints??[])if(!checkpoints.has(checkpoint.quoteAt.slice(0,10)))checkpoints.set(checkpoint.quoteAt.slice(0,10),checkpoint.quoteAt);
     for(const point of points){
       await breathe();
-      const quotes=savedCryptoQuotes(savedQuotes,point.asOf,now);
+      const quotes=savedCryptoQuotes(evidence,point.asOf,now);
       const crypto=withNearLedger(withCryptoHistory(withCryptoMarket(observedByDate?.get(point.asOf)??await options.crypto?.positions(point.asOf)??[],report.cryptoHistory,quotes,point.asOf,now),report.cryptoHistory,point.asOf),report.nearLedger,point.asOf,{live:quotes,history:report.cryptoHistory});
       const broker=brokeragePosition(report.brokerage,point.asOf),brokerMinor=BigInt(broker?.reportMinor??0);
       if(point.asOf===currentDate&&point.valuedCount+point.missingCount+crypto.length+(broker?1:0)===0)continue;
@@ -146,6 +188,66 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
   const wavesCache=new Map<string,Promise<Record<string,unknown>>>();
   // Savings read up to 2 balances per month through the query broker; keep the latest results per period, depth, day and data stamp (UIN-08).
   const savingsCache=new Map<string,Promise<Record<string,unknown>>>();
+  // Base analytics are shared by the progressive and cash-enriched reads. Keep only four recent
+  // selections; the store stamp covers report, ledger, owner policy and saved quote changes.
+  const investmentBaseCache=new Map<string,ReturnType<typeof computeInvestmentBase>>();
+  const investmentCache=new Map<string,Promise<Record<string,unknown>>>();
+  // Optional non-blocking reads let a cold history outlive the gateway's response deadline.
+  // A poll observes one existing computation; completed/failed jobs leave on their next read.
+  const analyticsJobs=new Map<string,{pending:boolean;value?:unknown;failed?:boolean;error?:unknown}>();
+  async function analyticsReply(res:ServerResponse,url:URL,read:()=>Promise<unknown>){
+    if(url.searchParams.get('wait')!=='0')return reply(res,200,await read());
+    const [stamp,reference]=await Promise.all([options.store.version(),url.pathname==='/api/investments'?options.investmentReferences?.read()??null:null]);
+    const key=[url.pathname,url.searchParams.get('period')??'all',url.searchParams.get('cash')??'',(options.now?.()??new Date()).toISOString().slice(0,10),stamp,reference?.digest??'none'].join('|');
+    let job=analyticsJobs.get(key);
+    if(!job){
+      job={pending:true};analyticsJobs.set(key,job);
+      const current=job;
+      void read().then(value=>{Object.assign(current,{pending:false,value});},error=>{Object.assign(current,{pending:false,failed:true,error});});
+      while(analyticsJobs.size>8)analyticsJobs.delete(analyticsJobs.keys().next().value!);
+    }
+    if(job.pending)return reply(res,202,{pending:true});
+    analyticsJobs.delete(key);
+    if(job.failed)throw job.error;
+    return reply(res,200,job.value);
+  }
+  async function computeInvestmentBase(period:string,today:string){
+    const {revision,report,state}=await options.store.read();
+    const selected=summary(report,state,period,today),asOf=selected.period==='all'?today:[selected.range.to,today].sort()[0]!;
+    const [near,trades,quotes]=await Promise.all([options.store.nearPerformance(report,asOf),options.brokerTrades?.read().catch(()=>null)??null,options.store.cryptoQuotes()]);
+    const live=savedCryptoQuotes(quotes,asOf,options.now?.()??new Date());
+    const nearQuote=live?{nearUsdt:live.prices.NEARUSDT,eurPerNear:new Decimal(live.prices.NEARUSDT).div(live.prices.EURUSDT).toFixed(),capturedAt:live.capturedAt}:null;
+    return {report,asOf,near,payload:{revision,...investmentSummary(report,asOf),nearPerformance:near,nearQuote,brokerTrades:report.brokerage&&report.brokerage.end<=asOf&&trades?.sourceSha256===report.brokerage.sourceSha256?trades:null}};
+  }
+  async function cachedInvestments(period:string,withCash:boolean):Promise<Record<string,unknown>>{
+    const today=(options.now?.()??new Date()).toISOString().slice(0,10);
+    const [stamp,reference]=await Promise.all([options.store.version(),options.investmentReferences?.read()??null]);
+    const baseKey=[period,today,stamp].join('|');
+    let base=investmentBaseCache.get(baseKey);
+    if(!base){
+      base=computeInvestmentBase(period,today);investmentBaseCache.set(baseKey,base);
+      const pending=base;
+      pending.catch(()=>{if(investmentBaseCache.get(baseKey)===pending)investmentBaseCache.delete(baseKey);});
+      while(investmentBaseCache.size>4)investmentBaseCache.delete(investmentBaseCache.keys().next().value!);
+    }
+    const key=[baseKey,withCash?'cash':'base',reference?.digest??'none'].join('|');
+    let value=investmentCache.get(key);
+    if(!value){
+      value=(async()=>{
+        const {report,asOf,near,payload}=await base;
+        const cashPending=!!reference&&!withCash;
+        const history=reference&&withCash?await capitalHistory() as CashHistoryPoint[]:[];
+        return {...payload,comparisons:investmentComparisons(report,near,history,reference,asOf),cashPending};
+      })();
+      investmentCache.set(key,value);
+      const pending=value;
+      pending.catch(()=>{if(investmentCache.get(key)===pending)investmentCache.delete(key);});
+      while(investmentCache.size>4)investmentCache.delete(investmentCache.keys().next().value!);
+    }
+    const result=await value;
+    if(await options.store.version()!==stamp){investmentBaseCache.delete(baseKey);investmentCache.delete(key);throw new Error('DATA_CHANGED');}
+    return result;
+  }
   async function computeWaves(period:string,today:string):Promise<Record<string,unknown>> {
     const {revision,report,state}=await options.store.read();
     const selected=summary(report,state,period,today);
@@ -178,15 +280,30 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     }
     return value;
   }
-  let cryptoRefresh:Promise<{capturedAt:string;revision:number;previousRevision:number}>|null=null;
+  /** Complete days after the last daily price (NEAR ledger, else the first saved refresh) up to yesterday that no saved
+      close covers; null when none is missing, so a refresh without a gap makes no extra request. */
+  async function missingCloses(capturedAt:string):Promise<CryptoCloses|null>{
+    if(!options.cryptoCloses)return null;
+    const [{report},saved,quotes]=await Promise.all([options.store.read(),options.store.cryptoCloses(),options.store.cryptoQuotes()]);
+    const have=new Set(saved.flatMap(c=>c.days.map(d=>d.date))),yesterday=new Date(Date.parse(capturedAt.slice(0,10))-86_400_000).toISOString().slice(0,10);
+    const ledger=report.nearLedger?.prices.reduce((last,p)=>p.date>last?p.date:last,'')??'',first=quotes.at(-1)?.capturedAt.slice(0,10)??'';
+    const after=[ledger||first,...have].sort().at(-1)??'';
+    if(!after||after>=yesterday)return null;
+    const fetched=await options.cryptoCloses.refresh(),days=fetched.days.filter(d=>d.date>after&&d.date<=yesterday&&!have.has(d.date));
+    return days.length?{...fetched,days}:null;
+  }
+  let cryptoRefresh:Promise<{capturedAt:string;revision:number;previousRevision:number;closes:number}>|null=null;
   function refreshCryptoQuotes(){
     if(!cryptoRefresh)cryptoRefresh=(async()=>{
       if(!options.cryptoQuotes)throw new Error('CRYPTO_QUOTES_UNAVAILABLE');
       const quotes=await options.cryptoQuotes.refresh();
+      // Daily closes are best effort: without them the refresh still saves its quote and those days stay dashed.
+      const closes=await missingCloses(quotes.capturedAt).catch(()=>null);
       try{
         if(!options.backupCryptoRefresh)throw new Error('CRYPTO_BACKUP_UNAVAILABLE');
-        const saved=await options.store.saveCryptoQuotes(quotes,options.backupCryptoRefresh);
-        return {capturedAt:quotes.capturedAt,...saved};
+        const {versions,...saved}=await options.store.saveCryptoQuotes(quotes,options.backupCryptoRefresh,closes);
+        if(versions)reuseCapitalHistory(versions,[quotes.capturedAt.slice(0,10),...(closes?[closes.days[0]!.date]:[])].sort()[0]!);
+        return {capturedAt:quotes.capturedAt,...saved,closes:closes?.days.length??0};
       }catch{throw new Error('CRYPTO_QUOTES_SAVE_FAILED');}
     })().finally(()=>{cryptoRefresh=null;});
     return cryptoRefresh;
@@ -298,17 +415,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
           collectionTotals:Object.fromEntries(state.collections.map(c=>[c.id,collectionTotals(c,rows)])),cashAccounts:await options.store.cashAccounts(),cashHistory:await options.store.cashHistory(state),csrf,sourceCurrent:options.sourceCurrent});
       }
       if(req.method==='GET'&&url.pathname==='/api/investments'){
-        const {revision,report,state}=await options.store.read(),today=(options.now?.()??new Date()).toISOString().slice(0,10);
-        const selected=summary(report,state,url.searchParams.get('period')??'all',today);
-        const asOf=selected.period==='all'?today:[selected.range.to,today].sort()[0];
-        const near=await options.store.nearPerformance(report,asOf),reference=await options.investmentReferences?.read()??null;
-        const cashPending=!!reference&&url.searchParams.get('cash')!=='1';
-        const comparisons=investmentComparisons(report,near,reference&&!cashPending?await capitalHistory() as CashHistoryPoint[]:[],reference,asOf);
-        const trades=await options.brokerTrades?.read().catch(()=>null)??null;
-        // The same saved owner-refreshed quote as capital, with its actual price time.
-        const live=savedCryptoQuotes(await options.store.cryptoQuotes(),asOf,options.now?.()??new Date());
-        const nearQuote=live?{nearUsdt:live.prices.NEARUSDT,eurPerNear:new Decimal(live.prices.NEARUSDT).div(live.prices.EURUSDT).toFixed(),capturedAt:live.capturedAt}:null;
-        return reply(res,200,{revision,...investmentSummary(report,asOf),nearPerformance:near,nearQuote,comparisons,cashPending,brokerTrades:report.brokerage&&report.brokerage.end<=asOf&&trades?.sourceSha256===report.brokerage.sourceSha256?trades:null});
+        return await analyticsReply(res,url,()=>cachedInvestments(url.searchParams.get('period')??'all',url.searchParams.get('cash')==='1'));
       }
       if (req.method === 'GET' && url.pathname === '/api/period') {
         const {report,state,revision} = await options.store.read();
@@ -336,7 +443,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         const {report,state,revision} = await options.store.read();
         return reply(res,200,{...annualComparison(report,state,request),revision});
       }
-      if (req.method === 'GET' && url.pathname === '/api/capital-history') return reply(res,200,await capitalHistory());
+      if (req.method === 'GET' && url.pathname === '/api/capital-history') return await analyticsReply(res,url,capitalHistory);
       if(req.method==='POST'&&url.pathname==='/api/category-insights'){
         if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
         return reply(res,200,await options.store.categoryInsights(await body(req)));

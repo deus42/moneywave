@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openEncryptedDatabase, type EncryptedDatabase } from "@/server/db/database";
 import { applyMigrations } from "@/server/db/migrations";
 import { FinanceCenters } from "@/server/read-model/finance-centers";
@@ -75,6 +75,21 @@ describe("daily finance centers (independently synthetic)", () => {
     const history = await centers.capitalHistory("2099-08-31", "UAH");
     expect(history.at(-1)).toMatchObject({ asOf: "2099-08-31", knownMinor: "12000", manualCount: 1 });
     for (const point of history) expect(point.knownMinor).toBe((await centers.capital(point.asOf, "UAH")).knownNetMinor);
+  });
+  it("batches independent history reads with bounded concurrency and preserves exact chronological results", async () => {
+    for(let month=1;month<=8;month++)await manual("synthetic-history",null,String(10000+month),`2099-${String(month).padStart(2,"0")}`);
+    const dates=Array.from({length:8},(_,i)=>new Date(Date.UTC(2099,i+1,0)).toISOString().slice(0,10));
+    const expected=[];for(const date of dates)expected.push(await centers.capital(date,"UAH"));
+    const original=centers.capital.bind(centers);let active=0,peak=0;
+    const spy=vi.spyOn(centers,"capital").mockImplementation(async(...args)=>{
+      active++;peak=Math.max(peak,active);
+      try{await new Promise(resolve=>setTimeout(resolve,args[0]?.includes("01-")?8:1));return await original(...args);}finally{active--;}
+    });
+    try{
+      const history=await centers.capitalHistory("2099-08-31","UAH");
+      expect(history.map(p=>p.asOf)).toEqual(dates);expect(history.map(p=>p.knownMinor)).toEqual(expected.map(p=>p.knownNetMinor));
+      expect(history.map(p=>p.missingCount)).toEqual(expected.map(p=>p.unvaluedCount));expect(peak).toBe(4);expect(active).toBe(0);
+    }finally{spy.mockRestore();}
   });
   it("selects only snapshots on or before the stock date, not future evidence", async () => {
     await account("card");

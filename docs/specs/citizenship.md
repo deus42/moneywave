@@ -563,3 +563,73 @@ Owner request: the top market ticker must always be visible on «Громадя�
 - Acceptance: a server test serves the quotes with financial reads forbidden
   and requires the session; the ticker renders on the chapter without the
   refresh control; stage check on direct load and after SPA navigation.
+
+## 2026-10-23: personal tax rate, tax/culture scores and climate (CIT-40–42)
+
+- **CIT-40 — Tax and culture priorities.** The private model supports eleven
+  criteria. Taxes weigh 25%, culture 5%; existing weights are scaled to a combined
+  70%. Tax scores concern earned business income and mandatory contributions;
+  investment taxes remain separate. Culture concerns the selected city's museums,
+  live performance and year-round events, separately from city size/transport.
+  Scores remain explainable 1–10 assessments. Display fractional weight percentages
+  without rounding them to whole percentages.
+- **CIT-41 — Personal self-employment estimate.** Owner-authorized local read-only
+  aggregation may supply a bounded annual FOP-income scenario in private advice.
+  Use a fully covered observed period, show its dates and snapshot date in details,
+  and distinguish observation from annualisation. Exclude own transfers, owner
+  draws, FX legs and non-business receipts; missing valuation is an error. No
+  financial records or amounts enter the public catalog, code, fixtures, logs,
+  Vault, URLs, browser storage or external requests. Existing authenticated,
+  parameter-free advice transport carries the private scenario; ledger reads do
+  not occur on page load. No source/ledger mutation or import.
+  The table, comparison and country page share a numeric effective-rate estimate
+  wherever a verified calculation is implemented. The detail identifies tax year,
+  currency conversion, regime, allowances, business-cost assumption and social/
+  health contributions; missing components never become zero or a complete total.
+  Eligibility and residence remain conditions. Do not show a top marginal rate as
+  the effective rate, silently apply a turnover-limited regime above its ceiling,
+  or imply a household tax assessment from one person's business receipts.
+  Unsupported calculations retain their sourced regime and explicit missing
+  calculation status, rather than a fabricated percentage.
+- **CIT-42 — Climate.** Replace «Море й екологія» with «Клімат», preserving its
+  weight and stable criterion ID. Assess warmth, winter length/daylight, summers
+  and heat risk, coastal access and measured air quality for the selected city.
+  Northern cold/dark seasons and southern heat are explicit tradeoffs. Existing
+  sea and air evidence remains in details; culture is not counted in city scale.
+
+Acceptance: eleven complete criterion maps, valid weights and bounded private
+scenario; synthetic tests for bracket boundaries, credits, contribution caps,
+regime ceilings and missing inputs; consistent tax displays in all three views;
+climate/culture disclosures; desktop/mobile geometry, no unsolicited summary
+panels; full verification and private-stage assets/browser/restart readback.
+
+## 2026-10-23: finish all-country FOP percentages (CIT-43)
+
+- All 29 catalog jurisdictions must calculate an effective annual sole-activity
+  burden from the existing private income scenario. Do not stop at the four
+  comparison selections or retain textual regime names in FOP cells.
+- Cells contain only an approximate percentage (or a bounded percentage range
+  where explicitly modelled alternatives affect mandatory burden). Regime names,
+  tax/contribution breakdown, dated public rules, FX, eligibility, assumptions
+  and evidence stay behind hover/focus/click disclosure. No layout redesign.
+- Use ongoing full-year local activity, one taxpayer, no actual business costs or
+  discretionary investments unless the regime explicitly provides deemed costs.
+  Preserve income provenance; no new ledger reads/mutations or external private
+  data flow. A range must come from named, sourced scenarios, never an arbitrary
+  confidence interval. Publicly priced insurance assumptions are labelled.
+- Derive tax scores consistently from the calculated burden for every country;
+  for a range use its conservative upper endpoint and disclose that choice.
+- Verify all 29 finite results, marginal bands, contribution caps/minima,
+  deductions, regime ceilings and currency conversions with synthetic inputs.
+  Check percentage-only cells and disclosure accessibility in overview,
+  comparison and country pages, then full stage/browser/restart acceptance.
+
+## 2026-10-23: compact tax columns (CIT-44)
+
+The overview tax cells show only their rate/range or essential regime label when
+no comparable numeric rate exists. Remove inline footnote marks, timing, tax-base
+and wrapper qualifiers (including ISA); preserve them in existing hover and
+country/comparison details. FOP is 96px, ETF/crypto 88px at the unscaled desktop
+table. Personal FOP ranges must fit without clipping. Verify actual cell geometry
+and visible text, not just the stylesheet, and retain all-country calculations
+in the deployed image. No tax-rule changes.
