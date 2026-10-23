@@ -52,7 +52,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   if(count > 128_000) throw new Error('BODY_TOO_LARGE');
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; integrations?:IntegrationSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource;cryptoCloses?:CryptoCloseSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource;citizenshipAdvice?:CitizenshipAdviceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
+export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; integrations?:IntegrationSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>&Partial<Pick<FinanceCenters,'capitalReads'>>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource;cryptoCloses?:CryptoCloseSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource;citizenshipAdvice?:CitizenshipAdviceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number;rewarmCapitalHistoryMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
   const remote = options.tailscale ? new URL(options.tailscale.origin) : undefined;
   if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.net')
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
@@ -129,9 +129,11 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
   }
   async function capitalBase(currentDate:string):Promise<CapitalBase> {
     const {report,state} = await options.store.read();
-    const points=await options.centers.capitalHistory(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate));
+    // Accounts, rates and snapshots are read once for every date below instead of once per date.
+    const reads=await options.centers.capitalReads?.(monthEnd(currentDate.slice(0,7)),'EUR');
+    const points=await options.centers.capitalHistory(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate),reads);
     if(!points.some(point=>point.asOf===currentDate)){
-      const current=await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate));
+      const current=await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate),reads?.credit,reads);
       points.push({...capitalCashBreakdown(current),asOf:current.asOf,knownMinor:current.knownNetMinor,knownAssetsMinor:current.knownAssetsMinor,staleRateCount:current.positions.filter(p=>p.rateStale).length,valuedCount:current.positions.length-current.unvaluedCount,
         missingCount:current.unvaluedCount,manualCount:current.positions.filter(p=>p.source==='manual_document'||p.source==='manual_cash').length});
     }
@@ -139,7 +141,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     const breathe=breather(),dates=new Set(points.map(p=>p.asOf));
     const extraDates=[...investmentDates].filter(date=>date<=currentDate&&!dates.has(date));
     for(let offset=0;offset<extraDates.length;offset+=4){
-      const capitals=await Promise.all(extraDates.slice(offset,offset+4).map(date=>options.centers.capital(date,'EUR',includeNetWorthPosition,cashFacts(state,currentDate))));
+      const capitals=await Promise.all(extraDates.slice(offset,offset+4).map(date=>options.centers.capital(date,'EUR',includeNetWorthPosition,cashFacts(state,currentDate),reads?.credit,reads)));
       for(const c of capitals){
         points.push({...capitalCashBreakdown(c),asOf:c.asOf,knownMinor:c.knownNetMinor,knownAssetsMinor:c.knownAssetsMinor,staleRateCount:c.positions.filter(p=>p.rateStale).length,valuedCount:c.positions.length-c.unvaluedCount,missingCount:c.unvaluedCount,manualCount:c.positions.filter(p=>p.precision==='month').length});
         dates.add(c.asOf);
@@ -185,6 +187,37 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
   // The overview reads Waves on every visit (OVR-05) and each read replays full-history FIFO, seconds on a real ledger. The
   // two latest results stay in memory under a key covering their inputs: the period, the day and the store change stamp.
   // A failed or outdated run is dropped.
+  // A period read (summary, capital at the cutoff and today, outliers, comparison) takes seconds through the host pipe.
+  // The last six stay in memory per period, UTC day and store change stamp; public market rates are read fresh each time.
+  const periodCache=new Map<string,Promise<Record<string,unknown>>>();
+  // The presented NEAR ledger for the crypto panel, per report digest (its only input).
+  let nearLedgerCache:{digest:string;value:unknown}|null=null;
+  // The last three requested periods are recomputed with capital history in the background (see the warm timers below).
+  const recentPeriods=new Set<string>(['last12']);
+  async function periodRead(requested:string):Promise<Record<string,unknown>>{
+    recentPeriods.delete(requested);recentPeriods.add(requested);
+    while(recentPeriods.size>3)recentPeriods.delete(recentPeriods.values().next().value!);
+    const currentDate=(options.now?.()??new Date()).toISOString().slice(0,10);
+    const key=[requested,currentDate,await options.store.version()].join('|');
+    let value=periodCache.get(key);
+    if(!value){
+      const computed=(async()=>{
+        const {report,state,revision} = await options.store.read();
+        const data = summary(report,state,requested,currentDate);
+        const asOf = data.period === 'all' ? currentDate : [data.range.to,currentDate].sort()[0];
+        const now=options.now?.()??new Date(),savedQuotes=await options.store.cryptoQuotes();
+        const quotes=savedCryptoQuotes(savedQuotes,asOf,now),currentQuotes=savedCryptoQuotes(savedQuotes,currentDate,now);
+        const capital=addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(asOf,'EUR',includeNetWorthPosition,cashFacts(state,currentDate)),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(asOf)??[],report.cryptoHistory,quotes,asOf,now),report.cryptoHistory,asOf),report.nearLedger,asOf,{live:currentCryptoQuotes(quotes,asOf,now),history:report.cryptoHistory}));
+        const currentCapital=asOf===currentDate?capital:addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate)),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(currentDate)??[],report.cryptoHistory,currentQuotes,currentDate,now),report.cryptoHistory,currentDate),report.nearLedger,currentDate,{live:currentQuotes,history:report.cryptoHistory}));
+        return {...data,revision,budgetOutliers:budgetOutliers(report,state,data.range,currentDate),comparison:comparisonFor(report,state,data.period,data.availableRange?.to??asOf,currentDate),capital,currentCapital,cryptoQuoteRefresh:Boolean(options.cryptoQuotes),cryptoQuoteTime:currentQuotes?.capturedAt??null};
+      })();
+      value=computed;periodCache.set(key,computed);
+      // A run whose inputs changed meanwhile, or that failed, is not kept.
+      void computed.then(async()=>{if([requested,(options.now?.()??new Date()).toISOString().slice(0,10),await options.store.version()].join('|')!==key&&periodCache.get(key)===computed)periodCache.delete(key);},()=>{recentPeriods.delete(requested);if(periodCache.get(key)===computed)periodCache.delete(key);});
+      while(periodCache.size>6)periodCache.delete(periodCache.keys().next().value!);
+    }
+    return value;
+  }
   const wavesCache=new Map<string,Promise<Record<string,unknown>>>();
   // Savings read up to 2 balances per month through the query broker; keep the latest results per period, depth, day and data stamp (UIN-08).
   const savingsCache=new Map<string,Promise<Record<string,unknown>>>();
@@ -411,22 +444,28 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
       if (req.method === 'GET' && url.pathname === '/api/workspace') {
         const {revision,report,state,digest} = await options.store.read();
         const rows=effectiveRows(report,state,(options.now?.()??new Date()).toISOString().slice(0,10));
-        return reply(res,200,{revision,reportDigest:digest,purchaseLinkAudit:purchaseLinkAudit(state.collections,rows,report.rows),report:{...reportingCoverage(report,state),nearLedger:presentNearLedger(report.nearLedger)},calendar:workspaceCalendar(report,state),statementCoverage:report.coverage,state,rows:rows.map(r=>({...r,purchaseValue:purchaseValue(r)})),
+        // Every page load reads this, so it stays light (owner, 2026-10-23): the NEAR ledger, megabytes of events, rewards and
+        // prices, loads with the crypto panel (/api/near-ledger); report rows keep only the fields the page reads (bank text,
+        // purchase link, split defaults). Effective rows carry the rest.
+        const {rows:reportRows,...coverage}=reportingCoverage({...report,nearLedger:undefined},state);
+        return reply(res,200,{revision,reportDigest:digest,purchaseLinkAudit:purchaseLinkAudit(state.collections,rows,report.rows),report:{...coverage,rows:reportRows.map(r=>({id:r.id,date:r.date,eur:r.eur,description:r.description,group:r.group,homeGroup:r.homeGroup,currency:r.currency,nativeMinor:r.nativeMinor,purchaseId:r.purchaseId}))},nearLedger:Boolean(report.nearLedger),calendar:workspaceCalendar(report,state),statementCoverage:report.coverage,state,rows:rows.map(r=>({...r,purchaseValue:purchaseValue(r)})),
           collectionTotals:Object.fromEntries(state.collections.map(c=>[c.id,collectionTotals(c,rows)])),cashAccounts:await options.store.cashAccounts(),cashHistory:await options.store.cashHistory(state),csrf,sourceCurrent:options.sourceCurrent});
+      }
+      if (req.method === 'GET' && url.pathname === '/api/near-ledger') {
+        const {report,digest} = await options.store.read();
+        if(nearLedgerCache?.digest!==digest){
+          const ledger=presentNearLedger(report.nearLedger);
+          // Only what the ledger table shows; daily prices and epoch observations stay on the server.
+          nearLedgerCache={digest,value:ledger?{account:ledger.account,from:ledger.from,through:ledger.through,reconciliation:ledger.reconciliation,stakingHistory:Boolean(ledger.stakingHistory),events:ledger.events,stakingRewards:ledger.stakingRewards}:null};
+        }
+        return reply(res,200,nearLedgerCache.value);
       }
       if(req.method==='GET'&&url.pathname==='/api/investments'){
         return await analyticsReply(res,url,()=>cachedInvestments(url.searchParams.get('period')??'all',url.searchParams.get('cash')==='1'));
       }
       if (req.method === 'GET' && url.pathname === '/api/period') {
-        const {report,state,revision} = await options.store.read();
-        const currentDate=(options.now?.()??new Date()).toISOString().slice(0,10);
-        const data = summary(report,state,url.searchParams.get('period') ?? '',currentDate);
-        const asOf = data.period === 'all' ? currentDate : [data.range.to,currentDate].sort()[0];
-        const now=options.now?.()??new Date(),savedQuotes=await options.store.cryptoQuotes();
-        const quotes=savedCryptoQuotes(savedQuotes,asOf,now),currentQuotes=savedCryptoQuotes(savedQuotes,currentDate,now);
-        const capital=addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(asOf,'EUR',includeNetWorthPosition,cashFacts(state,currentDate)),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(asOf)??[],report.cryptoHistory,quotes,asOf,now),report.cryptoHistory,asOf),report.nearLedger,asOf,{live:currentCryptoQuotes(quotes,asOf,now),history:report.cryptoHistory}));
-        const currentCapital=asOf===currentDate?capital:addCryptoToCapital(addBrokerageToCapital(await options.centers.capital(currentDate,'EUR',includeNetWorthPosition,cashFacts(state,currentDate)),report.brokerage),withNearLedger(withCryptoHistory(withCryptoMarket(await options.crypto?.positions(currentDate)??[],report.cryptoHistory,currentQuotes,currentDate,now),report.cryptoHistory,currentDate),report.nearLedger,currentDate,{live:currentQuotes,history:report.cryptoHistory}));
-        return reply(res,200,{...data,revision,budgetOutliers:budgetOutliers(report,state,data.range,currentDate),comparison:comparisonFor(report,state,data.period,data.availableRange?.to??asOf,currentDate),capital,currentCapital,cryptoQuoteRefresh:Boolean(options.cryptoQuotes),cryptoQuoteTime:currentQuotes?.capturedAt??null,marketRates:marketRates(await options.fxQuotes?.read()??null,await options.cryptoQuotes?.read()??null,now,await options.indexQuotes?.read()??null),marketRateRefresh:Boolean(options.fxQuotes&&options.cryptoQuotes)});
+        const now=options.now?.()??new Date();
+        return reply(res,200,{...await periodRead(url.searchParams.get('period') ?? ''),marketRates:marketRates(await options.fxQuotes?.read()??null,await options.cryptoQuotes?.read()??null,now,await options.indexQuotes?.read()??null),marketRateRefresh:Boolean(options.fxQuotes&&options.cryptoQuotes)});
       }
       if (req.method === 'GET' && url.pathname === '/api/savings') {
         const currentDate=(options.now?.()??new Date()).toISOString().slice(0,10);
@@ -482,7 +521,15 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
   });
   server.requestTimeout = 10_000; server.headersTimeout = 10_000;
   // Compute capital history once shortly after start (off the deploy and restart checks), so the first overview after a
-  // restart or deploy usually shows its charts at once. The timer does not keep the process alive.
-  if(options.warmCapitalHistoryAfterMs!==undefined)server.once('listening',()=>{setTimeout(()=>{void capitalHistory().catch(()=>undefined);},options.warmCapitalHistoryAfterMs).unref();});
+  // restart or deploy usually shows its charts at once. Then a minute's check (one store stamp read) recomputes it and the
+  // recently read periods in the background after any data change or at a new day, before the owner opens a chapter. The timers do not keep the process alive.
+  if(options.warmCapitalHistoryAfterMs!==undefined)server.once('listening',()=>{
+    setTimeout(()=>{
+      const warm=()=>{void capitalHistory().catch(()=>undefined);for(const period of [...recentPeriods])void periodRead(period).catch(()=>undefined);};
+      warm();
+      const rewarm=setInterval(warm,options.rewarmCapitalHistoryMs??60_000);rewarm.unref();
+      server.once('close',()=>clearInterval(rewarm));
+    },options.warmCapitalHistoryAfterMs).unref();
+  });
   return server;
 }

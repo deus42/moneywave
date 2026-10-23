@@ -128,6 +128,39 @@ function withOwnerBalances(manual:ManualPositionEvidence[],balances:readonly Cas
 }
 
 interface SameTimeSnapshot { id: string; amount: string; entryId: string | null; entryAmount: string | null }
+type AccountRow = Pick<CapitalPosition, "id" | "name" | "provider" | "providerCode" | "scope" | "type" | "currency">;
+type SnapshotRow = SameTimeSnapshot & { observedAt: string; source: string; currency: string };
+/** Reads that do not depend on the date, shared by every date of one capital history: accounts, rate evidence and each
+    account's balance snapshots up to `lastDate`. capital() filters them per date exactly as its own queries do. */
+export interface CapitalReads { lastDate: string; currency: ReportCurrency; credit: CreditProjection; accounts: AccountRow[];
+  rates: Array<CachedRate & { requestedDate: string }>; snapshots: Map<string, SnapshotRow[]> }
+const ACCOUNTS_SQL = `
+      SELECT account.id, account.display_name AS name, provider.display_name AS provider,
+        provider.code AS providerCode,
+        account.owner_scope AS scope, account.account_type AS type, account.currency
+      FROM accounts account JOIN providers provider ON provider.id = account.provider_id
+      ORDER BY account.owner_scope, provider.display_name, account.currency, account.display_name, account.id
+    `;
+// Official rate evidence already stored by the existing valuation engine; publication and requested dates must both be
+// on/before the chosen stock date.
+const RATES_SQL = `
+      SELECT base, rate, source, publicationDate, requestedDate FROM (
+        SELECT base_currency AS base, quote_currency AS target, rate_text AS rate, source,
+          publication_date AS publicationDate, requested_date AS requestedDate FROM fx_rate_cache
+        UNION
+        SELECT source_currency, target_currency, rate_text, source, publication_date, requested_date
+          FROM ledger_entry_valuations WHERE source != 'identity'
+        UNION
+        SELECT source_currency, target_currency, rate_text, source, publication_date, requested_date
+          FROM balance_snapshot_valuations WHERE source != 'identity'
+      ) WHERE target = ? AND publicationDate <= ? AND requestedDate <= ?
+      ORDER BY publicationDate DESC, CASE source WHEN 'ECB' THEN 0 ELSE 1 END, requestedDate DESC
+    `;
+const SNAPSHOT_COLUMNS = `id,CAST(balance_minor AS TEXT) AS amount, observed_at AS observedAt, evidence_kind AS source, currency,
+            (SELECT t.ledger_entry_id FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id
+              WHERE t.source_record_id=balance_snapshots.source_record_id AND e.account_id=balance_snapshots.account_id LIMIT 1) AS entryId,
+            (SELECT CAST(e.amount_minor AS TEXT) FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id
+              WHERE t.source_record_id=balance_snapshots.source_record_id AND e.account_id=balance_snapshots.account_id LIMIT 1) AS entryAmount`;
 
 /** CAP-06: the single end of the operation chain among same-moment balances, or null when it is not unique. */
 export function sameTimeChainEnd(rows: readonly SameTimeSnapshot[]): SameTimeSnapshot | null {
@@ -148,35 +181,31 @@ export function sameTimeChainEnd(rows: readonly SameTimeSnapshot[]): SameTimeSna
 export class FinanceCenters {
   constructor(private readonly database: EncryptedDatabase, private readonly now = () => new Date()) {}
 
-  async capital(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cash:readonly CashOutflow[]|CashFactsInput=[], balanceContext?:CreditProjection): Promise<CapitalView> {
+  /** One read of the date-independent capital inputs for every date up to `lastDate` (capital history, 2026-10-23). */
+  async capitalReads(lastDate: string, currency: ReportCurrency): Promise<CapitalReads> {
+    const [credit, accounts, rates, rows] = await Promise.all([readCreditBalanceProjection(this.database),
+      this.database.all<AccountRow>(ACCOUNTS_SQL), this.database.all<CachedRate & { requestedDate: string }>(RATES_SQL, [currency, lastDate, lastDate]),
+      this.database.all<SnapshotRow & { accountId: string }>(`
+          SELECT account_id AS accountId, ${SNAPSHOT_COLUMNS}
+          FROM balance_snapshots WHERE substr(observed_at, 1, 10) <= ?
+          ORDER BY substr(observed_at, 1, 19) DESC, rowid DESC`, [lastDate])]);
+    const snapshots = new Map<string, SnapshotRow[]>();
+    for (const { accountId, ...row } of rows) { const list = snapshots.get(accountId) ?? []; list.push(row); snapshots.set(accountId, list); }
+    return { lastDate, currency, credit, accounts, rates, snapshots };
+  }
+
+  async capital(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cash:readonly CashOutflow[]|CashFactsInput=[], balanceContext?:CreditProjection, reads?:CapitalReads): Promise<CapitalView> {
     const {outflows:cashOutflows,balances:cashBalances}=cashFactsOf(cash);
-    const credit = balanceContext ?? await readCreditBalanceProjection(this.database);
     const asOf = isoDay(requestedDate, this.now().toISOString().slice(0, 10));
-    const accounts = await this.database.all<Pick<CapitalPosition, "id" | "name" | "provider" | "providerCode" | "scope" | "type" | "currency">>(`
-      SELECT account.id, account.display_name AS name, provider.display_name AS provider,
-        provider.code AS providerCode,
-        account.owner_scope AS scope, account.account_type AS type, account.currency
-      FROM accounts account JOIN providers provider ON provider.id = account.provider_id
-      ORDER BY account.owner_scope, provider.display_name, account.currency, account.display_name, account.id
-    `);
+    // Shared reads serve only dates and the currency they cover; any other call reads for itself.
+    const shared = reads && reads.currency === currency && asOf <= reads.lastDate ? reads : null;
+    const credit = shared?.credit ?? balanceContext ?? await readCreditBalanceProjection(this.database);
+    const accounts = shared ? shared.accounts.map((account) => ({ ...account })) : await this.database.all<AccountRow>(ACCOUNTS_SQL);
     const manual = withOwnerBalances(await latestManualPositions(this.database, asOf), cashBalances, asOf);
     for (const position of manual.filter((p) => !p.accountId)) accounts.push({ id: `manual:${position.seriesId}`,
       name: position.name, provider: position.provider, providerCode: position.provider, scope: "PERSONAL", type: "manual", currency: position.currency });
-    // Reuse official rate evidence already stored by the existing valuation engine.
-    // Publication and requested dates must both be on/before the chosen stock date.
-    const rates = await this.database.all<CachedRate>(`
-      SELECT base, rate, source, publicationDate FROM (
-        SELECT base_currency AS base, quote_currency AS target, rate_text AS rate, source,
-          publication_date AS publicationDate, requested_date AS requestedDate FROM fx_rate_cache
-        UNION
-        SELECT source_currency, target_currency, rate_text, source, publication_date, requested_date
-          FROM ledger_entry_valuations WHERE source != 'identity'
-        UNION
-        SELECT source_currency, target_currency, rate_text, source, publication_date, requested_date
-          FROM balance_snapshot_valuations WHERE source != 'identity'
-      ) WHERE target = ? AND publicationDate <= ? AND requestedDate <= ?
-      ORDER BY publicationDate DESC, CASE source WHEN 'ECB' THEN 0 ELSE 1 END, requestedDate DESC
-    `, [currency, asOf, asOf]);
+    const rates = shared ? shared.rates.filter((row) => row.publicationDate <= asOf && row.requestedDate <= asOf)
+      : await this.database.all<CachedRate & { requestedDate: string }>(RATES_SQL, [currency, asOf, asOf]);
     const positions: CapitalPosition[] = [];
     for (const account of accounts) {
       const expenses=cashOutflows.filter(e=>e.accountId===account.id&&e.currency===account.currency&&e.date<=asOf);
@@ -202,12 +231,9 @@ export class FinanceCenters {
           position.status = BigInt(position.nativeMinor) < 0n ? "conflict" : "known";
         }
       } else {
-        const snapshots = (await this.database.all<SameTimeSnapshot & { observedAt: string; source: string; currency: string }>(`
-          SELECT id,CAST(balance_minor AS TEXT) AS amount, observed_at AS observedAt, evidence_kind AS source, currency,
-            (SELECT t.ledger_entry_id FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id
-              WHERE t.source_record_id=balance_snapshots.source_record_id AND e.account_id=balance_snapshots.account_id LIMIT 1) AS entryId,
-            (SELECT CAST(e.amount_minor AS TEXT) FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id
-              WHERE t.source_record_id=balance_snapshots.source_record_id AND e.account_id=balance_snapshots.account_id LIMIT 1) AS entryAmount
+        const snapshots = (shared ? (shared.snapshots.get(account.id) ?? []).filter((row) => row.observedAt.slice(0, 10) <= asOf)
+          : await this.database.all<SnapshotRow>(`
+          SELECT ${SNAPSHOT_COLUMNS}
           FROM balance_snapshots WHERE account_id = ? AND substr(observed_at, 1, 10) <= ?
           ORDER BY substr(observed_at, 1, 19) DESC, rowid DESC
         `, [account.id, asOf])).filter(s=>!credit.ignoredSnapshots.has(s.id));
@@ -296,10 +322,11 @@ export class FinanceCenters {
       unvaluedCount: positions.length - known.length, carriedForwardCount: positions.filter((p) => p.carriedForward).length };
   }
 
-  async capitalHistory(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cash:readonly CashOutflow[]|CashFactsInput=[]): Promise<CapitalHistoryPoint[]> {
+  async capitalHistory(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cash:readonly CashOutflow[]|CashFactsInput=[], reads?:CapitalReads): Promise<CapitalHistoryPoint[]> {
     const facts=cashFactsOf(cash);
-    const balanceContext=await readCreditBalanceProjection(this.database);
     const asOf = isoDay(requestedDate, this.now().toISOString().slice(0, 10));
+    // Month-end dates run to the end of the current month; one shared read serves them all.
+    const shared=reads&&reads.currency===currency&&reads.lastDate>=monthEnd(asOf.slice(0,7))?reads:await this.capitalReads(monthEnd(asOf.slice(0,7)),currency);
     const rows = await this.database.all<{ period: string }>(`
       SELECT period FROM manual_position_facts
       UNION SELECT substr(observed_at,1,7) FROM balance_snapshots
@@ -309,7 +336,7 @@ export class FinanceCenters {
     // These date reads are independent. A small batch keeps the host query pipe busy without
     // queuing the entire history; Promise.all retains chronological output despite completion order.
     for (let offset=0;offset<periods.length;offset+=4) {
-      const views=await Promise.all(periods.slice(offset,offset+4).map(({period})=>this.capital(monthEnd(period),currency,includePosition,facts,balanceContext)));
+      const views=await Promise.all(periods.slice(offset,offset+4).map(({period})=>this.capital(monthEnd(period),currency,includePosition,facts,shared.credit,shared)));
       for(const view of views)history.push({ ...capitalCashBreakdown(view), asOf: view.asOf, knownMinor: view.knownNetMinor, knownAssetsMinor: view.knownAssetsMinor, staleRateCount: view.positions.filter(p => p.rateStale).length, valuedCount: view.positions.length - view.unvaluedCount,
         missingCount: view.unvaluedCount, manualCount: view.positions.filter((p) => p.source === "manual_document" || p.source === "manual_cash").length });
     }

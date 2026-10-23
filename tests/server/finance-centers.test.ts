@@ -123,6 +123,25 @@ describe("daily finance centers (independently synthetic)", () => {
     expect(view.knownLiabilitiesMinor).toBe("250");
     expect(view.knownNetMinor).toBe("9007199254740743");
   });
+  it("shares date-independent reads across a history: identical views per date with far fewer queries", async () => {
+    await account("card"); await account("usd", "USD");
+    for (const [month, day] of [["05", "31"], ["06", "30"], ["07", "31"], ["08", "31"]]) {
+      await snapshot(`card-${month}`, "card", String(1000 + Number(month)), `2099-${month}-${day}T10:00:00Z`);
+      await snapshot(`usd-${month}`, "usd", String(50 + Number(month)), `2099-${month}-15T08:00:00Z`, "USD");
+    }
+    // Same-moment duplicate and a future snapshot that no earlier date may see.
+    await snapshot("card-dup", "card", "1008", "2099-08-31T10:00:00Z"); await snapshot("card-future", "card", "9", "2099-09-03T10:00:00Z");
+    await database.run("INSERT INTO fx_rate_cache (base_currency,quote_currency,requested_date,rate_text,source,publication_date) VALUES ('USD','UAH','2099-05-20','40','NBU','2099-05-20'), ('USD','UAH','2099-07-02','41','ECB','2099-07-01'), ('USD','UAH','2099-07-03','42','NBU','2099-07-01'), ('USD','UAH','2099-09-02','43','NBU','2099-09-02')");
+    const reads = await centers.capitalReads("2099-09-30", "UAH");
+    for (const date of ["2099-05-31", "2099-06-30", "2099-07-31", "2099-08-31", "2099-09-04"])
+      expect(await centers.capital(date, "UAH", undefined, [], reads.credit, reads)).toEqual(await centers.capital(date, "UAH"));
+    // Another currency or a later date than the shared reads cover reads for itself.
+    expect(await centers.capital("2099-08-31", "EUR", undefined, [], reads.credit, reads)).toEqual(await centers.capital("2099-08-31", "EUR"));
+    const all = vi.spyOn(database, "all");
+    await centers.capitalHistory("2099-09-04", "UAH");const shared = all.mock.calls.length;all.mockClear();
+    for (const date of ["2099-05-31", "2099-06-30", "2099-07-31", "2099-08-31", "2099-09-30"]) await centers.capital(date, "UAH");
+    expect(shared).toBeLessThan(all.mock.calls.length / 2);all.mockRestore();
+  });
   it("revalues native positions at the selected date and exposes stale publication", async () => {
     await account("card", "USD");
     await snapshot("a", "card", "105", "2099-07-31", "USD");

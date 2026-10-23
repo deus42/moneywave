@@ -16,19 +16,19 @@ const opening=(db:EncryptedDatabase,date:string,minor:number)=>db.run("INSERT IN
 type Point={asOf:string;knownMinor:string};
 
 describe('capital history cache (synthetic only)',()=>{
- let root:string,db:EncryptedDatabase,store:WorkspaceStore,day:string,runs:number,fail:boolean;
+ let root:string,db:EncryptedDatabase,store:WorkspaceStore,day:string,runs:number,fail:boolean,capitals:number,rateReads:number;
  const servers:Server[]=[];
  const now=()=>new Date(`${day}T12:00:00Z`);
- async function start(extra:{warmCapitalHistoryAfterMs?:number}={},pause?:Promise<void>){
+ async function start(extra:{warmCapitalHistoryAfterMs?:number;rewarmCapitalHistoryMs?:number}={},pause?:Promise<void>){
   const centers=new FinanceCenters(db,now);
-  const counted={capital:centers.capital.bind(centers),capitalHistory:async(...args:Parameters<FinanceCenters['capitalHistory']>)=>{runs++;if(fail)throw new Error('SYNTHETIC_FAILURE');await pause;return centers.capitalHistory(...args);}};
-  const server=createWorkspaceServer({store,centers:counted,now,staticDirectory:resolve('src/web'),sourceCurrent:true,...extra});servers.push(server);
+  const counted={capital:async(...args:Parameters<FinanceCenters['capital']>)=>{capitals++;return centers.capital(...args);},capitalHistory:async(...args:Parameters<FinanceCenters['capitalHistory']>)=>{runs++;if(fail)throw new Error('SYNTHETIC_FAILURE');await pause;return centers.capitalHistory(...args);}};
+  const server=createWorkspaceServer({store,centers:counted,now,staticDirectory:resolve('src/web'),sourceCurrent:true,fxQuotes:{read:async()=>{rateReads++;return null;},refresh:async()=>{throw new Error('SYNTHETIC_OFFLINE');}},...extra});servers.push(server);
   await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));const address=server.address();if(!address||typeof address==='string')throw new Error('NO_ADDRESS');
   const origin=`http://127.0.0.1:${address.port}`,Cookie=(await fetch(origin)).headers.get('set-cookie')!.split(';')[0];
-  return {history:async(poll=false)=>{const response=await fetch(origin+'/api/capital-history'+(poll?'?wait=0':''),{headers:{Cookie}});return {status:response.status,points:response.ok?await response.json() as Point[]:[]};}};
+  return {period:async()=>(await fetch(origin+'/api/period?period=2090-01',{headers:{Cookie}})).json() as Promise<{currentCapital:{knownNetMinor:string}}>,history:async(poll=false)=>{const response=await fetch(origin+'/api/capital-history'+(poll?'?wait=0':''),{headers:{Cookie}});return {status:response.status,points:response.ok?await response.json() as Point[]:[]};}};
  }
  beforeEach(async()=>{
-  day='2090-03-12';runs=0;fail=false;
+  day='2090-03-12';runs=0;fail=false;capitals=0;rateReads=0;
   root=await mkdtemp(join(tmpdir(),'moneywave-capital-cache-'));db=await openEncryptedDatabase(join(root,'test.db'),key);await applyMigrations(db);
   await db.run("INSERT INTO providers(id,code,display_name) VALUES('synthetic-provider','cash','SYNTHETIC cash')");
   await db.run("INSERT INTO accounts(id,provider_id,owner_scope,account_type,currency,display_name) VALUES('synthetic-cash','synthetic-provider','PERSONAL','cash','EUR','SYNTHETIC EUR')");
@@ -80,5 +80,28 @@ describe('capital history cache (synthetic only)',()=>{
   const {history}=await start({warmCapitalHistoryAfterMs:0});
   await vi.waitFor(()=>expect(runs).toBe(1));
   expect((await history()).points.at(-1)?.knownMinor).toBe('10000');expect(runs).toBe(1);
+ });
+ it('keeps a period read per day and store stamp while public rates are read each time',async()=>{
+  const {period}=await start();
+  const first=await period(),calls=capitals;expect(calls).toBeGreaterThan(0);
+  expect(await period()).toEqual(first);expect(capitals).toBe(calls);expect(rateReads).toBe(2);
+  await db.run("UPDATE cash_opening_balances SET balance_minor=12000 WHERE account_id='synthetic-cash'");
+  expect((await period()).currentCapital.knownNetMinor).not.toBe(first.currentCapital.knownNetMinor);expect(capitals).toBeGreaterThan(calls);
+  const changed=capitals;day='2090-03-13';await period();expect(capitals).toBeGreaterThan(changed);
+ });
+ it('recomputes in the background after a data change and at a new day, before anyone reads',async()=>{
+  const {history,period}=await start({warmCapitalHistoryAfterMs:0,rewarmCapitalHistoryMs:20});
+  await vi.waitFor(()=>expect(runs).toBe(1));
+  await period();const read=capitals;
+  await db.run("UPDATE cash_opening_balances SET balance_minor=12000 WHERE account_id='synthetic-cash'");
+  await vi.waitFor(()=>expect(runs).toBe(2));
+  // The period read before the change is recomputed too, so the next read is served from memory.
+  await vi.waitFor(()=>expect(capitals).toBeGreaterThan(read));
+  let last=-1;
+  while(last!==capitals){last=capitals;await new Promise(done=>setTimeout(done,100));}
+  const warmed=capitals;
+  expect((await period()).currentCapital.knownNetMinor).toBe('12000');expect(capitals).toBe(warmed);
+  day='2090-03-13';await vi.waitFor(()=>expect(runs).toBe(3));
+  expect((await history()).points.at(-1)).toMatchObject({asOf:'2090-03-13',knownMinor:'12000'});expect(runs).toBe(3);
  });
 });
