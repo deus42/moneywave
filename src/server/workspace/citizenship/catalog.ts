@@ -14,6 +14,8 @@ import housing from './housing.json';
 import health from './health.json';
 import {countrySummary} from './summary.js';
 import {referenceCountry} from './reference.js';
+import {familyBenefits} from './family.js';
+import {citySafety,integrationResearch,placeResearch} from './place.js';
 
 const checkedAt='2026-10-11';
 const sources:ResearchSource[]=[];
@@ -62,7 +64,7 @@ const residence:Record<string,string>={
  CY:'183-day або окремий 60-day rule з сукупністю умов: немає іншої tax residence, постійне житло та qualifying business/employment/office. Non-dom — інший тест.',
 };
 const statusFor=(text:string):RuleStatus=>/потребу[єють]*.*(?:перевір|звір|підтверд|уточ)|потрібно підтвердити|потрібне підтвердження|потребують окрем|Статус.*перевір|уточнити|Чинний тариф/iu.test(text)?'uncertain':'current';
-const drafts:Omit<CountryResearch,'summary'>[]=legalSeeds.map(l=>{
+const drafts:(Omit<CountryResearch,'summary'|'family'|'life'>&{life:Omit<CountryResearch['life'],'place'|'integration'>})[]=legalSeeds.map(l=>{
  const primary=source(`${l.name} — громадянство та умови`,l.source);
  const extra=(more[l.code]??[]).map(([title,url])=>source(title,url));
  const migration=(migrationSources as Record<string,{title:string;url:string}>)[l.englishName];
@@ -122,9 +124,18 @@ function usCityTax(city:string):ResearchFact {
  return fact('New York: federal + state + NYC resident income tax; для self-employed можливі NYC unincorporated business tax і MCTMT. Порівнювати з офером поза NYC лише після перевірки actual residence.',[source('New York — current tax tables','https://www.tax.ny.gov/pit/file/tax-tables/')]);
 }
 // CIT-14 matrix values; researched gaps were checked on 2026-10-12.
-const countries:CountryResearch[]=drafts.map(c=>({...c,summary:countrySummary(c,source,'2026-10-12')}));
+const opatija=source('Grad Opatija — odgoj i obrazovanje','https://opatija.hr/odgoj-i-obrazovanje/','official','2026-10-19');
+drafts.find(c=>c.code==='HR')!.life.cities.unshift({name:'Опатія',rent:null,
+ housing:fact('Порівнянного датованого спостереження оренди для Опатії немає; ціни Загреба не підставляються.',[opatija],'uncertain',true),
+ character:fact('Міські дитсадок і школи — локальний орієнтир для сім’ї. Умови зарахування та фінансування перевіряються безпосередньо в місті.',[opatija]),
+});
+const countries:CountryResearch[]=drafts.map(c=>{
+ const life={...c.life,place:placeResearch(c.code,c.life.mobility,source),integration:integrationResearch(source),safety:citySafety(c.code,c.life.safety,source)};
+ const base={...c,life,family:familyBenefits({...c,life},source)};
+ return {...base,summary:countrySummary(base,source,'2026-10-12')};
+});
 const reference=referenceCountry(source,'2026-10-12');
-export const citizenshipCatalog:CitizenshipCatalog={version:'2026-10-12.3',checkedAt,countries,sources,reference,
+export const citizenshipCatalog:CitizenshipCatalog={version:'2026-10-22.1',checkedAt:'2026-10-22',countries,sources,reference,
  conclusions:[
   {title:'Англомовний паспортний маршрут',text:'Оцінка: Ірландія — перший кандидат за поєднанням англійської, подвійного громадянства й 5 зараховуваних років. Вхід через реальний qualifying offer; житло та ETF tax — головні компроміси.',countries:['IE','GB']},
   {title:'Континентальна кар’єра',text:'Оцінка: Нідерланди сильні для міжнародного найму, але відмова від попереднього громадянства — принциповий бар’єр. Німеччина, Бельгія та Люксембург заслуговують порівняння, якщо готовий вчити місцеву мову.',countries:['NL','DE','BE','LU']},

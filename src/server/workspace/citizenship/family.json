@@ -1,0 +1,1220 @@
+{
+  "AT": {
+    "age": "65",
+    "ageDetail": "65 років для чоловіків; жіночий вік поступово вирівнюється до 65.",
+    "ageStatus": "current",
+    "pension": "20 р. на рахунку",
+    "pensionDetail": "Мінімум 180 страхових місяців, з них 84 від роботи для відповідного нового режиму. За кожен рік на пенсійний рахунок зараховується 1.78% річної бази з подальшою індексацією: 20 років дають права за внесками, а не повну кар’єрну пенсію.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — austria: Old-age pensions and benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1101&langId=en&intPageId=4407"
+      },
+      {
+        "title": "Austria — pension account",
+        "url": "https://www.oesterreich.gv.at/en/themen/arbeit_beruf_und_pension/pension/2/1/Seite.270132"
+      }
+    ],
+    "health": "Страхування + доплати",
+    "healthSources": [],
+    "education": "Німецька; виш за статусом",
+    "protection": "Сім’я + страховий стаж",
+    "protectionDetail": "Familienbeihilfe прив’язана до проживання й дитини; виплата з безробіття потребує страхового стажу, готовності працювати й реєстрації. Покриття самозайнятого перевіряється окремо.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — austria: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1101&langId=en&intPageId=4401"
+      },
+      {
+        "title": "European Commission / MISSOC — austria: Maternity and paternity benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1101&langId=en&intPageId=4402"
+      },
+      {
+        "title": "European Commission / MISSOC — austria: Sickness cash benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1101&langId=en&intPageId=4403"
+      },
+      {
+        "title": "European Commission / MISSOC — austria: Unemployment benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1101&langId=en&intPageId=4410"
+      }
+    ]
+  },
+  "BE": {
+    "age": "67",
+    "ageDetail": "67 років для народжених після 1963; дострокові маршрути потребують довгої кар’єри.",
+    "ageStatus": "current",
+    "pension": "Частина за 20 р.",
+    "pensionDetail": "Сума залежить від років кар’єри, застрахованого заробітку та сімейного стану. Двадцять років не дорівнюють повній кар’єрі; правила мінімальної пенсії й самозайнятості перевіряються окремо.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — belgium: Old-age pensions and benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1102&langId=en&intPageId=5816"
+      }
+    ],
+    "health": "Mutualité + доплати",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — belgium: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1102&langId=en&intPageId=5814"
+      }
+    ],
+    "education": "Мови регіону; виш окремо",
+    "protection": "Сім’я; найм ≠ ФОП",
+    "protectionDetail": "Сімейні виплати регіональні й пов’язані з проживанням дитини. Страхове безробіття охоплює найм; для самозайнятого стандартної схеми немає, натомість можливе окреме перехідне забезпечення.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — belgium: Sickness cash benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1102&langId=en&intPageId=4418"
+      },
+      {
+        "title": "European Commission / MISSOC — belgium: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1102&langId=en&intPageId=5812"
+      },
+      {
+        "title": "European Commission / MISSOC — belgium: Maternity and paternity benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1102&langId=en&intPageId=5813"
+      },
+      {
+        "title": "European Commission / MISSOC — belgium: Unemployment",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1102&langId=en&intPageId=5819"
+      }
+    ]
+  },
+  "BG": {
+    "age": "67 · короткий стаж",
+    "ageDetail": "За недостатнього стажу для звичайного маршруту — 67 років і щонайменше 15 років фактичного страхового стажу.",
+    "ageStatus": "current",
+    "pension": "Право; сума за базою",
+    "pensionDetail": "Двадцять страхових років можуть дати право за маршрутом неповного стажу у 67. Розмір залежить від бази й років внесків; другий обов’язковий накопичувальний рівень має окремі правила.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — bulgaria: Pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1103&langId=en&intPageId=4437"
+      }
+    ],
+    "health": "Страхування + власні витрати",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — bulgaria: Health care",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1103&langId=en&intPageId=5775"
+      }
+    ],
+    "education": "Болгарська; виш окремо",
+    "protection": "Стаж + перевірка доходу",
+    "protectionDetail": "Основна щомісячна дитяча допомога залежить від доходу. Безробіття потребує внесків у відповідний фонд щонайменше 12 із останніх 18 місяців, реєстрації та інших умов.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — bulgaria: Sickness benefits (sick pay)",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1103&langId=en&intPageId=4433"
+      },
+      {
+        "title": "European Commission / MISSOC — bulgaria: Unemployment benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1103&langId=en&intPageId=4441"
+      },
+      {
+        "title": "European Commission / MISSOC — bulgaria: Family child benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1103&langId=en&intPageId=5772"
+      },
+      {
+        "title": "European Commission / MISSOC — bulgaria: Other family allowances and benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1103&langId=en&intPageId=5773"
+      },
+      {
+        "title": "European Commission / MISSOC — bulgaria: Maternity and paternity",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1103&langId=en&intPageId=5774"
+      }
+    ]
+  },
+  "HR": {
+    "age": "65",
+    "ageDetail": "65 років і мінімум 15 років стажу для чоловіків; жіночий вік вирівнюється до 65 до 2030. Вихід у 60 для чоловіків потребує 35 років стажу, не двадцяти.",
+    "ageStatus": "current",
+    "pension": "Бали + II рівень",
+    "pensionDetail": "Двадцять років перевищують мінімальний 15-річний стаж. Перший рівень залежить від зарплатних балів і стажу; другий — від накопичень та обраної виплати. Проживання без страхування не створює таких внесків.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — croatia: Social benefits in Croatia - Old-age pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1104&langId=en&intPageId=4462"
+      }
+    ],
+    "health": "HZZO + доплати/черги",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — croatia: Benefits in kind (healthcare)",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1104&langId=en&intPageId=5803"
+      }
+    ],
+    "education": "Хорватська; виш окремо",
+    "protection": "Стаж + статус родини",
+    "protectionDetail": "Безробіття можливе для найманих і самозайнятих за умовами припинення роботи та стажу — загалом 9 місяців із 24. Дитячі/батьківські виплати мають власні вимоги страхування, проживання й доходу; їх не слід вважати автоматичними через податкове резидентство.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — croatia: Maternity/paternity/parental benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1104&langId=en&intPageId=4454"
+      },
+      {
+        "title": "European Commission / MISSOC — croatia: Other family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1104&langId=en&intPageId=4455"
+      },
+      {
+        "title": "European Commission / MISSOC — croatia: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1104&langId=en&intPageId=4466"
+      }
+    ]
+  },
+  "CY": {
+    "age": "65 · за умовами",
+    "ageDetail": "Звичайний вік — 65; ранній маршрут у 63 має додаткові страхові умови й зменшення.",
+    "ageStatus": "current",
+    "pension": "Страхові бали",
+    "pensionDetail": "Потрібні щонайменше 780 тижнів страхування, 15 сплачених базових балів та потрібна щільність внесків. Двадцять років не гарантують максимальну базову й додаткову пенсію; перевіряється фактичний страховий запис.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — cyprus: Statutory pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1105&langId=en&intPageId=5007"
+      }
+    ],
+    "health": "GeSY + доплати",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — cyprus: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1105&langId=en&intPageId=5001"
+      }
+    ],
+    "education": "Грецька; англ. окремо",
+    "protection": "Безробіття: лише найм",
+    "protectionDetail": "Страхова допомога з безробіття не поширюється на самозайнятих. Лікарняні й материнські виплати залежать від страхових балів і класу покриття; GeSY не замінює ці виплати.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — cyprus: Maternity benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1105&langId=en&intPageId=5000"
+      },
+      {
+        "title": "European Commission / MISSOC — cyprus: Sickness benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1105&langId=en&intPageId=5004"
+      },
+      {
+        "title": "European Commission / MISSOC — cyprus: Invalidity pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1105&langId=en&intPageId=5005"
+      },
+      {
+        "title": "European Commission / MISSOC — cyprus: Unemployment benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1105&langId=en&intPageId=5012"
+      }
+    ]
+  },
+  "CZ": {
+    "age": "Звичайний + 2 р.",
+    "ageDetail": "Звичайний вік залежить від року народження й поступово підвищується до 67. За лише 20 років страхування діє пізніший маршрут: на 2 роки пізніше звичайного чоловічого віку.",
+    "ageStatus": "current",
+    "pension": "20 р. → пізніша пенсія",
+    "pensionDetail": "Звичайний маршрут потребує 35 років із зарахованими періодами. Альтернатива для короткої кар’єри — 20 років страхування або 15 без нестрахових періодів і підвищений вік. Іноземний стаж може змінити право лише за правилами координації.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — czech-republic: Old-age pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1106&langId=en&intPageId=4478"
+      }
+    ],
+    "health": "Обов’язкове страхування",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — czech-republic: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1106&langId=en&intPageId=4473"
+      }
+    ],
+    "education": "Чеська; англ. за плату",
+    "protection": "Реєстрація + стаж",
+    "protectionDetail": "Для безробіття потрібні реєстрація в службі зайнятості та страховий стаж; легальне право працювати перевіряється. Сімейні й лікарняні виплати мають окремі умови, особливо для OSVČ.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — czech-republic: Sickness benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1106&langId=en&intPageId=4474"
+      },
+      {
+        "title": "European Commission / MISSOC — czech-republic: Unemployment",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1106&langId=en&intPageId=4482"
+      }
+    ]
+  },
+  "DK": {
+    "age": "70 · молодші когорти",
+    "ageDetail": "Чинний графік: 70 років для народжених із 1971; подальші перегляди можливі. Це не виплати з 60.",
+    "ageStatus": "current",
+    "pension": "Часткова + ATP/робота",
+    "pensionDetail": "Folkepension залежить від проживання; двадцять років не дають повної резидентської пенсії. ATP і пенсія роботодавця — окремі рівні. Додатки залежать від доходів; для іноземця окремо діють вимоги проживання та громадянства/винятків.",
+    "pensionSources": [
+      {
+        "title": "Borger — State Pension",
+        "url": "https://lifeindenmark.borger.dk/pension/state-pension"
+      }
+    ],
+    "health": "Публічна; частина витрат",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — denmark: Public healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1107&langId=en&intPageId=4488"
+      }
+    ],
+    "education": "Данська; виш за статусом",
+    "protection": "A-kasse окремо",
+    "protectionDetail": "Для виплат із безробіття потрібне членство в A-kasse й виконання вимог доходу/стажу; високий PIT сам по собі цього не забезпечує. Самозайнятий також може мати право за спеціальними умовами.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — denmark: Maternity benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1107&langId=en&intPageId=5763"
+      },
+      {
+        "title": "European Commission / MISSOC — denmark: Sickness benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1107&langId=en&intPageId=5764"
+      },
+      {
+        "title": "European Commission / MISSOC — denmark: Disability pension, senior pension and flexi-job",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1107&langId=en&intPageId=4493"
+      },
+      {
+        "title": "European Commission / MISSOC — denmark: Unemployment benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1107&langId=en&intPageId=4496"
+      }
+    ]
+  },
+  "EE": {
+    "age": "65 → за тривалістю життя",
+    "ageDetail": "У 2026 — 65; з 2027 вік коригують за очікуваною тривалістю життя. Точний вік для виходу через 20+ років не встановлений.",
+    "ageStatus": "uncertain",
+    "pension": "Стаж + бали/фонди",
+    "pensionDetail": "Мінімум 15 років стажу. Двадцять років дають пенсію за фактичними страховими правами та, за участі, накопиченнями; не повну кар’єрну заміну доходу.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — estonia: Old-age pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1108&langId=en&intPageId=4507"
+      },
+      {
+        "title": "European Commission / MISSOC — estonia: State pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1108&langId=en&intPageId=4509"
+      },
+      {
+        "title": "Estonian Social Insurance Board — retirement age",
+        "url": "https://sotsiaalkindlustusamet.ee/en/pension-and-benefits/applying-pension/retirement-age"
+      }
+    ],
+    "health": "Страхування; черги",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — estonia: Health insurance for people insured by their employer",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1108&langId=en&intPageId=4502"
+      }
+    ],
+    "education": "Естонська; виш окремо",
+    "protection": "Сім’я + страховий стаж",
+    "protectionDetail": "Дитяча допомога доступна за належного проживання/дозволу. Страхове безробіття залежить від попередньої діяльності, доходу й підстави її припинення; реєстрація обов’язкова.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — estonia: Parental benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1108&langId=en&intPageId=5054"
+      },
+      {
+        "title": "European Commission / MISSOC — estonia: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1108&langId=en&intPageId=5058"
+      },
+      {
+        "title": "European Commission / MISSOC — estonia: Unemployment insurance benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1108&langId=en&intPageId=4510"
+      }
+    ]
+  },
+  "FI": {
+    "age": "За поколінням",
+    "ageDetail": "Для народжених із 1965 мінімальний вік прив’язаний до тривалості життя й визначається ближче до пенсії; фіксованого віку для молодших поколінь ще немає.",
+    "ageStatus": "uncertain",
+    "pension": "TyEL / YEL за базою",
+    "pensionDetail": "Права накопичуються з трудового доходу; для підприємця — із підтвердженої YEL-бази, а не просто сплаченого податку. Kela-пенсія та гарантійна доплата мають окремі вимоги проживання й доходу. Двадцять років не гарантують повної гарантійної виплати за кордоном.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — finland: Old-age pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1109&langId=en&intPageId=5795"
+      }
+    ],
+    "health": "Публічна / workplace",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — finland: Public Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1109&langId=en&intPageId=5790"
+      }
+    ],
+    "education": "Фінська/шведська",
+    "protection": "Фонд + базові виплати",
+    "protectionDetail": "Допомога з безробіття, прив’язана до заробітку, потребує членства у фонді та виконання умов. Базова підтримка, сімейні та лікарняні виплати мають окремі правила; для підприємця критична YEL-база.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — finland: Maternity and paternity",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1109&langId=en&intPageId=4514"
+      },
+      {
+        "title": "European Commission / MISSOC — finland: Sickness allowance",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1109&langId=en&intPageId=5791"
+      },
+      {
+        "title": "European Commission / MISSOC — finland: Disability pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1109&langId=en&intPageId=5032"
+      },
+      {
+        "title": "European Commission / MISSOC — finland: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1109&langId=en&intPageId=5798"
+      }
+    ]
+  },
+  "FR": {
+    "age": "64 / 67 · за умовами",
+    "ageDetail": "За нинішнім графіком для молодших поколінь — від 64 зі страховими умовами; 67 дає повну ставку без штрафу за відсутні квартали, але не повний розмір.",
+    "ageStatus": "current",
+    "pension": "80 кварталів + бали",
+    "pensionDetail": "Двадцять повних страхових років — до 80 кварталів проти 172 для молодших поколінь. У 67 зникає décote, але пропорція стажу залишається; AGIRC-ARRCO у наймі додає окремі бали. Внески ФОП мають відповідати його режиму.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — france: Pensions and old age benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1110&langId=en&intPageId=4539"
+      }
+    ],
+    "health": "Assurance + mutuelle",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — france: Health benefits in cash",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1110&langId=en&intPageId=4535"
+      },
+      {
+        "title": "European Commission / MISSOC — france: Health care",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1110&langId=en&intPageId=5754"
+      }
+    ],
+    "education": "Французька; виш окремо",
+    "protection": "Сім’я; ARE для найму",
+    "protectionDetail": "Сімейна підтримка залежить від легального стабільного проживання, дітей і для частини виплат доходу. ARE базується на страхуванні працівника й вимушеній втраті роботи; режим підприємця не тотожний найму.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — france: Family allowances",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1110&langId=en&intPageId=4532"
+      },
+      {
+        "title": "European Commission / MISSOC — france: Maternity and paternity allowances",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1110&langId=en&intPageId=4533"
+      },
+      {
+        "title": "European Commission / MISSOC — france: Disability pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1110&langId=en&intPageId=4537"
+      },
+      {
+        "title": "European Commission / MISSOC — france: Unemployment",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1110&langId=en&intPageId=4543"
+      }
+    ]
+  },
+  "DE": {
+    "age": "67",
+    "ageDetail": "67 років для народжених із 1964; звичайний мінімум страхування — 5 років.",
+    "ageStatus": "current",
+    "pension": "Пенсійні бали",
+    "pensionDetail": "Сума залежить від Entgeltpunkte за заробітком і стажем. Двадцять років при середній застрахованій зарплаті означають приблизно двадцять річних балів, не повну кар’єру. Не кожна самозайнятість автоматично включена в обов’язкове пенсійне страхування.",
+    "pensionSources": [
+      {
+        "title": "DRV — regular old-age pension",
+        "url": "https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Allgemeine-Informationen/Rentenarten-und-Leistungen/Die-regulaere-Altersrente/Die_regulaere_Altersrente"
+      }
+    ],
+    "health": "GKV / PKV",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — germany: Health insurance benefits in kind in the event of illness",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1111&langId=en&intPageId=4549"
+      },
+      {
+        "title": "European Commission / MISSOC — germany: Health insurance cash benefits in the event of illness",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1111&langId=en&intPageId=4550"
+      }
+    ],
+    "education": "Німецька; виш за землею",
+    "protection": "Сім’я + страхування",
+    "protectionDetail": "Kindergeld та батьківські виплати мають правила статусу/доходу. Arbeitslosengeld залежить від страхового стажу та реєстрації; звичайний фриланс не дає того самого покриття автоматично.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — germany: Maternity and paternity benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1111&langId=en&intPageId=4546"
+      },
+      {
+        "title": "European Commission / MISSOC — germany: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1111&langId=en&intPageId=4547"
+      },
+      {
+        "title": "European Commission / MISSOC — germany: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1111&langId=en&intPageId=4557"
+      }
+    ]
+  },
+  "GR": {
+    "age": "67 · короткий стаж",
+    "ageDetail": "Звичайно 67 із 15 роками страхування; 62 потребує 40 років страхування для повної пенсії.",
+    "ageStatus": "current",
+    "pension": "База за проживанням",
+    "pensionDetail": "Двадцять років страхування усувають знижку за стаж до національної частини, але для повної її суми потрібно 40 років законного проживання: коротший строк зменшує її на 1/40 за рік. Заробіткова частина окрема.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — greece: Invalidity pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1112&langId=en&intPageId=4566"
+      },
+      {
+        "title": "European Commission / MISSOC — greece: Old-age pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1112&langId=en&intPageId=4567"
+      }
+    ],
+    "health": "Публічна + власні витрати",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — greece: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1112&langId=en&intPageId=4562"
+      }
+    ],
+    "education": "Грецька; виш окремо",
+    "protection": "Тривале проживання",
+    "protectionDetail": "Дитяча допомога має вимоги постійного проживання, для звичайних громадян третіх країн вони можуть сягати 12 років. Безробіття для працівника залежить від внесків і підстави звільнення.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — greece: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1112&langId=en&intPageId=4560"
+      },
+      {
+        "title": "European Commission / MISSOC — greece: Maternity/Paternity Benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1112&langId=en&intPageId=4561"
+      },
+      {
+        "title": "European Commission / MISSOC — greece: Sickness cash benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1112&langId=en&intPageId=4563"
+      },
+      {
+        "title": "European Commission / MISSOC — greece: Invalidity pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1112&langId=en&intPageId=4566"
+      },
+      {
+        "title": "European Commission / MISSOC — greece: Unemployment insurance benefits and unemployment assistance benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1112&langId=en&intPageId=4571"
+      }
+    ]
+  },
+  "HU": {
+    "age": "65",
+    "ageDetail": "65 років для народжених із 1957; стандартний мінімум — 20 років, часткова пенсія можлива з 15.",
+    "ageStatus": "current",
+    "pension": "20 р. ≠ повний дохід",
+    "pensionDetail": "Двадцять років дають право на юридично «повну» пенсію замість часткової, але сума все одно залежить від стажу й заробітку. Назва права не означає максимальну пенсію або збереження зарплати.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — hungary: Old-age benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1113&langId=en&intPageId=4581"
+      }
+    ],
+    "health": "Публічна; приватні витрати",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — hungary: Health insurance",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1113&langId=en&intPageId=4576"
+      }
+    ],
+    "education": "Угорська; виш окремо",
+    "protection": "Сім’я + умови зайнятості",
+    "protectionDetail": "Є сімейні й доглядові виплати; доступ залежить від статусу та виду допомоги. Для безробіття потрібні право працювати, реєстрація й потрібний попередній період зайнятості.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — hungary: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1113&langId=en&intPageId=4574"
+      },
+      {
+        "title": "European Commission / MISSOC — hungary: Maternity and paternity benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1113&langId=en&intPageId=4575"
+      },
+      {
+        "title": "European Commission / MISSOC — hungary: Sickness cash benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1113&langId=en&intPageId=4578"
+      },
+      {
+        "title": "European Commission / MISSOC — hungary: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1113&langId=en&intPageId=4584"
+      }
+    ]
+  },
+  "IE": {
+    "age": "66 · можна відкласти",
+    "ageDetail": "За чинними правилами contributory pension доступна з 66; для відповідних поколінь можна обрати початок до 70.",
+    "ageStatus": "current",
+    "pension": "≈50% повної базової",
+    "pensionDetail": "Ілюстрація TCA після завершення переходу у 2034: 20 × 52 = 1040 внесків із 2080 для максимуму → близько 50% повної державної contributory pension. Мінімум — 520 сплачених повних PRSI; credits, догляд та іноземні періоди перевіряються окремо. Пенсія роботодавця/власні накопичення додаються окремо.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — ireland: State Pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1115&langId=en&intPageId=4610"
+      },
+      {
+        "title": "European Commission / MISSOC — ireland: Bereaved Partner’s Pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1115&langId=en&intPageId=4611"
+      },
+      {
+        "title": "DSP — calculate State Pension rate",
+        "url": "https://www.gov.ie/en/department-of-social-protection/publications/how-to-calculate-your-state-pension-contributory-rate/"
+      }
+    ],
+    "health": "HSE; GP не всім безплатно",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — ireland: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1115&langId=en&intPageId=4604"
+      }
+    ],
+    "education": "Англійська; Free Fees*",
+    "protection": "PRSI; ФОП окремо",
+    "protectionDetail": "Є окрема Jobseeker’s Benefit для самозайнятих; кожна виплата залежить від PRSI-класу та стажу. Сімейні доплати можуть залежати від доходу й habitual residence, тому великий PIT не гарантує їх отримання.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — ireland: Maternity Benefit/Paternity Benefit and Parent’s Benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1115&langId=en&intPageId=4602"
+      },
+      {
+        "title": "European Commission / MISSOC — ireland: Other family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1115&langId=en&intPageId=4603"
+      },
+      {
+        "title": "European Commission / MISSOC — ireland: Invalidity Pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1115&langId=en&intPageId=4608"
+      },
+      {
+        "title": "European Commission / MISSOC — ireland: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1115&langId=en&intPageId=4613"
+      }
+    ]
+  },
+  "IT": {
+    "age": "67 → зростає",
+    "ageDetail": "67 у 2026; 67 років 1 місяць у 2027 і 67 років 3 місяці у 2028. Далі діють коригування, тому вік через 20+ років не фіксуємо.",
+    "ageStatus": "uncertain",
+    "pension": "20 р. + поріг суми",
+    "pensionDetail": "Для першого внеску з 1996: мінімум 20 років і пенсія не нижча за встановлений соціальний поріг. Якщо поріг не виконано, альтернативний маршрут нині від 71 з 5 фактичними роками, теж із віковими коригуваннями. Двадцять років самі по собі не гарантують виплату в стандартному віці.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — italy: Old-age benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1116&langId=en&intPageId=4625"
+      },
+      {
+        "title": "INPS — Pensione di vecchiaia",
+        "url": "https://www.inps.it/it/it/dettaglio-scheda.it.schede-servizio-strumento.schede-servizi.pensione-di-vecchiaia.html"
+      }
+    ],
+    "health": "SSN + ticket",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — italy: Health services",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1116&langId=en&intPageId=4619"
+      }
+    ],
+    "education": "Італійська; виш окремо",
+    "protection": "Діти; NASpI для найму",
+    "protectionDetail": "Assegno unico має сімейні, резидентські й доходні умови. NASpI страхує відповідних найманих працівників; не можна автоматично прирівнювати partita IVA до такого покриття.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — italy: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1116&langId=en&intPageId=4617"
+      },
+      {
+        "title": "European Commission / MISSOC — italy: Maternity and paternity leave allowance",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1116&langId=en&intPageId=4618"
+      },
+      {
+        "title": "European Commission / MISSOC — italy: Unemployment benefits: NASpI and DIS-COLL",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1116&langId=en&intPageId=4627"
+      }
+    ]
+  },
+  "LV": {
+    "age": "65",
+    "ageDetail": "Із 2025 — 65 років і мінімум 20 років страхового стажу.",
+    "ageStatus": "current",
+    "pension": "Саме мінімум стажу",
+    "pensionDetail": "Двадцять років лише досягають мінімального порогу; сума залежить від страхового капіталу та застосовних накопичувальних рівнів. Це не повна кар’єрна пенсія.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — latvia: Old-age pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1117&langId=en&intPageId=4638"
+      }
+    ],
+    "health": "Публічна; доплати/черги",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — latvia: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1117&langId=en&intPageId=4633"
+      }
+    ],
+    "education": "Латиська; виш окремо",
+    "protection": "Страхування безробіття",
+    "protectionDetail": "Безробіття потребує щонайменше року загального страхування та 12 місяців відповідних внесків за останні 16. Право на сімейні й лікарняні виплати оцінюють окремо за статусом.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — latvia: Maternity and paternity benefits and leave",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1117&langId=en&intPageId=4631"
+      },
+      {
+        "title": "European Commission / MISSOC — latvia: Sickness benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1117&langId=en&intPageId=4634"
+      },
+      {
+        "title": "European Commission / MISSOC — latvia: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1117&langId=en&intPageId=5744"
+      }
+    ]
+  },
+  "LT": {
+    "age": "65",
+    "ageDetail": "Із 2026 пенсійний вік чоловіків і жінок — 65; мінімум 15 років страхового стажу.",
+    "ageStatus": "current",
+    "pension": "Базова частина + бали",
+    "pensionDetail": "Після мінімальних 15 років виникає право на базову частину; індивідуальна частина залежить від балів за внесками. Двадцять років не дають стільки ж балів, як повна кар’єра; добровільні/накопичувальні рівні окремі.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — lithuania: Old-age pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1119&langId=en&intPageId=4666"
+      },
+      {
+        "title": "European Commission / MISSOC — lithuania: Widow’s/widower's and orphans' pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1119&langId=en&intPageId=4667"
+      }
+    ],
+    "health": "PSD + черги",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — lithuania: Health insurance",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1119&langId=en&intPageId=4661"
+      }
+    ],
+    "education": "Литовська; виш окремо",
+    "protection": "Діти + страховий стаж",
+    "protectionDetail": "Дитяча допомога базово не залежить від доходу, але має вимоги до одержувача. Безробіття зазвичай потребує 12 місяців страхування за останні 30 і реєстрації; внески підприємця не тотожні найму.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — lithuania: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1119&langId=en&intPageId=4659"
+      },
+      {
+        "title": "European Commission / MISSOC — lithuania: Maternity and paternity benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1119&langId=en&intPageId=4660"
+      },
+      {
+        "title": "European Commission / MISSOC — lithuania: Disability pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1119&langId=en&intPageId=4664"
+      },
+      {
+        "title": "European Commission / MISSOC — lithuania: Unemployment benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1119&langId=en&intPageId=4669"
+      }
+    ]
+  },
+  "LU": {
+    "age": "65",
+    "ageDetail": "Звичайна пенсія — з 65 при 120 страхових місяцях. Дострокові маршрути потребують близько 40 років стажу та додаткових умов.",
+    "ageStatus": "current",
+    "pension": "Пропорційна за 20 р.",
+    "pensionDetail": "Двадцять років перевищують мінімум 10; виплата складається з частини за стажем і частини за заробітком. Високі показники повної кар’єри не можна переносити на двадцять років. Найм і самозайнятість включені до загальної схеми за своїми внесками.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — luxembourg: Old-age pensions and benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1120&langId=en&intPageId=4684"
+      }
+    ],
+    "health": "CNS + співоплата",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — luxembourg: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1120&langId=en&intPageId=4677"
+      }
+    ],
+    "education": "Багатомовна школа",
+    "protection": "Сім’я + заміщення доходу",
+    "protectionDetail": "Є сімейні виплати й оплачувана батьківська відпустка за умовами. Безробіття вимагає попереднього страхування, вимушеної втрати роботи та доступності для ринку праці; проживання за кордоном змінює компетентну країну.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — luxembourg: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1120&langId=en&intPageId=4675"
+      },
+      {
+        "title": "European Commission / MISSOC — luxembourg: Maternity and paternity benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1120&langId=en&intPageId=4676"
+      },
+      {
+        "title": "European Commission / MISSOC — luxembourg: Sickness cash benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1120&langId=en&intPageId=4678"
+      },
+      {
+        "title": "European Commission / MISSOC — luxembourg: Other sickness cash benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1120&langId=en&intPageId=4680"
+      },
+      {
+        "title": "European Commission / MISSOC — luxembourg: Invalidity pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1120&langId=en&intPageId=4681"
+      },
+      {
+        "title": "European Commission / MISSOC — luxembourg: Unemployment",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1120&langId=en&intPageId=4687"
+      }
+    ]
+  },
+  "MT": {
+    "age": "65",
+    "ageDetail": "65 років для народжених із 1962. Ранній вихід у 61 для молодших поколінь потребує довгої страхової історії.",
+    "ageStatus": "current",
+    "pension": "За середнім внесків",
+    "pensionDetail": "Мінімум 10 років внесків не дорівнює максимальній пенсії: сума залежить від середнього числа внесків і застрахованого доходу. Двадцять років не можна автоматично перетворювати на «дві третини зарплати»; ранній вихід для народжених із 1976 вимагає 42 років за правилами схеми.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — malta: Contributory Pension for Retirement",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1121&langId=en&intPageId=4698"
+      },
+      {
+        "title": "Malta Social Security — Retirement Pension",
+        "url": "https://socialsecurity.gov.mt/en/information-and-applications-for-benefits-and-services/contributory-pensions/retirement-pension/"
+      }
+    ],
+    "health": "Публічна за статусом",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — malta: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1121&langId=en&intPageId=4692"
+      }
+    ],
+    "education": "Англ./мальтійська",
+    "protection": "Сім’я + внескові виплати",
+    "protectionDetail": "Дитяча допомога залежить від проживання й сімейного доходу. Виплати з безробіття та хвороби мають окремі внескові/доходні умови, не випливають лише зі сплати PIT.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — malta: Family Benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1121&langId=en&intPageId=4690"
+      },
+      {
+        "title": "European Commission / MISSOC — malta: Maternity/Paternity Benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1121&langId=en&intPageId=4691"
+      },
+      {
+        "title": "European Commission / MISSOC — malta: Sickness Benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1121&langId=en&intPageId=4694"
+      },
+      {
+        "title": "European Commission / MISSOC — malta: Invalidity Pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1121&langId=en&intPageId=4695"
+      },
+      {
+        "title": "European Commission / MISSOC — malta: Unemployment Benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1121&langId=en&intPageId=4700"
+      }
+    ]
+  },
+  "NL": {
+    "age": "67 → за поколінням",
+    "ageDetail": "AOW: 67 у 2025–2027, 67 років 3 місяці у 2028–2031. Для народжених із жовтня 1964 майбутній вік ще не остаточний; прогноз для 1985–1988 — 69.",
+    "ageStatus": "uncertain",
+    "pension": "40% повної AOW",
+    "pensionDetail": "Розрахунок за чинним правилом: 20 страхових років × 2% = 40% повної AOW, не 40% зарплати. AOW залежить від страхування проживання/роботи, а не суми PIT. Пенсія роботодавця — окремо; самозайнятий не отримує її автоматично. Подальше застраховане проживання після 60 може додати роки.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — netherlands: Retirement pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1122&langId=en&intPageId=4993"
+      },
+      {
+        "title": "SVB — AOW accrual",
+        "url": "https://www.svb.nl/en/aow-pension/what-is-aow/building-up-an-aow-pension"
+      },
+      {
+        "title": "SVB — AOW pension age",
+        "url": "https://www.svb.nl/en/aow-pension/aow-pension-age/your-aow-pension-age"
+      }
+    ],
+    "health": "Поліс + deductible",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — netherlands: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1122&langId=en&intPageId=4988"
+      }
+    ],
+    "education": "Нідерландська; виш окремо",
+    "protection": "Найм ≠ zzp",
+    "protectionDetail": "WW вимагає страхування безробіття, попередньої роботи й вимушеної втрати годин. Zzp не має стандартного пакета працівника автоматично; страхування непрацездатності й професійну пенсію треба перевіряти окремо. Дитячі й childcare-виплати мають власні умови.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — netherlands: Child benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1122&langId=en&intPageId=4985"
+      },
+      {
+        "title": "European Commission / MISSOC — netherlands: Child care benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1122&langId=en&intPageId=4986"
+      },
+      {
+        "title": "European Commission / MISSOC — netherlands: Parenthood",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1122&langId=en&intPageId=4987"
+      },
+      {
+        "title": "European Commission / MISSOC — netherlands: Unemployment",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1122&langId=en&intPageId=4996"
+      }
+    ]
+  },
+  "PL": {
+    "age": "65 · чоловіки",
+    "ageDetail": "65 для чоловіків, 60 для жінок за чинними правилами.",
+    "ageStatus": "current",
+    "pension": "Без гарантії мінімуму",
+    "pensionDetail": "Розмір визначає накопичений внесковий капітал і очікуваний період виплат. Для гарантованої мінімальної пенсії чоловіку потрібно 25 років, жінці 20. Отже двадцять років для чоловіка можуть створити пенсію, але не гарантують мінімальну суму.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — poland: Retirement pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1124&langId=en&intPageId=4726"
+      }
+    ],
+    "health": "NFZ + черги",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — poland: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1124&langId=en&intPageId=4720"
+      },
+      {
+        "title": "European Commission / MISSOC — poland: Health cash benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1124&langId=en&intPageId=4723"
+      }
+    ],
+    "education": "Польська; виш за статусом",
+    "protection": "Сім’я + внескові умови",
+    "protectionDetail": "Є дитячі та сімейні виплати; умови дозволу/проживання й окремих програм перевіряються. Для безробіття важливі попередня зайнятість і внески; пільгові внески JDG можуть змінити покриття.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — poland: Family benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1124&langId=en&intPageId=4718"
+      },
+      {
+        "title": "European Commission / MISSOC — poland: Parenthood",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1124&langId=en&intPageId=4719"
+      },
+      {
+        "title": "European Commission / MISSOC — poland: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1124&langId=en&intPageId=4729"
+      }
+    ]
+  },
+  "PT": {
+    "age": "66 р. 9 міс. → змінний",
+    "ageDetail": "У 2026 — 66 років 9 місяців; майбутній вік пов’язаний із тривалістю життя й не є фіксованим прогнозом.",
+    "ageStatus": "uncertain",
+    "pension": "Частина за 20 р.",
+    "pensionDetail": "Мінімум 15 календарних років із належно зареєстрованими внесками. Двадцять років створюють заробіткову пенсію за базою й стажем; високий коефіцієнт заміщення для повної кар’єри тут непридатний.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — portugal: Old-Age Pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1125&langId=en&intPageId=4740"
+      }
+    ],
+    "health": "SNS + приватні витрати",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — portugal: Health care",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1125&langId=en&intPageId=4736"
+      }
+    ],
+    "education": "Португальська",
+    "protection": "Стаж + доходні умови",
+    "protectionDetail": "Сімейні виплати мають резидентські й доходні умови. Безробіття доступне за правилами найму; для економічно залежної самозайнятості є окрема схема за вимушеного припинення діяльності.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — portugal: Family expenses relating to children and young persons",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1125&langId=en&intPageId=4732"
+      },
+      {
+        "title": "European Commission / MISSOC — portugal: Maternity, paternity and adoption benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1125&langId=en&intPageId=4733"
+      },
+      {
+        "title": "European Commission / MISSOC — portugal: Other family expenses",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1125&langId=en&intPageId=4734"
+      },
+      {
+        "title": "European Commission / MISSOC — portugal: Sickness benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1125&langId=en&intPageId=4738"
+      },
+      {
+        "title": "European Commission / MISSOC — portugal: Disability Pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1125&langId=en&intPageId=4739"
+      },
+      {
+        "title": "European Commission / MISSOC — portugal: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1125&langId=en&intPageId=4743"
+      }
+    ]
+  },
+  "RO": {
+    "age": "65",
+    "ageDetail": "Стандартний вік — 65; жіночий графік має перехід. Мінімальний внесковий стаж — 15 років.",
+    "ageStatus": "current",
+    "pension": "Бали за 20 р.",
+    "pensionDetail": "Двадцять років перевищують мінімум 15; розмір визначають внескові бали й чинна формула. Повна тривалість стажу та додаткові стимули за довгу кар’єру не виникають автоматично.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — romania: Invalidity pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1126&langId=en&intPageId=4752"
+      },
+      {
+        "title": "European Commission / MISSOC — romania: Old-age pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1126&langId=en&intPageId=4754"
+      }
+    ],
+    "health": "CNAS + прогалини",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — romania: Health insurance",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1126&langId=en&intPageId=4751"
+      }
+    ],
+    "education": "Румунська; виш окремо",
+    "protection": "Найм; інше за договором",
+    "protectionDetail": "Безробіття обов’язково страхується для працівників за правилами системи; інші категорії перевіряють страхування окремо. Іноземцю потрібні законне проживання/робота й відповідні внески.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — romania: Maternity",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1126&langId=en&intPageId=4746"
+      },
+      {
+        "title": "European Commission / MISSOC — romania: Sickness benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1126&langId=en&intPageId=4750"
+      },
+      {
+        "title": "European Commission / MISSOC — romania: Invalidity pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1126&langId=en&intPageId=4752"
+      },
+      {
+        "title": "European Commission / MISSOC — romania: Unemployment",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1126&langId=en&intPageId=4758"
+      }
+    ]
+  },
+  "SK": {
+    "age": "За роком народження",
+    "ageDetail": "Вік визначають рік народження, виховання дітей і для молодших поколінь — прив’язка до тривалості життя; точний майбутній вік не припускаємо.",
+    "ageStatus": "uncertain",
+    "pension": "Без гарантії мінімуму",
+    "pensionDetail": "Мінімум 15 років дає право на пенсію першого рівня у відповідному віці. Мінімальна гарантована пенсія потребує щонайменше 30 кваліфікованих років. Двадцять років — це права за внесками без автоматичної гарантії мінімуму.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — slovakia: Old-age pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1127&langId=en&intPageId=4767"
+      }
+    ],
+    "health": "Страхування + доплати",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — slovakia: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1127&langId=en&intPageId=4762"
+      }
+    ],
+    "education": "Словацька; виш окремо",
+    "protection": "Стаж + реєстрація",
+    "protectionDetail": "Безробіття залежить від попередніх страхових періодів і реєстрації; держава останньої роботи та проживання може змінити компетентну систему. Лікарняні й childcare мають окремі правила.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — slovakia: Childcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1127&langId=en&intPageId=4761"
+      },
+      {
+        "title": "European Commission / MISSOC — slovakia: Invalidity pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1127&langId=en&intPageId=4764"
+      },
+      {
+        "title": "European Commission / MISSOC — slovakia: Sickness cash benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1127&langId=en&intPageId=5034"
+      },
+      {
+        "title": "European Commission / MISSOC — slovakia: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1127&langId=en&intPageId=4770"
+      }
+    ]
+  },
+  "SI": {
+    "age": "67 · короткий стаж",
+    "ageDetail": "Звичайний маршрут із 15 роками стажу підвищується від 65 у 2026–2027 до 67 після перехідного періоду 2026–2034.",
+    "ageStatus": "future",
+    "pension": "Пропорційна за 20 р.",
+    "pensionDetail": "Двадцять років достатньо для мінімального стажу за звичайним пізнішим маршрутом. Ранній маршрут потребує 40 років; сума визначається стажем і базою, а не самим фактом двадцятирічного проживання.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — slovenia: Pensions",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1128&langId=en&intPageId=4782"
+      },
+      {
+        "title": "ZPIZ — Starostna pokojnina",
+        "url": "https://www.zpiz.si/content2019/starostna-pokojnina"
+      }
+    ],
+    "health": "Страхування + черги",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — slovenia: Health care",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1128&langId=en&intPageId=4778"
+      }
+    ],
+    "education": "Словенська; виш окремо",
+    "protection": "Сім’я + страховий стаж",
+    "protectionDetail": "Сімейні виплати включають допомогу при народженні й догляді. Безробіття потребує вимушеної втрати роботи, зазвичай 10 місяців страхування за 2 роки та своєчасної реєстрації.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — slovenia: Other family allowances",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1128&langId=en&intPageId=4774"
+      },
+      {
+        "title": "European Commission / MISSOC — slovenia: Parental protection",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1128&langId=en&intPageId=4775"
+      },
+      {
+        "title": "European Commission / MISSOC — slovenia: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1128&langId=en&intPageId=4785"
+      }
+    ]
+  },
+  "ES": {
+    "age": "67 · короткий стаж",
+    "ageDetail": "Із 2027 — 67, якщо немає потрібної довгої кар’єри для виходу у 65. Двадцяти років для раннього маршруту недостатньо.",
+    "ageStatus": "future",
+    "pension": "Частина бази; 15-р. тест",
+    "pensionDetail": "Мінімум 15 років, з них 2 у відповідному останньому 15-річному вікні. Двадцять років дають лише частку розрахункової бази. Якщо припинити внески у 60, треба окремо перевірити майбутній вік і це вікно; низька база autónomo знижує пенсію.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — spain: Ordinary, partial and flexible retirement pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1129&langId=en&intPageId=4795"
+      }
+    ],
+    "health": "SNS + регіональні черги",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — spain: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1129&langId=en&intPageId=4791"
+      }
+    ],
+    "education": "Іспанська / регіональна",
+    "protection": "Внески + сімейні умови",
+    "protectionDetail": "Підтримка при безробітті й народженні дитини залежить від внесків і конкретної схеми; захист autónomo не тотожний найму. Адресні сімейні виплати не є універсальним поверненням податків.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — spain: Help for parents of children affected by cancer or another serious illness",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1129&langId=en&intPageId=4788"
+      },
+      {
+        "title": "European Commission / MISSOC — spain: Other family allowances",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1129&langId=en&intPageId=4790"
+      },
+      {
+        "title": "European Commission / MISSOC — spain: Unemployment benefit",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1129&langId=en&intPageId=4800"
+      },
+      {
+        "title": "European Commission / MISSOC — spain: Unemployment allowance",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1129&langId=en&intPageId=4801"
+      }
+    ]
+  },
+  "SE": {
+    "age": "За поколінням",
+    "ageDetail": "Цільовий вік переглядають за тривалістю життя. Для народжених у 1985–1997 прогноз — 69; найраніша income/premium pension за цим прогнозом — 66. Прогноз не гарантія.",
+    "ageStatus": "uncertain",
+    "pension": "Внески + частина гарантії",
+    "pensionDetail": "Income і premium pension накопичуються з доходів; професійна пенсія додається окремо. Гарантійна пенсія має умови проживання й доходу: двадцять років не означають повної резидентської гарантії. Для самозайнятого потрібні власні рішення щодо професійного рівня.",
+    "pensionSources": [
+      {
+        "title": "European Commission / MISSOC — sweden: Old-age pension",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1130&langId=en&intPageId=4814"
+      },
+      {
+        "title": "Pensionsmyndigheten — recommended retirement age",
+        "url": "https://www.pensionsmyndigheten.se/other-languages/english-engelska/english-engelska/recommended-retirement-age"
+      }
+    ],
+    "health": "Публічна + patient fees",
+    "healthSources": [
+      {
+        "title": "European Commission / MISSOC — sweden: Healthcare",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1130&langId=en&intPageId=4809"
+      }
+    ],
+    "education": "Шведська; виш за статусом",
+    "protection": "Батьківство + фонд",
+    "protectionDetail": "Є страхові виплати батькам і під час хвороби. Безробіття залежить від попереднього доходу й доступності для роботи; членство у фонді та режим підприємця впливають на покриття.",
+    "protectionSources": [
+      {
+        "title": "European Commission / MISSOC — sweden: Other benefits for parents",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1130&langId=en&intPageId=4805"
+      },
+      {
+        "title": "European Commission / MISSOC — sweden: Parental benefits and benefits related to childbirth",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1130&langId=en&intPageId=4808"
+      },
+      {
+        "title": "European Commission / MISSOC — sweden: Benefits during sickness",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1130&langId=en&intPageId=4810"
+      },
+      {
+        "title": "European Commission / MISSOC — sweden: Unemployment benefits",
+        "url": "https://ec.europa.eu/social/main.jsp?iframe=true&catId=1130&langId=en&intPageId=4817"
+      }
+    ]
+  },
+  "GB": {
+    "age": "68 · молодші когорти",
+    "ageDetail": "За чинним законом 68 років для народжених із 6 квітня 1978; графік може змінитися після перегляду. Пенсія з робочого плану має власні правила доступу.",
+    "ageStatus": "current",
+    "pension": "≈57% повної нової",
+    "pensionDetail": "За відсутності NI-історії до квітня 2016: 20 qualifying years / 35 ≈ 57% повної new State Pension, не зарплати. Звичайний мінімум — 10 qualifying years. Старі NI-права й contracted-out history змінюють формулу; workplace pension і приватні інвестиції окремі.",
+    "pensionSources": [
+      {
+        "title": "DWP — new State Pension",
+        "url": "https://www.gov.uk/government/publications/your-new-state-pension-explained/your-state-pension-explained"
+      },
+      {
+        "title": "DWP — State Pension age timetable",
+        "url": "https://www.gov.uk/government/publications/state-pension-age-timetable/state-pension-age-timetable"
+      }
+    ],
+    "health": "NHS; IHS/доплати",
+    "healthSources": [],
+    "education": "State school; виш платний",
+    "protection": "NRPF обмежує виплати",
+    "protectionDetail": "No recourse to public funds на дозволі може закривати більшість адресних виплат і Child Benefit. Належні внескові виплати й statutory payments можуть бути доступні попри NRPF; після зміни статусу умови слід перевірити знову.",
+    "protectionSources": [
+      {
+        "title": "UKVI — Public funds and contributory benefits",
+        "url": "https://www.gov.uk/government/publications/public-funds--2/public-funds"
+      }
+    ]
+  },
+  "US": {
+    "age": "67; з 62 зі знижкою",
+    "ageDetail": "Full retirement age — 67 для народжених із 1960; можливий початок з 62 зі сталою знижкою. Medicare зазвичай починається у 65 і має окремі умови.",
+    "ageStatus": "current",
+    "pension": "35-річна база з нулями",
+    "pensionDetail": "Мінімум 40 credits, зазвичай 10 років. Розрахунок бере найкращі 35 років індексованих заробітків; за лише 20 роками решта 15 можуть бути нульовими. Соціальна пенсія, Medicare та роботодавчі 401(k) — різні системи; це не універсальне повне забезпечення.",
+    "pensionSources": [
+      {
+        "title": "SSA — pension eligibility and calculation",
+        "url": "https://www.ssa.gov/myaccount/assets/materials/EN-05-10703.pdf"
+      },
+      {
+        "title": "SSA — retirement age",
+        "url": "https://www.ssa.gov/benefits/retirement/planner/agereduction.html"
+      }
+    ],
+    "health": "Поліс + out-of-pocket",
+    "healthSources": [],
+    "education": "K–12; college окремо",
+    "protection": "Федеральне + штат",
+    "protectionDetail": "SSDI та виплати у зв’язку зі смертю годувальника залежать від застрахованої роботи; SSI — окрема адресна програма з обмеженнями. Медичне страхування, безробіття й сімейні відпустки залежать також від штату та роботодавця.",
+    "protectionSources": [
+      {
+        "title": "SSA — Understanding the Benefits",
+        "url": "https://www.ssa.gov/pubs/EN-05-10024.pdf"
+      }
+    ]
+  }
+}

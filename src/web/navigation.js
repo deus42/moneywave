@@ -1,7 +1,7 @@
 // Waves live on the overview (owner, 2026-09-27); a legacy /waves link opens it.
 const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash',accounts:'/accounts',citizenship:'/citizenship'};
 const citizenshipCodes=new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE GB US'.split(' '));
-const citizenshipSorts=['name','years','dual','lang','free','pit','en','total'];
+const citizenshipSorts=['name','years','dual','lang','free','pit','en','total','power'];
 /** CIT-16–19 state. `view=country` is a country page; legacy CIT-07 `tab` links open it too. */
 export function normalizeCitizenshipState(value={}) {
  const input=value&&typeof value==='object'?value:{};
@@ -9,10 +9,19 @@ export function normalizeCitizenshipState(value={}) {
  const codes=list=>Array.isArray(list)?[...new Set(list.filter(code=>citizenshipCodes.has(code)))].slice(0,4):[];
  const flag=key=>input[key]===true||input[key]==='1'||key==='dual'&&input.dual==='allowed';
  const compare=codes(input.compare),country=citizenshipCodes.has(input.country)?input.country:'';
- const requested=one('view',['overview','compare','country'],'overview'),view=requested==='country'&&!country?'overview':requested;
+ // A legacy model «Вимоги» link opens the overview filter panel: requirements are filters now (owner, 2026-10-22).
+ const legacy=input.view==='model'&&input.modelPart==='requirements',requested=legacy?'overview':one('view',['overview','compare','country','model'],'overview'),view=requested==='country'&&!country?'overview':requested;
  const sort=typeof input.sort==='string'&&(citizenshipSorts.includes(input.sort)||/^r-[a-z][a-z0-9-]{0,23}$/u.test(input.sort))?input.sort:'';
  const open=Array.isArray(input.open)?[...new Set(input.open.filter(id=>typeof id==='string'&&/^[a-zA-Z.-]{1,40}$/u.test(id)))].slice(0,40):[];
- return {view,country:view==='country'?country:'',compare:compare.length>=2?compare:['IE','NL','GB','HR'],region:one('region',['west','north','south','central','baltic','america'],''),cand:flag('cand'),dual:flag('dual'),free:flag('free'),sort,dir:input.sort&&!sort?1:input.dir===-1||input.dir==='-1'?-1:1,diff:flag('diff'),picked:codes(input.picked),open,more:input.more===true,search:typeof input.search==='string'?input.search.slice(0,100):''};
+ const bounded=(key,max,fallback=0)=>input[key]!==null&&input[key]!==''&&Number.isInteger(Number(input[key]))&&Number(input[key])>=0&&Number(input[key])<=max?Number(input[key]):fallback;
+ // Volatile memory only: these fields are deliberately absent from navigationUrl.
+ const scenarios={};
+ if(input.scenarios&&typeof input.scenarios==='object')for(const code of citizenshipCodes){
+  const scenario=input.scenarios[code];if(!scenario||typeof scenario!=='object')continue;
+  scenarios[code]={mode:scenario.mode==='gross'?'gross':'net',rentCopied:scenario.rentCopied===true};
+  for(const key of ['net','gross','business','tax','social','rent','utilities','basket','fx'])scenarios[code][key]=typeof scenario[key]==='string'?scenario[key].slice(0,32):'';
+ }
+ return {view,country:view==='country'?country:'',compare:compare.length>=2?compare:['IE','NL','GB','HR'],region:one('region',['west','north','south','central','baltic','america'],''),cand:flag('cand'),dual:flag('dual'),free:flag('free'),sort,dir:input.sort&&!sort?1:input.dir===-1||input.dir==='-1'?-1:1,diff:flag('diff'),picked:codes(input.picked),open,more:input.more===true,search:typeof input.search==='string'?input.search.slice(0,100):'',filters:legacy||input.filters===true,modelPart:one('modelPart',['budget','scales','stability'],''),ranking:one('ranking',['quality','budget'],'quality'),budgetWeight:bounded('budgetWeight',30,15),maxYears:bounded('maxYears',20),minCity:bounded('minCity',10),minSafety:bounded('minSafety',10),minHealth:bounded('minHealth',10),minEducation:bounded('minEducation',10),route:one('route',['employment','self','business','talent','study','nomad'],''),noSponsor:flag('noSponsor'),hostDual:flag('hostDual'),gateStatus:one('gateStatus',['all','pass','unknown','fail'],'all'),scenarioCountry:citizenshipCodes.has(input.scenarioCountry)?input.scenarioCountry:'IE',scenarios};
 }
 // Поїздки and Покупки are tabs of Бюджет (owner, 2026-09-29, UIV-01); each tab keeps its own path.
 const budgetTabPages=['budget','events','purchases'];
@@ -30,7 +39,13 @@ export function navigationUrl(state) {
   if(c.country)params.set('country',c.country);
   params.set('compare',c.compare.join(','));
   if(c.region)params.set('region',c.region);
-  for(const key of ['cand','dual','free','diff'])if(c[key])params.set(key,'1');
+  for(const key of ['cand','dual','free','diff','noSponsor','hostDual'])if(c[key])params.set(key,'1');
+  for(const key of ['maxYears','minCity','minSafety','minHealth','minEducation','route'])if(c[key])params.set(key,String(c[key]));
+  if(c.gateStatus!=='all')params.set('gateStatus',c.gateStatus);
+  if(c.view==='model'&&c.modelPart)params.set('modelPart',c.modelPart);
+  if(c.ranking!=='quality')params.set('ranking',c.ranking);
+  if(c.budgetWeight!==15)params.set('budgetWeight',String(c.budgetWeight));
+  if(c.view==='model')params.set('scenarioCountry',c.scenarioCountry);
   if(c.sort)params.set('sort',c.sort);
   if(c.dir===-1)params.set('dir','-1');
   return path+'?'+params;
@@ -47,7 +62,7 @@ export function readNavigationUrl(address,{defaults,pages,validPeriod,validCateg
  const [path,search='']=address.split('?'),pathPage=Object.keys(pagePaths).find(page=>pagePaths[page]===path.replace(/\/$/u,''));
  const params=new URLSearchParams(search),requested=params.get('period'),id=params.get('transaction');
  const page=pathPage&&Object.hasOwn(pages,pathPage)?pathPage:Object.hasOwn(pages,params.get('page'))?params.get('page'):id?'transactions':'overview';
- if(page==='citizenship')return {...defaults,page,period:defaults.period||'last12',panel:null,citizenship:normalizeCitizenshipState({...Object.fromEntries(['view','country','region','cand','dual','free','sort','dir','diff'].map(k=>[k,params.get(k)])),compare:params.get('compare')?.split(',')})};
+ if(page==='citizenship')return {...defaults,page,period:defaults.period||'last12',panel:null,citizenship:normalizeCitizenshipState({...Object.fromEntries(['view','country','region','cand','dual','free','sort','dir','diff','modelPart','ranking','budgetWeight','maxYears','minCity','minSafety','minHealth','minEducation','route','noSponsor','hostDual','gateStatus','scenarioCountry'].map(k=>[k,params.get(k)])),compare:params.get('compare')?.split(',')})};
  const selected=params.get('category'),type=params.get('type');
  const category=page==='transactions'&&selected&&selected.length<=240&&validCategory(selected)?selected:'';
  return {...defaults,page,category,transactionStatus:category&&transactionTypes.has(type)?type:'all',period:validPeriod(requested)?requested:page==='overview'?'last12':'all',panel:id?{type:'row',id}:null};

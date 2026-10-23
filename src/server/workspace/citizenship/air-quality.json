@@ -1,0 +1,239 @@
+{
+  "AT": {
+    "area": "Wien",
+    "period": "2024–2025",
+    "pm25": 9.96,
+    "no2": 17.99,
+    "o3": 97.24,
+    "rank": 486,
+    "total": 761
+  },
+  "BE": {
+    "area": "Bruxelles / Brussel",
+    "period": "2024–2025",
+    "pm25": 9.41,
+    "no2": 18.25,
+    "o3": 80.82,
+    "rank": 352,
+    "total": 761
+  },
+  "BG": {
+    "area": "Sofia",
+    "period": "2024–2025",
+    "pm25": 15.51,
+    "no2": 22.34,
+    "o3": 78.31,
+    "rank": 674,
+    "total": 761
+  },
+  "CY": {
+    "area": "Lemesos",
+    "period": "2024–2025",
+    "pm25": 15.25,
+    "no2": 20.91,
+    "o3": 85.58,
+    "rank": 681,
+    "total": 761
+  },
+  "CZ": {
+    "area": "Praha",
+    "period": "2024–2025",
+    "pm25": 11.67,
+    "no2": 16.22,
+    "o3": 94.79,
+    "rank": 541,
+    "total": 761
+  },
+  "DK": {
+    "area": "København",
+    "period": "2024–2025",
+    "pm25": 6.78,
+    "no2": 9.85,
+    "o3": 80.24,
+    "rank": 42,
+    "total": 761
+  },
+  "EE": {
+    "area": "Tallinn",
+    "period": "2024–2025",
+    "pm25": 5.16,
+    "no2": 8.71,
+    "o3": 79.0,
+    "rank": 22,
+    "total": 761
+  },
+  "FI": {
+    "area": "Helsinki / Helsingfors",
+    "period": "2024–2025",
+    "pm25": 5.22,
+    "no2": 9.73,
+    "o3": 76.91,
+    "rank": 15,
+    "total": 761
+  },
+  "FR": {
+    "area": "Paris (greater city)",
+    "period": "2024–2025",
+    "pm25": 9.37,
+    "no2": 21.41,
+    "o3": 81.81,
+    "rank": 405,
+    "total": 761
+  },
+  "DE": {
+    "area": "Berlin",
+    "period": "2024–2025",
+    "pm25": 9.96,
+    "no2": 14.29,
+    "o3": 89.03,
+    "rank": 391,
+    "total": 761
+  },
+  "GR": {
+    "area": "Athina",
+    "period": "2024–2025",
+    "pm25": 17.58,
+    "no2": 27.52,
+    "o3": 105.24,
+    "rank": 745,
+    "total": 761
+  },
+  "HU": {
+    "area": "Budapest",
+    "period": "2024–2025",
+    "pm25": 13.02,
+    "no2": 20.48,
+    "o3": 99.48,
+    "rank": 664,
+    "total": 761
+  },
+  "IE": {
+    "area": "Dublin",
+    "period": "2024–2025",
+    "pm25": 7.14,
+    "no2": 15.36,
+    "o3": 69.68,
+    "rank": 54,
+    "total": 761
+  },
+  "IT": {
+    "area": "Roma",
+    "period": "2024–2025",
+    "pm25": 12.77,
+    "no2": 24.49,
+    "o3": 85.04,
+    "rank": 632,
+    "total": 761
+  },
+  "LV": {
+    "area": "Riga",
+    "period": "2024–2025",
+    "pm25": 9.42,
+    "no2": 13.76,
+    "o3": 80.78,
+    "rank": 260,
+    "total": 761
+  },
+  "LT": {
+    "area": "Vilnius",
+    "period": "2024–2025",
+    "pm25": 8.75,
+    "no2": 13.83,
+    "o3": 90.14,
+    "rank": 316,
+    "total": 761
+  },
+  "LU": {
+    "area": "Luxembourg",
+    "period": "2024–2025",
+    "pm25": 7.83,
+    "no2": 13.55,
+    "o3": 78.79,
+    "rank": 106,
+    "total": 761
+  },
+  "MT": {
+    "area": "Valletta",
+    "period": "2024–2025",
+    "pm25": 11.32,
+    "no2": 12.97,
+    "o3": 97.39,
+    "rank": 496,
+    "total": 761
+  },
+  "NL": {
+    "area": "Greater Amsterdam",
+    "period": "2024–2025",
+    "pm25": 8.34,
+    "no2": 16.89,
+    "o3": 84.02,
+    "rank": 267,
+    "total": 761
+  },
+  "PL": {
+    "area": "Warszawa",
+    "period": "2024–2025",
+    "pm25": 16.22,
+    "no2": 19.45,
+    "o3": 91.27,
+    "rank": 707,
+    "total": 761
+  },
+  "PT": {
+    "area": "Lisboa",
+    "period": "2024–2025",
+    "pm25": 7.97,
+    "no2": 20.19,
+    "o3": 88.2,
+    "rank": 348,
+    "total": 761
+  },
+  "RO": {
+    "area": "Bucuresti",
+    "period": "2024–2025",
+    "pm25": 16.24,
+    "no2": 28.55,
+    "o3": 82.74,
+    "rank": 720,
+    "total": 761
+  },
+  "SK": {
+    "area": "Bratislava",
+    "period": "2024–2025",
+    "pm25": 11.39,
+    "no2": 12.79,
+    "o3": 96.55,
+    "rank": 489,
+    "total": 761
+  },
+  "SI": {
+    "area": "Ljubljana",
+    "period": "2024–2025",
+    "pm25": 16.33,
+    "no2": 17.23,
+    "o3": 95.78,
+    "rank": 709,
+    "total": 761
+  },
+  "ES": {
+    "area": "Barcelona",
+    "period": "2024–2025",
+    "pm25": 12.29,
+    "no2": 25.67,
+    "o3": 89.74,
+    "rank": 647,
+    "total": 761
+  },
+  "SE": {
+    "area": "Stockholm",
+    "period": "2024–2025",
+    "pm25": 5.28,
+    "no2": 8.26,
+    "o3": 75.76,
+    "rank": 11,
+    "total": 761
+  },
+  "HR": null,
+  "GB": null,
+  "US": null
+}

@@ -6,6 +6,8 @@ CIT-11–15 (matrix redesign and personal recommendations) approved by the owner
 CIT-08/09 as stated below. CIT-16–18 (same day, direct owner instructions)
 supersede the scenario card, the inline profile and the shared block.
 Research uncertainty remains explicit per fact.
+CIT-24–27 implemented and verified on the private stage, 2026-10-19. Individual
+pension amounts and sickness/disability eligibility remain explicitly unconfirmed.
 
 ## Outcome
 
@@ -15,7 +17,196 @@ durable residence and naturalisation. Prioritise a viable entry route and stable
 status, then retention of Ukrainian nationality, taxes, career and everyday life.
 The former monthly-investment target is explicitly out of scope.
 
-## CIT requirements
+## 2026-10-22: decision model (CIT-32–36)
+
+Authorized by the owner: mandatory filters, purchasing power after tax and housing,
+explicit score scales, ranking robustness, implementation and private-stage update.
+
+- **CIT-32 — Requirements before ranking.** A compact «Модель» view edits hard
+  requirements: maximum statutory citizenship clock, route, sponsor, host-country
+  renunciation policy and minimum city/safety/health/education scores. A failed
+  requirement cannot be compensated by a high weighted score. Evaluate all 29
+  destinations as pass / fail / needs confirmation, with reasons. Missing or
+  uncertain evidence is not a pass. Host dual-nationality permission does not
+  certify Ukrainian retention; route availability does not certify personal
+  eligibility. US years measured only after Green Card cannot certify a total
+  relocation-to-citizenship deadline. Show these boundaries beside the controls.
+  No requirement is silently enabled. Active requirements, selected status and
+  model view restore through URL, Reload and Back/Forward; all countries remain
+  inspectable. Ranking and sensitivity use passing destinations, independently
+  of cosmetic search/region/shortlist filters.
+- **CIT-33 — Comparable household scenario.** A browser-only calculator works
+  for every country, anchored to its researched city. Inputs are monthly EUR:
+  known household net OR gross receipts less business expenses, income tax and
+  all mandatory social/medical contributions; housing (rent plus utilities)
+  and a comparable non-housing household basket. All deduction fields in gross
+  mode must be explicit, including deliberate zero. Empty/invalid inputs never
+  become zero. Show net, residual after housing, residual after the basket,
+  effective deductions / profit, housing burden and basket coverage. Coverage
+  is (net − housing) / basket; it is a scenario measure, not an official PPP index.
+  Dated one-bedroom central-city market rent can be copied explicitly; it never
+  substitutes for a family budget or a different city's rent. Non-EUR market
+  observations require an explicit EUR-per-unit exchange rate. No top marginal
+  tax rate is used as an effective rate. Known-net mode must already include
+  every deduction. Scenario input assumptions are visibly separate from research.
+- **CIT-34 — Anchors and weights.** Publish fixed, criterion-specific 1/3/5/7/9
+  anchors, interpolation and missing-evidence rules. Existing qualitative scores
+  remain editorial assessments; attaching a scale does not certify calibration
+  or turn them into measured statistics. Investment subweights remain hierarchical.
+  Purchasing power uses fixed continuous anchors: coverage 0/0.5/1/1.5/2/3 maps
+  to 1/3/5/7/9/10, bounded at 1–10. A distinct optional budget ranking gives
+  this dimension 15% and scales the existing quality weights by 85%; the weight
+  is adjustable from 0 to 30%. Missing finance yields no budget total, rather
+  than redistribution of its weight. Quality totals and budget totals have
+  different labels in every view. Sort unrounded totals; display one decimal.
+- **CIT-35 — Deterministic robustness.** Report baseline tied ranks and observed
+  best/worst tied ranks under named one-at-a-time stress tests: each parent weight
+  ±20% with all weights renormalized; each destination's qualitative parent score
+  ±1 bounded at 1–10 (including competitors); budget mode also net −10% and
+  housing +10% together for each destination. Do not perturb investment children
+  again. No simulation probabilities, statistical confidence or guaranteed future
+  outcomes. Separate weight and score/budget ranges, show excluded counts and
+  reasons, and call a top-three result stable only if its worst rank, including
+  the end of a tie, remains ≤3 in every tested scenario with at least four ranked
+  candidates (otherwise top-three stability is vacuous). Requirements stay fixed
+  during weight/score stress; changing uncertain requirements is a separate run.
+- **CIT-36 — Privacy and delivery.** Monetary scenario inputs/results live in the
+  current page's JS memory only (including in-memory navigation snapshots), not
+  URLs, browser history payloads, storage, server requests, logs, catalog, advice,
+  DB, exports or tracked fixtures. Navigation retains them within the loaded app;
+  Reload deliberately clears them and the UI states this. A reset clears the
+  chosen scenario. No ledger read, finance mutation, new API or external request.
+  Add only scoped static modules to the existing protected asset delivery. This
+  supersedes CIT-21's exclusion of a personal calculator, not its tax safeguards.
+
+### Acceptance (CIT-32–36)
+
+1. Synthetic cases cover every gate, contradictory/missing/uncertain evidence,
+   sponsor on the same route, US clock and host-vs-Ukraine distinction. Failed
+   gates cannot win; search and regional filtering do not change robustness.
+2. Net/gross and explicit-zero cases verify all deductions, negative residual,
+   missing/invalid inputs, FX direction, dated rent provenance, fixed interpolation
+   and absent finance. No monetary state enters URL/history/storage/network.
+3. Rank ties use unrounded arithmetic; synthetic close alternatives actually swap
+   under competitor perturbations, strong leaders remain stable, weights sum to
+   one, missing advice is supported, and incomplete budgets remain unranked.
+4. Real browser verifies all model parts, calculator, filtering, comparison and
+   country consistency, keyboard, mobile containment, URL/Reload/Back/Forward,
+   brief load failure and zero new external requests. Review spec and diff, run
+   focused tests and `pnpm verify`, deploy authorized stage, verify assets and
+   interactions, restart container and verify recovery. No Git commit or push.
+
+## 2026-10-19: long-term family return (CIT-24–27)
+
+- **CIT-24 — Durable ranking.** Remove the temporary-protection transition criterion
+  from private ratings in every view. Entry, work and settlement conditions remain
+  factual gates. The owner approved weights: family benefit 30%, passport 25%,
+  career 20%, city/climate 15%, investment taxes 10%. Preserve unrelated scores;
+  a legacy removed-criterion sort falls back to the overall rating. This supersedes
+  CIT-22's requirement to preserve the former transition criterion and weights.
+- **CIT-25 — Family return.** Add a sourced family-benefit profile for all 29
+  countries: pension eligibility/payout age; rights after twenty insured years;
+  healthcare access and extra costs; public education and higher-education limits;
+  family, sickness, disability and unemployment protection. Short comparison rows
+  expand to country-specific conditions, evidence and research date. The country
+  page exposes the same facts; the overview remains one compact table with a family
+  rating and accessible evidence. A high tax rate is not proof of good benefits.
+- **CIT-26 — Pension honesty.** Twenty years of contributions is an accrual horizon,
+  not a promise to retire at sixty. Distinguish current statutory age, enacted
+  changes and unconfirmed future age; no exact forecast without a birth date and
+  individual insurance history. Explain minimum qualifying periods and proportional
+  accrual where supported. Percentages of a full state pension are not salary
+  replacement rates. Occupational plans, self-employment gaps and private investment
+  remain separate. Foreign periods count only under applicable coordination/treaty
+  rules; residence or temporary protection alone never proves contribution history.
+  No personal pension amount, investment return or net tax-benefit ratio is invented.
+- **CIT-27 — Historical factors and current-city baseline.** Use the old location
+  sheet only to recover decision factors, not current scores, prices or law. Keep
+  personal factors and current-location context in the existing private advice file.
+  Add Opatija to Croatia's public city coverage with sourced local context; absent
+  comparable housing evidence renders unknown, never a copied Zagreb/Dubrovnik rent.
+
+### Acceptance (CIT-24–27)
+
+1. All 29 records have sourced family fields; legal entitlement sources are official.
+   Editorial ratings are labelled and explain the pension/health/education/protection
+   basis. Unconfirmed future ages and individual entitlement remain conditional.
+2. Twenty-year examples distinguish NL AOW insurance accrual, IE contribution-based
+   accrual, GB post-2016 NI accrual and Croatia's qualifying period from payout age.
+   No future euro amount or guaranteed full pension is implied.
+3. The removed rating disappears from overview, country, comparison and weight
+   explanations. New weights sum to one; total scores and sort are recalculated.
+   Private advice replacement has a verified owner-only backup and schema/readback.
+4. Comparison preserves distinct full facts even when short labels match; source
+   expansion and rating explanations work with keyboard/touch. No new summary
+   panels or helper prose on the default matrix. Opatija has no invented rent.
+5. Existing protected offline endpoints, absence of financial access, responsive
+   views, URL/reload/Back, tests, review, stage assets and restart pass CIT-10.
+
+## 2026-10-22: independent criteria, investment breakdown and stable matrix (CIT-28–31)
+
+- **CIT-28 — Independent long-term dimensions.** Separate sea/environment from
+  big-city life, and healthcare and education from family protection. Family now
+  rates pension rights, family benefits and income protection only. Safety is a
+  ninth criterion. Keep entry conditions outside the weighted rating. Preserve
+  the private profile and unrelated passport/career assessments. Weights total
+  100%; these are editorial preferences, not statistically optimal coefficients.
+  Supersedes CIT-24's five-criterion weights and CIT-17's fixed five-card count.
+- **CIT-29 — Investment hierarchy.** One parent criterion «Інвестиції» has ETF
+  and NEAR/crypto components. Component weights sum to one within the parent;
+  they never add a second contribution to the overall score. Private advice v2
+  allows up to ten parent criteria and optional bounded components per criterion.
+  Titles remain bounded to 40 characters, short labels to 24; each parent may
+  have two to four uniquely named components, with no recursive nesting.
+  Leaf scores remain integers 1–10; a composite score is the weighted component
+  mean, validated against its stored value without intermediate rounding. Show
+  component scores, reasons and shares in accessible detail in all three views.
+  Missing components, mismatched totals, non-finite weights and unsafe text fail
+  closed. Existing advice without components remains valid.
+- **CIT-30 — Place and evidence.** Sea/environment and city ratings use the same
+  explicitly named city, avoiding a capital's career/lifestyle combined with an
+  unrelated resort's coastline. Air evidence retains observation period, pollutant
+  and geographic boundary; absence of city data stays unknown. Coastline is not
+  proof of clean air. Healthcare separates access, waits, coverage and extra costs;
+  education separates school language/access from university choices and fees.
+  Safety shows crime and neighbourhood differences. Its migration/integration
+  subcategory concerns language, inclusion, segregation and housing/school access;
+  foreign-born share, nationality or ethnicity are not proxies for crime.
+  Country integration evidence is not a neighbourhood risk measurement, and gaps
+  never become an invented numerical penalty. London/Paris statements use dated
+  official local evidence with denominators and comparability limits.
+- **CIT-31 — Stable headers.** Use predictable column widths, aligned header
+  controls, deliberate wrapping and a reserved sort-icon slot. Sorting/filtering
+  must not move column boundaries or grow headers. Added rating columns scroll
+  inside the labelled table region when necessary; no horizontal page overflow.
+  This supersedes CIT-11–15's requirement to fit every column without table scroll
+  at 1440 px. Keep the sticky country column, keyboard/touch controls and existing
+  compact design; no new default summary/helper panels.
+  Screenshot correction (2026-10-22): the overview uses the available wide-screen
+  workspace rather than a 1280 px content cap. Rating columns remain compact:
+  all columns must fit at 1818 CSS px without horizontal table scroll in the
+  default quality-of-life ranking. At smaller widths, contained scroll remains
+  available. Header labels and score chips share column centres; sort indicators
+  reserve space without forcing large empty rating columns. No facts are hidden.
+
+### Acceptance (CIT-28–31)
+
+1. All 29 countries have each of the nine criteria. No combined sea/city or
+   health/education/family score remains; investment components count once.
+2. Synthetic tests cover nine criteria, nested weighting, invalid/missing
+   components, finite weights, escaping, legacy advice and removed sort keys.
+3. Source-backed place/safety context is available in overview details, country
+   and comparison; sources resolve, missing air data stays unknown, observation
+   dates do not become review dates. No private ratings/profile in tracked files.
+4. At desktop, narrow desktop, mobile and enlarged text: common header alignment,
+   stable widths across sorts/search, readable labels, contained scrolling,
+   working score disclosures and investment breakdown, nine country cards plus
+   total, URL/Reload/Back/Forward, no new network destinations.
+5. Review specification and diff; focused tests and `pnpm verify`; verified
+   owner-only advice backup, atomic write/readback; private-stage catalog/assets,
+   real browser and restart acceptance. No financial mutations or Git operations.
+
+## Base CIT requirements
 
 - **CIT-01 — Coverage.** Exactly 29 unique ISO country records: AT, BE, BG, HR,
   CY, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO,
@@ -295,3 +486,80 @@ rating criteria. The table/page design and the owner's criterion weights remain.
    comparison, desktop/mobile layout and offline requests. `pnpm verify`, diff
    review, private stage asset verification and container restart acceptance.
 5. No financial-store changes, new external calls, Git commit or push.
+
+## 2026-10-22: overview table design
+
+Owner request: a clearly better-looking overview table. Presentation only; no
+criterion, weight, score, fact, filter or column changes (extends CIT-31).
+
+- Criterion scores are heatmap tiles without per-cell rings (one hue at first;
+  the diverging scale of CIT-38 supersedes it); «Загалом» leads with a larger number and a 0–10
+  scale bar, the best eligible total keeps a small accent dot.
+- Each row shows its position in the current order; the comparison checkbox
+  replaces the number on hover, focus or when picked (always visible on touch).
+  Entry status and nationality rules read as coloured dot plus word.
+- Header: a quiet band, small-capital group labels, the active sort underlined in
+  the accent. On desktop the table fits the viewport and scrolls inside with
+  the two header rows and the country column sticky; phones keep page scrolling
+  with contained horizontal table scrolling.
+- Acceptance: unchanged sorting, score popovers, picks, country links and
+  comparison; sticky header offsets match the group row; no CSP inline styles;
+  focused tests and stage browser checks at 1818, 1440 and 390 px.
+
+## 2026-10-22 (2): one toolbar, pages instead of tabs (CIT-37–38)
+
+Owner request: remove the tab strips and the separate rating/requirements/
+stability row, make the chapter «нормально», and stop the all-green heatmap.
+Presentation and navigation only; no criterion, weight, score, fact, gate or
+budget-formula change. Supersedes the «Модель» view placement in CIT-32 and the
+overview/comparison/model tab strip.
+
+- **CIT-37 — No tabs.** The overview table is the chapter's home. One toolbar:
+  search, region, «Фільтри · n», then «Налаштування рейтингу» and «Порівняти».
+  «Фільтри» expands an inline panel under the toolbar (no slide-in panel) with
+  the plain filters (candidates, no renunciation, no employer) and the CIT-32
+  requirements (maximum clock, route, minimum city/safety/health/education,
+  shown status); its count is the number of active constraints, and one action
+  resets them. With requirements active, each row shows a one-glyph status
+  (✓ pass, ? confirm, × fail) whose popover lists the reasons; a failed gate
+  stays non-compensable. The CIT-32 boundaries (Ukrainian retention, personal
+  eligibility, US years after the Green Card) are carried by those reasons
+  instead of a paragraph beside the controls. Comparison and rating settings are pages with
+  «← Усі країни», like a country page, and no tab strip. «Порівняти» compares
+  the 2–4 picked countries, reopens the last comparison when nothing is picked,
+  and is disabled with exactly one pick. The settings page holds the ranking
+  mode and budget weight, then stacked sections: budget scenario, score scales,
+  ranking stability. Back returns focus to the control that opened the page.
+  The open filter panel is page memory only. Legacy `view=model&modelPart=
+  requirements` links open the overview with the filter panel; other legacy
+  model parts open the settings page.
+- **CIT-38 — Diverging score colours.** Criterion scores use one muted diverging
+  scale in the table and the comparison: brick (1–2), amber (3–4), sand (5),
+  yellow-green (6), greens (7–9) and the brand green (10), each with dark text
+  except 10; the overall score bar follows the same direction by tier.
+- **Width (owner, 2026-10-23).** Columns sit at their content width (no clipped
+  header word or score tile, the same text truncation as before) and the table
+  no longer stretches to the window: toolbar and table form one centred block
+  as wide as the table, with contained scrolling where the window is narrower.
+- Acceptance: no `role=tab`, tab strip or `data-cit-view` in any citizenship
+  view; filter panel toggles, counts, resets and restores requirements; gate
+  popovers; compare/settings pages open and return with focus; legacy link;
+  no horizontal page scroll at 1440 and 390 px; focused tests, preview and
+  stage browser checks, container restart.
+
+## 2026-10-23: market ticker on the chapter (CIT-39)
+
+Owner request: the top market ticker must always be visible on «Громадянство».
+
+- **CIT-39 — Ticker without the ledger.** The chapter shows the same public
+  market ticker as the finance pages, also on a direct load or Reload. It reads
+  `GET /api/market-rates` (session-protected, same host/origin rules), which
+  returns only the saved public FX, crypto and index quotes; it never reads the
+  financial store, report periods or capital. A quote failure hides the ticker
+  and never blocks the chapter. When the finance view is already loaded its
+  quotes are reused. The chapter has no quote-refresh control, because refresh
+  reloads finance views; refresh stays on the finance pages. The period
+  selector, amount privacy toggle and history stay hidden on the chapter.
+- Acceptance: a server test serves the quotes with financial reads forbidden
+  and requires the session; the ticker renders on the chapter without the
+  refresh control; stage check on direct load and after SPA navigation.

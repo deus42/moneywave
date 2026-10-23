@@ -76,6 +76,8 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     '/category-insights.css':{file:'category-insights.css',type:'text/css'},
     '/merchant-name.js':{file:'merchant-name.js',type:'text/javascript'},
     '/citizenship.js':{file:'citizenship.js',type:'text/javascript'},
+    '/citizenship-model.js':{file:'citizenship-model.js',type:'text/javascript'},
+    '/citizenship-model-ui.js':{file:'citizenship-model-ui.js',type:'text/javascript'},
     '/citizenship.css':{file:'citizenship.css',type:'text/css'},
   };
   // Capital history values the capital at every observation date (thousands of ledger reads), so the last result stays in
@@ -231,6 +233,8 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
       if (!authenticated) return reply(res,401,{error:'SESSION_REQUIRED'});
       if(req.method==='GET'&&url.pathname==='/api/citizenship')return reply(res,200,citizenshipCatalog);
       // CIT-15: private local advice; a missing, invalid or unreachable file hides the block.
+      // CIT-39: public market quotes only, so the citizenship chapter shows the ticker without reading the ledger.
+      if(req.method==='GET'&&url.pathname==='/api/market-rates')return reply(res,200,{marketRates:marketRates(await options.fxQuotes?.read()??null,await options.cryptoQuotes?.read()??null,options.now?.()??new Date(),await options.indexQuotes?.read()??null)});
       if(req.method==='GET'&&url.pathname==='/api/citizenship/advice'){const advice=await options.citizenshipAdvice?.read().catch(()=>null)??null;return reply(res,200,{advice:validAdvice(advice)?advice:null});}
       if (req.method === 'GET' && url.pathname === '/api/waves') {
         if(!options.waves)return reply(res,503,{error:'WAVES_UNAVAILABLE'});

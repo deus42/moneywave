@@ -4,8 +4,8 @@ import {describe,expect,it} from 'vitest';
 const source=readFileSync('src/web/app.js','utf8');
 const render=source.slice(source.indexOf('function marketRateStrip()'),source.indexOf('function overview()'));
 const item={base:'USD',quote:'UAH',rate:'50.125',source:'НБУ',asOf:'2090-05-16',stale:false};
-function strip(items:unknown[],busy=false){return runInNewContext(render+';marketRateStrip()',{
- view:{marketRates:{today:'2090-05-16',items},marketRateRefresh:true},refreshingCrypto:busy,marketPaused:false,Intl,
+function strip(items:unknown[],busy=false,page='overview',view:unknown={marketRates:{today:'2090-05-16',items},marketRateRefresh:true}){return runInNewContext(render+';marketRateStrip()',{
+ view,page,citizenshipRates:page==='citizenship'?{today:'2090-05-16',items}:null,refreshingCrypto:busy,marketPaused:false,Intl,
  date:(s:string)=>s.split('-').reverse().join('.'),esc:(s:string)=>s,quoteTime:()=> '16.05, 14:00',
  });}
 describe('public market ticker',()=>{
@@ -24,5 +24,11 @@ describe('public market ticker',()=>{
   const html=strip([{...item,rate:null,asOf:null},{...item,stale:true,asOf:'2090-05-15'}],true);
   expect(html).toContain('Немає котирування');expect(html).toContain('15.05.2090 · збережено');expect(html).toContain('<strong>—</strong>');
   expect(html).toContain('aria-label="Оновити курси та індекси"');expect(html).toContain('aria-busy="true" disabled');
+ });
+ it('shows public quotes on the citizenship chapter without a refresh that reloads finance (CIT-39)',()=>{
+  for(const view of [undefined,{marketRates:{today:'2090-05-16',items:[item]},marketRateRefresh:true}]){
+   const html=strip([item],false,'citizenship',view);
+   expect(html).toContain('USD<span> / UAH');expect(html).not.toContain('refreshMarketRates');
+  }
  });
 });

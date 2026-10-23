@@ -1,4 +1,6 @@
-// CIT-11–23: one table (private ratings + short values), country pages, comparison and the Ukraine baseline.
+import {budgetScenario,decisionGates,decisionRows,exactQualityScore,marketRent,rentInEuro} from './citizenship-model.js';
+import {budgetMetrics,filterCount,filterPanel,gateBadge,gateDetails,gateMark,gateName,hasRequirements,renderDecisionModel,scaleHtml} from './citizenship-model-ui.js';
+// CIT-11–36: shared rankings and requirements across all citizenship views.
 const esc=value=>String(value??'').replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const months=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
 const date=value=>{const m=/^(\d{4})-(\d{2})(?:-(\d{2}))?$/u.exec(String(value??''));return m?`${m[3]?`${Number(m[3])} `:''}${months[Number(m[2])-1]} ${m[1]}`:esc(value);};
@@ -41,15 +43,15 @@ function taxLine(v){
  return `<span class="cit-line"><span class="cit-lv">${value}${v.conditional?'<sup class="cit-cond">*</sup>':''}</span>${extra?`<span class="cit-n${v.yearly&&!v.taxBasis?' cit-yr':''}">${v.taxBasis?'· ':''}${esc(extra)}</span>`:''}</span>`;
 }
 const taxTitle=v=>v?[v.note,v.yearly,v.taxBasis?`База: ${v.taxBasis}`:'',v.contributions?`Внески / збори: ${v.contributions}`:'',v.conditional?'За умовами':''].filter(Boolean).join(' · '):'';
-const info=(id,label,body)=>`<button type="button" class="cit-info" popovertarget="${id}" aria-label="${esc(label)}">ⓘ</button><div id="${id}" class="cit-pop" popover role="dialog" aria-label="${esc(label)}"><button type="button" class="cit-pop-close" popovertarget="${id}" popovertargetaction="hide" aria-label="Закрити пояснення">×</button>${body}</div>`;
+const info=(id,label,body,trigger)=>`<button type="button" class="cit-info${trigger?' cit-score-trigger':''}" popovertarget="${id}" aria-label="${esc(label)}">${trigger??'ⓘ'}</button><div id="${id}" class="cit-pop" popover role="dialog" aria-label="${esc(label)}"><button type="button" class="cit-pop-close" popovertarget="${id}" popovertargetaction="hide" aria-label="Закрити пояснення">×</button>${body}</div>`;
 const entryNames={offer:'Потрібен офер',conditions:'За умовами',unconfirmed:'Уточнити вхід'};
 const entryOf=(advice,code)=>advice?.entry?.[code]??{status:'unconfirmed',why:'Особисту відповідність умовам дозволу ще не підтверджено.'};
-const entryCell=(advice,code,reason=false)=>{const e=entryOf(advice,code);return `<span class="cit-entry">${entryNames[e.status]}</span>${reason?` <span class="cit-n">${esc(e.why)}</span>`:''}`;};
+const entryCell=(advice,code,reason=false)=>{const e=entryOf(advice,code);return `<span class="cit-entry cit-entry-${e.status}">${entryNames[e.status]}</span>${reason?` <span class="cit-n">${esc(e.why)}</span>`:''}`;};
 // The US clock starts at the Green Card: a marker in the table, the words elsewhere.
 const yearsCell=(c,full=false)=>c.naturalisation.years===null?'<span class="cit-q">?</span>':`<span class="cit-v">${c.naturalisation.years}</span> <span class="cit-q">р.</span>${c.code==='US'?full?' <span class="cit-n">від Green Card</span>':'<sup class="cit-cond" title="Відлік від Green Card">*</sup>':''}`;
 const dualCell=c=>{const [text,tone]=dualNames[c.dual.policy];return `<span class="cit-v cit-${tone}">${text}</span>`;};
 const freeCell=c=>{const r=free(c);return r.length?`<span class="cit-v" title="${esc(r.map(x=>x.name).join(' · '))}">${r.map(x=>freeKinds[x.kind]).join(' · ')}</span>`:'<span class="cit-q">—</span>';};
-const rentCell=c=>c.life.cities.map(x=>`<span class="cit-v">${esc(x.rent.value)}</span> <span class="cit-n">${esc(x.name)}</span>`).join('<br>')||'<span class="cit-q">?</span>';
+const rentCell=c=>c.life.cities.map(x=>`<span class="${x.rent?'cit-v':'cit-q'}">${esc(x.rent?.value??'?')}</span> <span class="cit-n">${esc(x.name)}</span>`).join('<br>')||'<span class="cit-q">?</span>';
 function tip(c,path,summary){
  const f=path?at(c,path):null,parts=[summary?.taxBasis?taxTitle(summary):summary?.note??'',f?`${f.status!=='current'?`${statuses[f.status]}: `:''}${f.text}`:'',summary?.detail??''].filter(Boolean);
  return parts.length?` title="${esc(parts.join(' · '))}"`:'';
@@ -67,14 +69,18 @@ const factColumns=[
 ].map(col=>col.summary?{...col,fact:summaryPaths[col.summary],cell:c=>['self','etf','crypto'].includes(col.key)?taxLine(c.summary[col.summary]):shortCell(c.summary[col.summary],{note:!col.compact})}:col);
 
 /** CIT-19: the owner's overall rating is the weighted sum of the private criteria. */
-export function overallScore(advice,code){const row=advice?.scores[code];return row?Math.round(advice.criteria.reduce((s,k)=>s+k.weight*(row[k.id]?.score??0),0)*10)/10:null;}
+export function overallScore(advice,code){const score=exactQualityScore(advice,code);return score===null?null:Math.round(score*10)/10;}
+const decisionFor=(advice,country,state={})=>decisionRows({countries:[country]},state,advice)[0];
 const scoreOf=(advice,code,id)=>advice?.scores[code]?.[id];
-const weights=advice=>advice.criteria.map(k=>`${k.short} ${Math.round(k.weight*100)}%`).join(' · ');
-const ratingColumns=advice=>advice?.criteria.length?[
- {key:'total',label:'Загалом',group:'Рейтинг',title:`Твій загальний рейтинг: ${weights(advice)}`,rating:'total',sort:c=>-(overallScore(advice,c.code)??0)},
+const weights=(advice,state={})=>advice.criteria.map(k=>`${k.short} ${(k.weight*(state.ranking==='budget'?100-(state.budgetWeight??15):100)).toLocaleString('uk',{maximumFractionDigits:2})}%`).concat(state.ranking==='budget'?[`Спроможність ${state.budgetWeight??15}%`]:[]).join(' · ');
+const ratingColumns=(advice,state={})=>advice?.criteria.length?[
+ {key:'total',label:state.ranking==='budget'?'З бюджетом':'Загалом',group:'Рейтинг',title:state.ranking==='budget'?`${100-(state.budgetWeight??15)}% якості життя + ${state.budgetWeight??15}% купівельної спроможності`:`Твій рейтинг якості життя: ${weights(advice,state)}`,rating:'total',sort:c=>-(decisionFor(advice,c,state).total??0)},
+ ...(state.ranking==='budget'?[{key:'power',label:'Спроможність',title:'Net після житла / зіставний побутовий кошик; сценарна шкала 1–10',rating:'budget',sort:c=>-(decisionFor(advice,c,state).finance.score??0)}]:[]),
  ...advice.criteria.map(k=>({key:`r-${k.id}`,id:k.id,label:k.short,title:`${k.title}: ${k.basis}`,rating:'criterion',sort:c=>-(scoreOf(advice,c.code,k.id)?.score??0)})),
 ]:[];
-const ratingChip=(value,top=false,decimals=false)=>value==null?'<span class="cit-q">—</span>':`<span class="cit-score cit-t${decimals?tierTotal(value):tier(value)}${top?' cit-top':''}">${decimals?value.toFixed(1):value}</span>`;
+const ratingChip=(value,top=false,decimals=false)=>value==null?'<span class="cit-q">—</span>':`<span class="cit-score cit-t${decimals?tierTotal(value):tier(value)} cit-s${Math.max(1,Math.min(10,Math.round(value)))}${top?' cit-top':''}">${decimals?value.toFixed(1):value}</span>`;
+// The table's overall rating: the number with a 0–10 scale bar (width in 5% CSS steps; inline styles are blocked by CSP).
+const totalCell=value=>value==null?'<span class="cit-q">—</span>':`<span class="cit-total-v cit-t${tierTotal(value)}"><span class="cit-total-n">${value.toFixed(1)}</span><span class="cit-meter" aria-hidden="true"><span class="cit-w${Math.max(0,Math.min(100,Math.round(value*2)*5))}"></span></span></span>`;
 
 function sourceLink(source){return /^https:\/\//u.test(source?.url??'')?`<li><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a> <span class="cit-n">${esc(source.publisher)} · ${date(source.checkedAt)}</span></li>`:'';}
 function evidence(f,catalog){
@@ -85,6 +91,16 @@ function factHtml(f,catalog,label){
  if(!f)return '';
  return `<div class="cit-fact">${label?`<h4>${esc(label)}</h4>`:''}<p>${esc(f.text)}</p>${evidence(f,catalog)}</div>`;
 }
+const familyLabels={age:'Вік державної пенсії',pension:'Після 20 страхових років',health:'Медицина',education:'Освіта для дітей',protection:'Соціальний захист'};
+const familyScope='20 страхових років — сценарій накопичення прав, не пенсія з 60. Частка повної державної пенсії не є часткою зарплати. Сума залежить від внесків, страхового стажу та майбутніх правил; іноземні періоди зараховуються лише за застосовними угодами. Пенсія роботодавця й власні інвестиції — окремо.';
+const familyProtectionHtml=(c,catalog)=>`<p class="cit-n">${familyScope}</p>${['age','pension','protection'].map(key=>factHtml(c.family[key],catalog,`${familyLabels[key]} · ${c.family[key].value}`)).join('')}`;
+const criterionBasis=(k,state)=>`<p>${esc(k.basis)}</p><p class="cit-n">Вага в якості життя: ${Math.round(k.weight*100)}%${state.ranking==='budget'?` · у рейтингу з бюджетом ${(k.weight*(100-(state.budgetWeight??15))).toLocaleString('uk',{maximumFractionDigits:2})}%`:''}</p>`;
+function criterionDetails(c,k,advice,catalog,state={}){
+ const s=scoreOf(advice,c.code,k.id);
+ const parts=k.components?.map(part=>{const v=s?.components?.[part.id];return `<div class="cit-component"><h4>${esc(part.title)} · ${Math.round(part.weight*100)}% категорії</h4><p>${ratingChip(v?.score)} ${esc(v?.why??'Оцінка відсутня')}</p><p class="cit-n">${esc(part.basis)} · ${(k.weight*part.weight*(state.ranking==='budget'?100-(state.budgetWeight??15):100)).toLocaleString('uk',{maximumFractionDigits:2})}% загального рейтингу</p></div>`;}).join('')??'';
+ const facts={family:()=>familyProtectionHtml(c,catalog),health:()=>factHtml(c.family.health,catalog,'Медицина'),education:()=>factHtml(c.family.education,catalog,'Освіта'),sea:()=>factHtml(c.life.place.sea,catalog,'Море й середовище')+factHtml(c.life.place.air,catalog,'Повітря'),city:()=>factHtml(c.life.place.urban,catalog,'Велике місто'),safety:()=>factHtml(c.life.safety,catalog,'Злочинність і район')+factHtml(c.life.integration,catalog,'Міграція та інтеграція'),invest:()=>['tax.funds','tax.crypto','tax.staking'].map(p=>factWithSummary(c,p,catalog)).join('')};
+ return `${criterionBasis(k,state)}<p>Оцінка: ${esc(s?.why??'—')}</p><details class="cit-model-detail"><summary>Шкала 1–10 · редакційна оцінка</summary>${scaleHtml(k)}<p class="cit-n">Парні бали — між опорами; 10 — верхня опора без істотних застережень. Перевірка ±1 доступна в моделі. Шкала не засвідчує повторне калібрування старих оцінок.</p></details>${parts}${facts[k.id]?.()??''}`;
+}
 /** A researched short value (CIT-14/18) is shown with its own evidence next to the prose fact. */
 function factWithSummary(c,path,catalog,label=labels[path]){
  const key=Object.keys(summaryPaths).find(k=>summaryPaths[k]===path),v=key?c.summary[key]:null;
@@ -92,18 +108,28 @@ function factWithSummary(c,path,catalog,label=labels[path]){
 }
 
 /** Search, region and the three CIT-11 filters. */
-export function filterCitizenshipCountries(countries,state,candidates=new Set()){
+export function filterCitizenshipCountries(countries,state,candidates=new Set(),advice=null){
  const query=state.search.trim().toLocaleLowerCase('uk');
- return countries.filter(c=>(!query||`${c.name} ${c.englishName} ${c.code}`.toLocaleLowerCase('uk').includes(query))&&(!state.region||c.region===state.region)&&(!state.cand||candidates.has(c.code))&&(!state.dual||c.dual.policy==='allowed')&&(!state.free||free(c).length>0));
+ return countries.filter(c=>(!query||`${c.name} ${c.englishName} ${c.code}`.toLocaleLowerCase('uk').includes(query))&&(!state.region||c.region===state.region)&&(!state.cand||candidates.has(c.code))&&(!state.dual||c.dual.policy==='allowed')&&(!state.free||free(c).length>0)&&(!state.gateStatus||state.gateStatus==='all'||decisionGates(c,advice,state).status===state.gateStatus));
 }
 /** The active sort key: the overall rating by default, years without private advice (CIT-16/19). */
 export function citizenshipSortKey(state,advice){
- const keys=new Set(['name',...factColumns.filter(c=>c.sort).map(c=>c.key),...ratingColumns(advice).map(c=>c.key)]);
+ const keys=new Set(['name',...factColumns.filter(c=>c.sort).map(c=>c.key),...ratingColumns(advice,state).map(c=>c.key)]);
  return keys.has(state.sort)?state.sort:advice?.criteria.length?'total':'years';
 }
 export function sortCitizenshipCountries(list,state,advice=null){
- const key=citizenshipSortKey(state,advice),col=[...ratingColumns(advice),...factColumns].find(c=>c.key===key);
- return [...list].sort((a,b)=>(col?(col.sort(a)-col.sort(b))*state.dir:a.name.localeCompare(b.name,'uk')*state.dir)||dualNames[a.dual.policy][2]-dualNames[b.dual.policy][2]||a.name.localeCompare(b.name,'uk'));
+ const key=citizenshipSortKey(state,advice),col=[...ratingColumns(advice,state),...factColumns].find(c=>c.key===key);
+ const records=new Map(decisionRows({countries:list},state,advice).map(row=>[row.code,row])),gateOrder={pass:0,unknown:1,fail:2};
+ return [...list].sort((a,b)=>{
+  if(key==='total'||key==='power'){
+   const ra=records.get(a.code),rb=records.get(b.code),gates=gateOrder[ra.gate.status]-gateOrder[rb.gate.status];
+   if(gates)return gates;
+   const av=key==='total'?ra.total:ra.finance.score??null,bv=key==='total'?rb.total:rb.finance.score??null;
+   if(av===null||bv===null){if(av!==bv)return av===null?1:-1;}
+   else if(Math.abs(av-bv)>1e-9)return (bv-av)*state.dir;
+  }else{const order=col?(col.sort(a)-col.sort(b))*state.dir:a.name.localeCompare(b.name,'uk')*state.dir;if(order)return order;}
+  return dualNames[a.dual.policy][2]-dualNames[b.dual.policy][2]||a.name.localeCompare(b.name,'uk');
+ });
 }
 
 function referenceRow(catalog,cols){
@@ -118,27 +144,33 @@ function referenceRow(catalog,cols){
  }).join('')}</tr>`;
 }
 function table(catalog,state,advice){
- const candidates=new Set(catalog.conclusions.flatMap(c=>c.countries)),cols=[...ratingColumns(advice),...factColumns];
- const list=sortCitizenshipCountries(filterCitizenshipCountries(catalog.countries,state,candidates),state,advice),key=citizenshipSortKey(state,advice);
- const top=Object.fromEntries(cols.filter(c=>c.rating).map(c=>[c.key,Math.max(...catalog.countries.map(x=>c.rating==='total'?overallScore(advice,x.code)??0:scoreOf(advice,x.code,c.id)?.score??0))]));
+ const candidates=new Set(catalog.conclusions.flatMap(c=>c.countries)),cols=[...ratingColumns(advice,state),...factColumns];
+ const list=sortCitizenshipCountries(filterCitizenshipCountries(catalog.countries,state,candidates,advice),state,advice),key=citizenshipSortKey(state,advice);
+ const decisions=new Map(decisionRows(catalog,state,advice).map(row=>[row.code,row]));
+ const eligible=catalog.countries.filter(c=>decisions.get(c.code).gate.status==='pass');
+ const top=Object.fromEntries(cols.filter(c=>c.rating).map(c=>[c.key,Math.max(...eligible.map(x=>c.rating==='total'?decisions.get(x.code).total??-Infinity:c.rating==='budget'?decisions.get(x.code).finance.score??-Infinity:scoreOf(advice,x.code,c.id)?.score??-Infinity))]));
  const groups=[];for(const c of cols){if(c.group)groups.push({label:c.group,span:1,rating:Boolean(c.rating)});else groups[groups.length-1].span++;}
  const used=advice?[...new Set(advice.criteria.flatMap(k=>k.uses))].map(i=>advice.profile[i]?.text).filter(Boolean):[];
- const best=k=>k.startsWith('r-')||k==='total';
+ const best=k=>k.startsWith('r-')||k==='total'||k==='power';
  const sortAttr=k=>key===k?` aria-sort="${(state.dir>0)!==best(k)?'ascending':'descending'}"`:'';
  const full=state.picked.length>=4;
  const cell=(c,k,i)=>{
-  if(k.rating==='total'){const v=overallScore(advice,c.code);return `<td class="cit-rc cit-gs cit-total">${ratingChip(v,v===top.total,true)}</td>`;}
-  if(k.rating){const s=scoreOf(advice,c.code,k.id);return `<td class="cit-rc${i===0?' cit-gs':''}"${s?` title="${esc(s.why)}"`:''}>${ratingChip(s?.score,s?.score===top[k.key])}</td>`;}
+  const result=decisions.get(c.code),passes=result.gate.status==='pass';
+  if(k.rating==='total'){const v=result.total;return `<td class="cit-rc cit-gs cit-total${passes&&v===top.total?' cit-total-top':''}">${totalCell(v)}</td>`;}
+  if(k.rating==='budget')return `<td class="cit-rc">${info(`cit-power-${c.code}`,`Купівельна спроможність: ${c.name}`,`${budgetMetrics(result.finance)}<button class="cit-link" data-cit-budget-country="${c.code}">Редагувати сценарій</button>`,ratingChip(result.finance.score,passes&&result.finance.score===top.power,true))}</td>`;
+  if(k.rating){const s=scoreOf(advice,c.code,k.id),criterion=advice.criteria.find(x=>x.id===k.id),chip=ratingChip(s?.score,passes&&s?.score===top[k.key]);return `<td class="cit-rc${i===0?' cit-gs':''}"${s?` title="${esc(s.why)}"`:''}>${info(`cit-${k.id}-${c.code}`,`${criterion.title}: ${c.name} · ${s?.score??'—'} із 10`,`<h3>${esc(c.name)} · ${esc(criterion.title)}</h3>${criterionDetails(c,criterion,advice,catalog,state)}`,chip)}</td>`;}
   return `<td class="${k.group?'cit-gs':''}${['self','etf','crypto'].includes(k.key)?` cit-taxc cit-tax-${k.key}`:''}"${k.fact?tip(c,k.fact,k.summary?c.summary[k.summary]:null):''}>${k.cell(c)}</td>`;
  };
- const rows=list.map(c=>`<tr class="cit-row" data-cit-row="${c.code}"><td><div class="cit-cty"><input type="checkbox" id="cit-pick-${c.code}" data-cit-pick="${c.code}" aria-label="Порівняти: ${esc(c.name)}" ${state.picked.includes(c.code)?'checked':full?'disabled':''}><div><button type="button" class="cit-name" id="cit-open-${c.code}" data-cit-open="${c.code}"${c.code==='GB'?` aria-label="${esc(c.name)}"`:''}>${esc(c.code==='GB'?'Британія':c.name)}</button>${advice?entryCell(advice,c.code):''}</div></div></td>${cols.map((k,i)=>cell(c,k,i)).join('')}</tr>`).join('');
- const ratingInfo=advice?`<p>${esc(weights(advice))}</p>${advice.criteria.map(k=>`<p><strong>${esc(k.title)}</strong><br>${esc(k.basis)}</p>`).join('')}${used.length?`<p><strong>Враховано</strong></p><ul>${used.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`:'';
+ const rows=list.map((c,i)=>`<tr class="cit-row" data-cit-row="${c.code}"><td><div class="cit-cty"><span class="cit-pick"><span class="cit-rank" aria-hidden="true">${i+1}</span><input type="checkbox" id="cit-pick-${c.code}" data-cit-pick="${c.code}" aria-label="Порівняти: ${esc(c.name)}" ${state.picked.includes(c.code)?'checked':full?'disabled':''}></span><div><span class="cit-nm"><button type="button" class="cit-name" id="cit-open-${c.code}" data-cit-open="${c.code}"${c.code==='GB'?` aria-label="${esc(c.name)}"`:''}>${esc(c.code==='GB'?'Британія':c.name)}</button>${hasRequirements(state)?info(`cit-gate-${c.code}`,`Вимоги: ${c.name} · ${gateName(decisions.get(c.code).gate)}`,gateDetails(decisions.get(c.code).gate),gateMark(decisions.get(c.code).gate)):''}</span>${advice?entryCell(advice,c.code):''}</div></div></td>${cols.map((k,i)=>cell(c,k,i)).join('')}</tr>`).join('');
+ const ratingInfo=advice?`<p>${esc(weights(advice,state))}</p><p>Бали — редакційна оцінка відповідності пріоритетам, не фінансовий розрахунок повернення податків.</p>${advice.criteria.map(k=>`<p><strong>${esc(k.title)}</strong><br>${esc(k.basis)}${k.components?`<br>${k.components.map(p=>`${esc(p.title)} ${Math.round(p.weight*100)}% категорії`).join(' · ')}`:''}</p>`).join('')}${used.length?`<p><strong>Враховано</strong></p><ul>${used.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`:'';
+ const filters=filterCount(state);
  return `<div class="cit-bar"><input type="search" id="cit-search" maxlength="100" autocomplete="off" placeholder="Країна" aria-label="Пошук країни" value="${esc(state.search)}" data-cit-search>
  <select id="cit-region" aria-label="Регіон" data-cit-filter="region"><option value="">Усі регіони</option>${Object.entries(regions).map(([k,v])=>`<option value="${k}" ${state.region===k?'selected':''}>${v}</option>`).join('')}</select>
- ${[['cand','Кандидати'],['dual','Без відмови від громадянства'],['free','Без роботодавця']].map(([k,v])=>`<label class="cit-chk"><input type="checkbox" id="cit-${k}" data-cit-flag="${k}" ${state[k]?'checked':''}>${v}</label>`).join('')}
- <span class="cit-grow"></span><button type="button" class="cit-btn" id="cit-go-compare" data-cit-go-compare ${state.picked.length<2?'disabled':''}>Порівняти${state.picked.length?` · ${state.picked.length}`:''}</button></div>
- <div class="cit-card"><div class="cit-scroll" role="region" aria-label="Країни" tabindex="0"><table class="cit-m" data-cit-active-sort="${key}"><caption class="sr-only">Країни: рейтинг, громадянство, вхід, податки, англійська</caption><thead><tr class="cit-grp"><th rowspan="2" scope="col"${sortAttr('name')}><button type="button" id="cit-sort-name" data-cit-sort="name">Країна</button></th>${groups.map(g=>`<th colspan="${g.span}" scope="colgroup" class="cit-gs">${g.label}${g.rating?` ${info('cit-rating-method','Ваги, критерії та контекст',ratingInfo)}`:''}</th>`).join('')}</tr>
- <tr>${cols.map(c=>`<th scope="col" class="${c.group?'cit-gs':''}${c.rating?' cit-rh':''}"${sortAttr(c.key)}>${c.sort?`<button type="button" id="cit-sort-${c.key}" data-cit-sort="${c.key}" title="${esc(c.title)}">${esc(c.label)}</button>`:`${esc(c.label)} ${info(`cit-tax-${c.key}`,`${c.label}: умови порівняння`,`<p>${esc(c.title)}</p>`)}`}</th>`).join('')}</tr></thead>
+ <button type="button" class="cit-tool${filters?' cit-tool-on':''}" id="cit-filters-toggle" data-cit-filters aria-expanded="${state.filters}" aria-controls="cit-filters"><span class="cit-chev" aria-hidden="true"></span>Фільтри${filters?` · ${filters}`:''}</button>
+ <span class="cit-grow"></span><button type="button" class="cit-tool" id="cit-go-model" data-cit-go-model>Налаштування рейтингу</button><button type="button" class="cit-btn" id="cit-go-compare" data-cit-go-compare ${state.picked.length===1?'disabled':''}>Порівняти${state.picked.length?` · ${state.picked.length}`:''}</button></div>
+ ${state.filters?filterPanel(catalog,state,advice):''}
+ <div class="cit-card"><div class="cit-scroll" role="region" aria-label="Країни" tabindex="0"><table class="cit-m${hasRequirements(state)?' cit-gated':''}" data-cit-active-sort="${key}"><colgroup><col class="cit-col-name">${cols.map(c=>`<col class="cit-col-${esc(c.key)}">`).join('')}</colgroup><caption class="sr-only">Країни: рейтинг, громадянство, вхід, податки, англійська</caption><thead><tr class="cit-grp"><th rowspan="2" scope="col"${sortAttr('name')}><button type="button" class="cit-sort" id="cit-sort-name" data-cit-sort="name"><span>Країна</span></button></th>${groups.map(g=>`<th colspan="${g.span}" scope="colgroup" class="cit-gs">${g.label}${g.rating?` ${info('cit-rating-method','Ваги, критерії та контекст',ratingInfo)}`:''}</th>`).join('')}</tr>
+ <tr>${cols.map(c=>`<th scope="col" class="${c.group?'cit-gs':''}${c.rating?' cit-rh':''}"${sortAttr(c.key)}>${c.sort?`<button type="button" class="cit-sort" id="cit-sort-${c.key}" data-cit-sort="${c.key}" title="${esc(c.title)}"><span>${esc(c.label)}</span></button>`:`<span class="cit-th-label">${esc(c.label)} ${info(`cit-tax-${c.key}`,`${c.label}: умови порівняння`,`<p>${esc(c.title)}</p>`)}</span>`}</th>`).join('')}</tr></thead>
  <tbody>${rows||`<tr><td colspan="${cols.length+1}" class="cit-empty" role="status">Немає країн за цими умовами. <button type="button" class="cit-link" data-cit-reset>Скинути фільтри</button></td></tr>`}${referenceRow(catalog,cols)}</tbody></table></div></div>`;
 }
 
@@ -153,12 +185,14 @@ function countryPage(catalog,state,advice){
  const taxCard=(title,summary,paths)=>`<article class="cit-tax"><h4>${title}</h4><div class="cit-tax-v">${shortCell(c.summary[summary])}</div>${paths.map(p=>f(p,'')).join('')}</article>`;
  const future=catalog.shared.filter(s=>s.countries?.includes(c.code)).map(s=>factHtml(s.fact,catalog,s.title)).join('');
  const restTax=['tax.residence','tax.contributions','tax.incentives','tax.wealthExit'].filter(p=>!common.includes(p));
- const total=overallScore(advice,c.code);
- const ratings=mine?`<div class="cit-ratings"><div class="cit-rating cit-rating-total cit-t${tierTotal(total??0)}" title="${esc(weights(advice))}"><span class="cit-rating-l">Загалом для тебе ${info('cit-country-weights','Ваги рейтингу',`<p>${esc(weights(advice))}</p>`)}</span><span class="cit-rating-s">${total?.toFixed(1)??'—'}<span class="cit-n">/10</span></span></div>${advice.criteria.map(k=>{const s=scoreOf(advice,c.code,k.id);return `<div class="cit-rating cit-t${tier(s?.score??0)}" title="${esc(k.basis)}"><span class="cit-rating-l">${esc(k.title)} ${info(`cit-country-${k.id}`,k.title,`<p>${esc(k.basis)}</p>`)}</span><span class="cit-rating-s">${s?.score??'—'}<span class="cit-n">/10</span></span><span class="cit-rating-w">${esc(s?.why??'')}</span></div>`;}).join('')}</div>`:'';
+ const decision=decisionFor(advice,c,state),total=decision.total;
+ const ratings=mine?`<div class="cit-ratings"><div class="cit-rating cit-rating-total cit-t${tierTotal(total??0)}" title="${esc(weights(advice,state))}"><span class="cit-rating-l">${state.ranking==='budget'?'З бюджетом':'Загалом для тебе'} ${info('cit-country-weights','Ваги рейтингу',`<p>${esc(weights(advice,state))}</p>`)}</span><span class="cit-rating-s">${total?.toFixed(1)??'—'}<span class="cit-n">/10</span></span></div>${advice.criteria.map(k=>{const s=scoreOf(advice,c.code,k.id);return `<div class="cit-rating cit-t${tier(s?.score??0)}" title="${esc(k.basis)}"><span class="cit-rating-l">${esc(k.title)} ${info(`cit-country-${k.id}`,k.title,criterionDetails(c,k,advice,catalog,state))}</span><span class="cit-rating-s">${s?.score??'—'}<span class="cit-n">/10</span></span><span class="cit-rating-w">${esc(s?.why??'')}</span></div>`;}).join('')}</div>`:'';
  return `<div class="cit-page">
  <div class="cit-page-top"><button type="button" class="cit-link" id="cit-back" data-cit-back>← Усі країни</button><select id="cit-country-select" aria-label="Країна" data-cit-country-select>${[...catalog.countries].sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(x=>`<option value="${x.code}" ${x.code===c.code?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
  <header class="cit-hero"><h2 id="cit-page-title" tabindex="-1">${esc(c.name)}</h2><p class="cit-verdict">${esc(advice?.notes[c.code]??c.fit)}</p></header>
  ${ratings}
+ ${hasRequirements(state)?`<details class="cit-model-detail"><summary>Обов’язкові вимоги · ${gateBadge(decision.gate)}</summary>${gateDetails(decision.gate)}</details>`:''}
+ ${state.ranking==='budget'?budgetMetrics(decision.finance):''}<p><button type="button" class="cit-link" data-cit-budget-country="${c.code}">Бюджетний сценарій →</button></p>
  <div class="cit-keys">${key('Паспорт',yearsCell(c,true),'naturalisation.clock')}${key('Подвійне',dualCell(c),'dual.host')}${key('Мова',shortCell(c.summary.language),summaryPaths.language,c.summary.language)}${key('Потрібен ПМП',shortCell(c.summary.permanent),summaryPaths.permanent,c.summary.permanent)}${key('Розгляд',shortCell(c.summary.processing),summaryPaths.processing,c.summary.processing)}${mine?key('Вхід',entryCell(advice,c.code,true)):key('Без роботодавця',freeCell(c))}${key('Англійська',shortCell(c.summary.english),summaryPaths.english,c.summary.english)}${key('Оренда 1к, центр',rentCell(c))}</div>
  <section class="cit-sec" aria-labelledby="cit-h-path"><h3 id="cit-h-path">${mine?'Твій шлях':'Шлях'}</h3><ol class="cit-steps">
   ${step(1,'Вхід',`${freeRoutes.length?`<p class="cit-sub">${mine?'Без роботодавця — з твоїм американським клієнтом':'Без роботодавця'}</p>${freeRoutes.map(route).join('')}`:'<p class="cit-sub">Без роботодавця — лише бізнес-маршрут</p>'}${employer.length?`<p class="cit-sub">З офером</p>${employer.map(route).join('')}`:''}${others.length?`<details class="cit-next"><summary>Інші маршрути: ${others.map(r=>esc(routeNames[r.kind])).join(', ')}</summary>${others.map(route).join('')}</details>`:''}`)}
@@ -168,22 +202,29 @@ function countryPage(catalog,state,advice){
  <section class="cit-sec" aria-labelledby="cit-h-tax"><h3 id="cit-h-tax">${mine?'Твої податки':'Податки'}</h3><div class="cit-taxes">
   ${taxCard(mine?'Твій ФОП → тут':'Самозайнятість','selfEmployment',['tax.self'])}${taxCard('Зарплата','incomeTax',['tax.employment'])}${taxCard(mine?'ETF на S&P 500':'ETF','funds',['tax.funds'])}${taxCard(mine?'NEAR і крипта':'Крипта','crypto',['tax.crypto','tax.staking'])}
  </div>${restTax.length?`<details class="cit-next"><summary>Резидентство, внески, пільги, майнові податки й переїзд</summary><div class="cit-facts">${restTax.map(p=>f(p)).join('')}</div></details>`:''}</section>
- <section class="cit-sec" aria-labelledby="cit-h-cities"><h3 id="cit-h-cities">Міста</h3><div class="cit-cities">${c.life.cities.map(x=>`<article class="cit-city"><h4>${esc(x.name)}</h4><div class="cit-city-rent"><span class="cit-v">${esc(x.rent.value)}</span> <span class="cit-n">1к, центр · Numbeo · ${date(x.rent.observedAt)}</span></div>${cityRest(x.housing.text)?`<p>${esc(cityRest(x.housing.text))}</p>`:''}<p>${esc(x.character.text)}</p>${evidence(x.housing,catalog)}${x.localTax?factHtml(x.localTax,catalog,'Місцеві податки'):''}</article>`).join('')}</div></section>
- <section class="cit-sec" aria-labelledby="cit-h-life"><h3 id="cit-h-life">Життя</h3><div class="cit-facts">${['life.career','life.english','life.education','life.health','life.safety','life.economy'].map(p=>f(p)).join('')}</div></section>
+ <section class="cit-sec" aria-labelledby="cit-h-family"><h3 id="cit-h-family">Пенсія та соціальний захист</h3><div class="cit-facts">${familyProtectionHtml(c,catalog)}</div></section>
+ <section class="cit-sec"><h3>Медицина</h3>${factHtml(c.family.health,catalog,'')}</section>
+ <section class="cit-sec"><h3>Освіта</h3>${factHtml(c.family.education,catalog,'')}</section>
+ <section class="cit-sec" aria-labelledby="cit-h-cities"><h3 id="cit-h-cities">Міста</h3><div class="cit-cities">${c.life.cities.map(x=>`<article class="cit-city"><h4>${esc(x.name)}</h4><div class="cit-city-rent">${x.rent?`<span class="cit-v">${esc(x.rent.value)}</span> <span class="cit-n">1к, центр · Numbeo · ${date(x.rent.observedAt)}</span>`:'<span class="cit-q">Оренда: ?</span>'}</div>${cityRest(x.housing.text)||!x.rent?`<p>${esc(x.rent?cityRest(x.housing.text):x.housing.text)}</p>`:''}<p>${esc(x.character.text)}</p>${evidence(x.housing,catalog)}${x.localTax?factHtml(x.localTax,catalog,'Місцеві податки'):''}</article>`).join('')}</div></section>
+ <section class="cit-sec" aria-labelledby="cit-h-life"><h3 id="cit-h-life">Життя</h3><div class="cit-facts">${['life.career','life.english','life.economy'].map(p=>f(p)).join('')}${factHtml(c.life.place.sea,catalog,'Море й екологія')}${factHtml(c.life.place.air,catalog,'Повітря')}${factHtml(c.life.place.urban,catalog,'Велике місто')}${factHtml(c.life.safety,catalog,'Безпека')}${factHtml(c.life.integration,catalog,'Міграція та інтеграція')}</div></section>
  <section class="cit-sec cit-first" aria-labelledby="cit-h-first"><h3 id="cit-h-first">Перший крок</h3><p class="cit-first-step">${esc(c.entryGate)}</p><p class="cit-n">Компроміс: ${esc(c.tradeoff)}</p></section>
  ${future?`<section class="cit-sec" aria-labelledby="cit-h-future"><h3 id="cit-h-future">Майбутні зміни</h3><div class="cit-facts">${future}</div></section>`:''}
  </div>`;
 }
 
-const morePaths=['permanent','residenceClock','absences','naturalisation.conditions','naturalisation.fees','naturalisation.accelerated','tax.residence','tax.contributions','tax.incentives','tax.staking','tax.wealthExit','life.health','life.education','life.safety','life.mobility','life.career','life.economy'];
-const compareGroups=advice=>[
- ...(advice?[{title:'Рейтинг',rows:[{id:'total',label:'Загалом',cell:c=>ratingChip(overallScore(advice,c.code),false,true)},...advice.criteria.map(k=>({id:`r-${k.id}`,label:k.title,cell:c=>{const s=scoreOf(advice,c.code,k.id);return `${ratingChip(s?.score)}${s?` <span class="cit-n">${esc(s.why)}</span>`:''}`;}}))]}]:[]),
+const morePaths=['permanent','residenceClock','absences','naturalisation.conditions','naturalisation.fees','naturalisation.accelerated','tax.residence','tax.contributions','tax.incentives','tax.staking','tax.wealthExit','life.safety','life.mobility','life.career','life.economy'];
+const compareGroups=(advice,state)=>[
+ ...(hasRequirements(state)?[{title:'Модель',rows:[{id:'gates',label:'Обов’язкові вимоги',cell:c=>gateBadge(decisionGates(c,advice,state)),more:c=>gateDetails(decisionGates(c,advice,state))}]}]:[]),
+ ...(advice?[{title:'Рейтинг',rows:[{id:'total',label:state.ranking==='budget'?'З бюджетом':'Загалом',cell:c=>ratingChip(decisionFor(advice,c,state).total,false,true)},...(state.ranking==='budget'?[{id:'power',label:'Купівельна спроможність',cell:c=>ratingChip(decisionFor(advice,c,state).finance.score,false,true),more:c=>`${budgetMetrics(decisionFor(advice,c,state).finance)}<button class="cit-link" data-cit-budget-country="${c.code}">Редагувати сценарій</button>`}]:[]),...advice.criteria.map(k=>({id:`r-${k.id}`,label:k.title,more:(c,catalog)=>criterionDetails(c,k,advice,catalog,state),cell:c=>{const s=scoreOf(advice,c.code,k.id);return `${ratingChip(s?.score)}${s?` <span class="cit-n">${esc(s.why)}</span>`:''}`;}}))]}]:[]),
  {title:'Оцінка',rows:[{id:'fit',label:'Підходить',cell:c=>esc(c.fit)},{id:'tradeoff',label:'Компроміс',cell:c=>esc(c.tradeoff)}]},
  {title:'Вхід',rows:[...(advice?[{id:'entry',label:'Умови входу',cell:c=>entryCell(advice,c.code,true)}]:[]),{id:'entryGate',label:'Перший крок',cell:c=>esc(c.entryGate)},{id:'free',label:'Без роботодавця',cell:freeCell,more:(c,catalog)=>free(c).map(r=>factHtml(r.entry,catalog,routeNames[r.kind])).join('')}]},
  {title:'Громадянство',rows:[{id:'years',label:'Паспорт',cell:c=>yearsCell(c,true),fact:'naturalisation.clock'},{id:'dual',label:'Подвійне',cell:dualCell,fact:'dual.host'},{id:'permanent',label:'Потрібен ПМП',cell:c=>shortCell(c.summary.permanent),fact:summaryPaths.permanent},{id:'lang',label:'Мова',cell:c=>shortCell(c.summary.language),fact:summaryPaths.language},{id:'processing',label:'Розгляд заяви',cell:c=>shortCell(c.summary.processing),fact:summaryPaths.processing}]},
  {title:'Податки',rows:[{id:'pit',label:'Зарплата, верхня ставка',cell:c=>shortCell(c.summary.incomeTax),fact:summaryPaths.incomeTax},{id:'self',label:'Самозайнятість',cell:c=>shortCell(c.summary.selfEmployment),fact:summaryPaths.selfEmployment},{id:'etf',label:'ETF',cell:c=>shortCell(c.summary.funds),fact:summaryPaths.funds},{id:'crypto',label:'Крипта',cell:c=>shortCell(c.summary.crypto),fact:summaryPaths.crypto}]},
- {title:'Життя',rows:[{id:'en',label:'Англійська',cell:c=>shortCell(c.summary.english),fact:summaryPaths.english},{id:'rent',label:'Оренда 1к, центр',cell:rentCell,more:(c,catalog)=>c.life.cities.map(x=>factHtml(x.housing,catalog,x.name)).join('')}]},
+ {title:`Користь для сім’ї ${info('cit-family-scope','Як читати пенсійні права',`<p>${familyScope}</p>`)}`,rows:Object.entries(familyLabels).map(([key,label])=>({id:`family-${key}`,label,cell:c=>shortCell(c.family[key]),more:(c,catalog)=>factHtml(c.family[key],catalog,'')}))},
+ {title:'Життя',rows:[{id:'sea',label:'Море й екологія',cell:c=>esc(c.life.place.city),more:(c,catalog)=>factHtml(c.life.place.sea,catalog,'')+factHtml(c.life.place.air,catalog,'Повітря')},{id:'city',label:'Велике місто',cell:c=>esc(c.life.place.city),more:(c,catalog)=>factHtml(c.life.place.urban,catalog,'')},{id:'safety',label:'Безпека',cell:c=>esc(c.life.place.city),more:(c,catalog)=>factHtml(c.life.safety,catalog,'')+factHtml(c.life.integration,catalog,'Міграція та інтеграція')},{id:'en',label:'Англійська',cell:c=>shortCell(c.summary.english),fact:summaryPaths.english},{id:'rent',label:'Оренда 1к, центр',cell:rentCell,more:(c,catalog)=>c.life.cities.map(x=>factHtml(x.housing,catalog,x.name)).join('')}]},
 ];
+// Owner, 2026-10-22: no tab strips. The table is home; comparison and settings are pages with one way back.
+const pageTop=(id,title,extra='')=>`<div class="cit-page-top"><button type="button" class="cit-link" id="cit-back" data-cit-back>← Усі країни</button>${extra}</div><header class="cit-hero"><h2 id="${id}" tabindex="-1">${title}</h2></header>`;
 function compare(catalog,state,advice){
  const cs=state.compare.map(code=>catalog.countries.find(c=>c.code===code)).filter(Boolean),n=cs.length,common=commonPaths(catalog);
  const options=selected=>[...catalog.countries].sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(c=>`<option value="${c.code}" ${c.code===selected?'selected':''} ${c.code!==selected&&state.compare.includes(c.code)?'disabled':''}>${esc(c.name)}</option>`).join('');
@@ -193,7 +234,7 @@ function compare(catalog,state,advice){
   const body=same?`<td colspan="${n}">${cells[0]}${more&&open?`<div class="cit-prose">${more[0]}</div>`:''}</td>`:cells.map((x,i)=>`<td>${x}${more&&open?`<div class="cit-prose">${more[i]}</div>`:''}</td>`).join('');
   return `<tr class="${same?'cit-same':''}${open?' cit-open':''}"><th scope="row">${toggle}</th>${body}</tr>`;
  };
- const groups=compareGroups(advice).map(g=>{
+ const groups=compareGroups(advice,state).map(g=>{
   const body=g.rows.map(r=>{
    const summary=Object.keys(summaryPaths).find(k=>summaryPaths[k]===r.fact);
    return row(r.id,r.label,cs.map(r.cell),r.more?cs.map(c=>r.more(c,catalog)):r.fact?cs.map(c=>factWithSummary(c,r.fact,catalog,'')):null,r.fact?cs.map(c=>JSON.stringify([at(c,r.fact),summary?c.summary[summary]:null])):null);
@@ -201,7 +242,7 @@ function compare(catalog,state,advice){
   return body?`<tbody><tr class="cit-g"><th scope="rowgroup" colspan="${n+1}">${g.title}</th></tr>${body}</tbody>`:'';
  }).join('');
  const moreRows=morePaths.filter(p=>!common.includes(p)).map(p=>row(p,labels[p],cs.map(c=>`<div class="cit-clamp">${esc(at(c,p)?.text??'—')}</div>`),cs.map(c=>at(c,p)?evidence(at(c,p),catalog):''))).join('');
- return `<div class="cit-bar"><label class="cit-chk"><input type="checkbox" id="cit-diff" data-cit-flag="diff" ${state.diff?'checked':''}>Лише відмінності</label></div>
+ return `${pageTop('cit-compare-title','Порівняння',`<label class="cit-chk"><input type="checkbox" id="cit-diff" data-cit-flag="diff" ${state.diff?'checked':''}>Лише відмінності</label>`)}
  <div class="cit-card"><div class="cit-scroll" role="region" aria-label="Країни поруч" tabindex="0"><table class="cit-c cit-c${n}"><colgroup><col class="cit-lab">${cs.map(()=>'<col>').join('')}</colgroup>
  <thead><tr><th scope="col">${n<4?'<button type="button" class="cit-link" id="cit-add" data-cit-add>+ Країна</button>':''}</th>${cs.map((c,i)=>`<th scope="col"><div class="cit-slot"><select id="cit-compare-${i}" aria-label="Країна ${i+1}" data-cit-compare="${i}">${options(c.code)}</select><button type="button" class="cit-x" id="cit-page-${c.code}" data-cit-open="${c.code}" title="Сторінка країни" aria-label="Сторінка країни: ${esc(c.name)}">→</button>${n>2?`<button type="button" class="cit-x" id="cit-remove-${i}" data-cit-remove="${i}" aria-label="Прибрати: ${esc(c.name)}">×</button>`:''}</div></th>`).join('')}</tr></thead>
  ${groups}${moreRows?`<tbody class="cit-more"><tr class="cit-g"><th scope="rowgroup" colspan="${n+1}"><button type="button" class="cit-xrow" id="cit-more" data-cit-more aria-expanded="${state.more}"><span class="cit-chev" aria-hidden="true"></span>Інші факти</button></th></tr>${state.more?moreRows:''}</tbody>`:''}</table></div></div>`;
@@ -212,42 +253,62 @@ export function renderCitizenship(catalog,state,error=false,advice=null){
  if(error)return `${heading}<section class="citizenship"><p role="alert">Не вдалося завантажити дослідження.</p><button type="button" class="chip" data-cit-retry>Спробувати ще раз</button></section>`;
  if(!catalog)return `${heading}<section class="citizenship" aria-busy="true"><p role="status">Завантаження дослідження…</p></section>`;
  if(state.view==='country')return `${heading}<section class="citizenship" data-public-research>${countryPage(catalog,state,advice)}</section>`;
- const views={overview:'Огляд',compare:'Порівняння'};
- return `${heading}<section class="citizenship" data-public-research><div class="cit-tabs" role="tablist" aria-label="Представлення">${Object.entries(views).map(([k,v])=>`<button type="button" role="tab" id="cit-view-${k}" aria-selected="${state.view===k}" tabindex="${state.view===k?0:-1}" data-cit-view="${k}">${v}</button>`).join('')}</div><div role="tabpanel" aria-labelledby="cit-view-${state.view}">${state.view==='compare'?compare(catalog,state,advice):table(catalog,state,advice)}</div></section>`;
+ const body=state.view==='model'?`<div class="cit-page">${pageTop('cit-model-title','Налаштування рейтингу')}${renderDecisionModel(catalog,state,advice)}</div>`:state.view==='compare'?`<div class="cit-page">${compare(catalog,state,advice)}</div>`:`<div class="cit-home">${table(catalog,state,advice)}</div>`;
+ return `${heading}<section class="citizenship" data-public-research>${body}</section>`;
 }
-export function mountCitizenship(root,{state,onChange,onLocal,onSearch,onRetry}){
+export function mountCitizenship(root,{state,catalog,onChange,onLocal,onDraft,onSearch,onRetry}){
  const open=code=>onChange({...state,view:'country',country:code},'cit-page-title');
  const click=event=>{
   const button=event.target.closest('button'),target=button&&root.contains(button)?button:null;
   if(!target){const row=event.target.closest('tr[data-cit-row]');if(row&&root.contains(row)&&!event.target.closest('input,a,summary,label,[popover]'))open(row.dataset.citRow);return;}
   const d=target.dataset;
-  if(d.citView)onChange({...state,view:d.citView},target.id);
+  if('citGoModel' in d)onChange({...state,view:'model',modelPart:''},'cit-model-title');
+  else if('citFilters' in d)onLocal({...state,filters:!state.filters},target.id);
+  else if(d.citBudgetCountry)onChange({...state,view:'model',modelPart:'budget',scenarioCountry:d.citBudgetCountry},'cit-scenario-country');
+  else if('citResetRequirements' in d)onChange({...state,cand:false,maxYears:0,minCity:0,minSafety:0,minHealth:0,minEducation:0,route:'',noSponsor:false,hostDual:false,dual:false,free:false,gateStatus:'all'},'cit-filters-toggle');
+  else if('citResetBudget' in d){const scenarios={...state.scenarios};delete scenarios[state.scenarioCountry];onLocal({...state,scenarios},'cit-budget-mode');}
+  else if('citCopyRent' in d){
+   const country=catalog?.countries.find(c=>c.code===state.scenarioCountry),scenario=state.scenarios?.[state.scenarioCountry]??{};
+   const rent=country?rentInEuro(marketRent(country),scenario.fx):null;
+   if(rent!==null)onLocal({...state,scenarios:{...state.scenarios,[state.scenarioCountry]:{...scenario,rent:String(rent),rentCopied:true}}},'cit-budget-rent');
+  }
   else if(d.citSort){const active=root.querySelector('[data-cit-active-sort]')?.dataset.citActiveSort;onLocal({...state,sort:d.citSort,dir:active===d.citSort?-state.dir:1},target.id);}
   else if(d.citOpen)open(d.citOpen);
-  else if('citBack' in d)onChange({...state,view:'overview'},`cit-open-${state.country}`);
-  else if('citGoCompare' in d)onChange({...state,view:'compare',compare:state.picked,open:[]},'cit-view-compare');
+  else if('citBack' in d)onChange({...state,view:'overview'},state.view==='country'?`cit-open-${state.country}`:state.view==='compare'?'cit-go-compare':'cit-go-model');
+  else if('citGoCompare' in d)onChange({...state,view:'compare',compare:state.picked.length>=2?state.picked:state.compare,open:[]},'cit-compare-title');
   else if('citAdd' in d){const next=['IE','PT','IT','ES','NL','GB','HR','DE'].find(k=>!state.compare.includes(k));if(next)onChange({...state,compare:[...state.compare,next]},'cit-add');}
   else if(d.citRemove)onChange({...state,compare:state.compare.filter((_,i)=>i!==Number(d.citRemove))},'cit-compare-0');
   else if(d.citXrow)onLocal({...state,open:state.open.includes(d.citXrow)?state.open.filter(x=>x!==d.citXrow):[...state.open,d.citXrow]},target.id);
   else if('citMore' in d)onLocal({...state,more:!state.more},target.id);
-  else if('citReset' in d)onLocal({...state,search:'',region:'',cand:false,dual:false,free:false},'cit-search');
+  else if('citReset' in d)onLocal({...state,search:'',region:'',cand:false,dual:false,free:false,gateStatus:'all'},'cit-search');
   else if('citRetry' in d)onRetry();
  };
  const change=event=>{
   const el=event.target,d=el.dataset;
-  if(d.citPick){const k=d.citPick,picked=el.checked?[...state.picked,k].slice(0,4):state.picked.filter(x=>x!==k);onLocal({...state,picked},el.id);}
+  if(d.citSetting)onChange({...state,[d.citSetting]:el.type==='checkbox'?el.checked:el.value,...(d.citSetting==='hostDual'?{dual:false}:d.citSetting==='noSponsor'?{free:false}:{})},el.id);
+  else if(d.citBudget==='mode'){
+   const scenario=state.scenarios?.[state.scenarioCountry]??{};
+   onLocal({...state,scenarios:{...state.scenarios,[state.scenarioCountry]:{...scenario,[d.citBudget]:el.value,...(['rent','fx'].includes(d.citBudget)?{rentCopied:false}:{})}}},el.id);
+  }
+  else if(d.citPick){const k=d.citPick,picked=el.checked?[...state.picked,k].slice(0,4):state.picked.filter(x=>x!==k);onLocal({...state,picked},el.id);}
   else if(d.citFilter)onLocal({...state,[d.citFilter]:el.value},el.id);
-  else if(d.citFlag)onLocal({...state,[d.citFlag]:el.checked},el.id);
+  else if(d.citFlag)onLocal({...state,[d.citFlag]:el.checked,...(d.citFlag==='dual'?{hostDual:false}:d.citFlag==='free'?{noSponsor:false}:{})},el.id);
   else if('citCountrySelect' in d)onChange({...state,view:'country',country:el.value},'cit-page-title');
   else if(d.citCompare){const next=[...state.compare];next[Number(d.citCompare)]=el.value;if(new Set(next).size===next.length)onChange({...state,compare:next},el.id);else el.value=state.compare[Number(d.citCompare)];}
  };
- const input=event=>{if(event.target.hasAttribute('data-cit-search'))onSearch(event.target.value);};
- const key=event=>{
-  const tab=event.target.closest('[role=tab]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-  const tabs=[...tab.parentElement.querySelectorAll('[role=tab]')],index=tabs.indexOf(tab);
-  const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
-  event.preventDefault();tabs[next].focus();tabs[next].click();
+ const input=event=>{
+  const el=event.target,key=el.dataset.citBudget;
+  if(el.hasAttribute('data-cit-search'))onSearch(el.value);
+  else if(key&&key!=='mode'){
+   const scenario={...state.scenarios?.[state.scenarioCountry],[key]:el.value,...(['rent','fx'].includes(key)?{rentCopied:false}:{})};
+   state={...state,scenarios:{...state.scenarios,[state.scenarioCountry]:scenario}};onDraft(state);
+   // Update only outputs: replacing the form on blur would steal Tab/click focus.
+   const output=root.querySelector('#cit-budget-output');if(output)output.innerHTML=budgetMetrics(budgetScenario(scenario));
+   if(!scenario.rentCopied)root.querySelector('#cit-rent-provenance')?.remove();
+   const country=catalog?.countries.find(c=>c.code===state.scenarioCountry),button=root.querySelector('[data-cit-copy-rent]');
+   if(button&&country){const amount=rentInEuro(marketRent(country),scenario.fx);button.disabled=amount===null;button.textContent=amount===null?'Взяти оренду':`Взяти ${amount.toLocaleString('uk',{maximumFractionDigits:0})} €`;}
+  }
  };
- root.addEventListener('click',click);root.addEventListener('change',change);root.addEventListener('input',input);root.addEventListener('keydown',key);
- return ()=>{root.removeEventListener('click',click);root.removeEventListener('change',change);root.removeEventListener('input',input);root.removeEventListener('keydown',key);};
+ root.addEventListener('click',click);root.addEventListener('change',change);root.addEventListener('input',input);
+ return ()=>{root.removeEventListener('click',click);root.removeEventListener('change',change);root.removeEventListener('input',input);};
 }

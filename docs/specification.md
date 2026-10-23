@@ -80,12 +80,22 @@ These are logical contracts, not a request for new database tables. Current work
 
 ### CIT — Citizenship and relocation research
 
-[Citizenship research](specs/citizenship.md) defines CIT-01–23: the authorized
+[Citizenship research](specs/citizenship.md) defines CIT-01–39: the authorized
 29-country public research catalog and protected read-only chapter with a
 short-value matrix, country pages, comparison preserving full conditions, source
 status and restorable navigation, plus private local ratings and separate entry
 conditions (CIT-15–23, MW-053). Tax bases and contributions remain explicit. It is
-independent of financial records and report periods.
+independent of financial records and report periods. CIT-24–27 replaces the
+temporary-protection rating with long-term family return, distinguishes twenty
+insured years from pension payout age, and adds Opatija with unknown rent.
+CIT-28–31 separates environment, city life, healthcare, education and safety,
+adds investment components within one parent score, and stabilizes table headers.
+CIT-32–36 adds non-compensable requirements, a private in-memory household budget
+scenario, explicit score anchors and deterministic ranking sensitivity. Budget
+inputs never enter the catalog, advice, URLs, persistent storage or financial DB.
+CIT-37–38 removes the tab strips: one overview toolbar with inline filters,
+comparison and rating settings as pages, and a diverging score colour scale.
+CIT-39 shows the public market ticker there from a quotes-only endpoint.
 
 ### ING — Acquire and normalize evidence
 

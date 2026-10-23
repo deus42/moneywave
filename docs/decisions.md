@@ -405,3 +405,8 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Authorization:** on 2026-10-12 the owner rejected the text-heavy citizenship layout, approved the matrix/comparison mockup and asked for highlighted per-scenario recommendations with reasons based on everything known about them (Vault-Tec, ChatGPT history), then approved the implementation («роби»).
 - **Decision:** implement [CIT-11–15](specs/citizenship.md#2026-10-12-redesign-matrix-comparison-and-recommendations). The public catalog gains structured short values with provenance; recommendations come from a private local profile.
 - **Boundary:** the profile and scenarios live only in ignored `data/runtime/citizenship-advice.json`, qualitative facts only, never in Git, fixtures, the catalog, the container image or Vault-Tec. The stage reads it through the fixed parameter-free host command `citizenshipAdviceRead`; a missing or invalid file hides the block. No external transmission, database access or financial mutation; recommendations are editorial assessments that must match catalog facts.
+- **2026-10-22 extension:** the authorized CIT-32–36 budget calculator accepts
+  monetary assumptions only in volatile browser memory. It does not extend the
+  advice file with finance, access the ledger or persist/transmit inputs. Reload
+  clears scenarios; ordinary in-app navigation retains them in memory. Published
+  rent snapshots are explicit optional inputs with city/date/currency provenance.

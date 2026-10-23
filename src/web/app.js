@@ -36,8 +36,10 @@ const monthNames = ['Січ','Лют','Бер','Кві','Тра','Чер','Ли�
 const fullMonths = ['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
 let waveData=null,waveKey='',waveState='idle',waveRequest=0,waveScroll=null,waveRoot='';
 const pages = {overview:'Огляд',investments:'Інвестиції',budget:'Бюджет',cash:'Готівка',events:'Поїздки',purchases:'Покупки',transactions:'Операції',accounts:'Виписки',citizenship:'Громадянство'};
-let citizenshipState=normalizeCitizenshipState(),citizenshipData=null,citizenshipAdvice=null,citizenshipError=false,citizenshipRequest=null,disposeCitizenship=null;
+let citizenshipRates=null,citizenshipState=normalizeCitizenshipState(),citizenshipData=null,citizenshipAdvice=null,citizenshipError=false,citizenshipRequest=null,disposeCitizenship=null;
 async function loadCitizenship(){
+ // CIT-39: the ticker reads public quotes only; a failure leaves it hidden and never blocks the chapter.
+ if(!view?.marketRates&&!citizenshipRates)api('/api/market-rates').then(r=>{citizenshipRates=r.marketRates??null;if(page==='citizenship')renderMarketTicker();},()=>null);
  if(citizenshipData)return;
  // CIT-15: private local advice is optional; its failure never hides the public catalog.
  if(!citizenshipRequest)citizenshipRequest=Promise.all([api('/api/citizenship'),api('/api/citizenship/advice').then(r=>r?.advice??null,()=>null)]).then(([data,advice])=>{if(!Array.isArray(data.countries)||data.countries.length!==29||!Array.isArray(data.sources))throw new Error('CITIZENSHIP_INVALID');citizenshipData=data;citizenshipAdvice=advice&&Array.isArray(advice.criteria)?advice:null;citizenshipError=false;}).catch(()=>{citizenshipError=true;}).finally(()=>{citizenshipRequest=null;});
@@ -365,7 +367,7 @@ function budgetBar(c) {
 }
 let marketPaused=false;
 function marketRateStrip() {
- const data=view.marketRates;if(!data)return '';
+ const data=view?.marketRates??citizenshipRates;if(!data)return '';
  const value=r=>r.rate===null?'—':new Intl.NumberFormat('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:r.quote?4:2}).format(Number(r.rate));
  const stamp=r=>!r.asOf?'Немає котирування':r.asOf.length>10?quoteTime(r.asOf):date(r.asOf);
  const items=data.items.map(r=>{
@@ -373,7 +375,7 @@ function marketRateStrip() {
   const meta=`${r.source} · ${stamp(r)}${r.delayed?' · із затримкою':''}${r.stale?' · збережено':''}`;
   return `<div class="market-quote${r.stale?' is-stale':''}" role="listitem" title="${esc(meta)}"><div class="market-quote-main"><span class="market-pair">${esc(r.base)}${r.quote?`<span> / ${esc(r.quote)}</span>`:''}</span><strong>${value(r)}</strong>${change===null?'':`<span class="market-change ${change>0?'green':change<0?'red':''}">${change>0?'+':change<0?'−':''}${Math.abs(change).toLocaleString('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2})}%</span>`}</div><div class="market-quote-meta">${esc(meta)}</div></div>`;
  }).join('');
- return `<section class="market-strip${marketPaused?' is-paused':''}" aria-label="Курси валют та індекси"><div class="market-window" tabindex="0" aria-label="Котирування. Стрілки, Home та End зупиняють стрічку й прокручують котирування"><div class="market-track"><div class="market-quotes" role="list">${items}</div><div class="market-quotes market-copy" aria-hidden="true" inert>${items}</div></div></div><div class="market-controls">${view.marketRateRefresh?`<button type="button" class="crypto-refresh market-refresh${refreshingCrypto?' is-loading':''}" data-action="refreshMarketRates" aria-label="Оновити курси та індекси" title="Оновити курси та індекси" aria-busy="${refreshingCrypto}" ${refreshingCrypto?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1.2L20 9M4 15l2.3 3.2A7 7 0 0 0 17.9 17"/></svg></button>`:''}</div></section>`;
+ return `<section class="market-strip${marketPaused?' is-paused':''}" aria-label="Курси валют та індекси"><div class="market-window" tabindex="0" aria-label="Котирування. Стрілки, Home та End зупиняють стрічку й прокручують котирування"><div class="market-track"><div class="market-quotes" role="list">${items}</div><div class="market-quotes market-copy" aria-hidden="true" inert>${items}</div></div></div><div class="market-controls">${view?.marketRateRefresh&&page!=='citizenship'?`<button type="button" class="crypto-refresh market-refresh${refreshingCrypto?' is-loading':''}" data-action="refreshMarketRates" aria-label="Оновити курси та індекси" title="Оновити курси та індекси" aria-busy="${refreshingCrypto}" ${refreshingCrypto?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1.2L20 9M4 15l2.3 3.2A7 7 0 0 0 17.9 17"/></svg></button>`:''}</div></section>`;
 }
 function renderMarketTicker(){const el=$('#market-ticker');if(el)el.innerHTML=marketRateStrip();}
 function marketTickerKey(event){
@@ -912,7 +914,8 @@ function categoriesEdit(){open('Налаштування бюджету',`<butto
 function categoryEdit(cat){open('Категорія',`<form id="category-form" data-category="${esc(cat)}">${field('Назва категорії',`<input name="name" value="${esc(categoryName(cat))}" maxlength="240" required>`)}<div class="form-actions"><button class="button">Зберегти</button><button type="button" class="chip" data-action="close">Скасувати</button>${categoryName(cat)!==cat?'<button type="button" class="link" data-action="originalCategoryName">Початкова назва</button>':''}</div></form>`);}
 
 function render() {
- if(page!=='citizenship'){renderMarketTicker();renderPeriods();$('#history').disabled=false;}
+ renderMarketTicker();
+ if(page!=='citizenship'){renderPeriods();$('#history').disabled=false;}
  $('#periods').hidden=page==='citizenship';
  document.title=`${pages[page]} · MoneyWave`;
  document.querySelectorAll('a[data-page]').forEach(link=>link.setAttribute('href',navigationUrl({page:link.dataset.page,period})));
@@ -933,9 +936,10 @@ function render() {
  $('.topbar').hidden=sidePanel()||!activePanel&&!(page==='transactions'&&category);
  if(page==='citizenship'){
   $('#page-aside').hidden=true;$('#page-aside').innerHTML='';
-  disposeCitizenship=mountCitizenship($('#screen'),{state:citizenshipState,
+  disposeCitizenship=mountCitizenship($('#screen'),{state:citizenshipState,catalog:citizenshipData,
    onChange:(citizenship,focus)=>navigate({citizenship,focus:focus?'#'+focus:null}),
    onLocal:(next,focus)=>{citizenshipState=normalizeCitizenshipState(next);render();if(focus)document.getElementById(focus)?.focus({preventScroll:true});},
+   onDraft:next=>{citizenshipState=normalizeCitizenshipState(next);navigation?.remember();},
    onSearch:search=>{citizenshipState={...citizenshipState,search};render();$('#cit-search')?.focus({preventScroll:true});},
    onRetry:async()=>{citizenshipError=false;render();await loadCitizenship();if(page==='citizenship')render();},
   });

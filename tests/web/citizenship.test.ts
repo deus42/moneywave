@@ -7,7 +7,8 @@ import type {CitizenshipAdvice} from '../../scripts/citizenship-advice';
 type State={view:string;country:string;compare:string[];region:string;cand:boolean;dual:boolean;free:boolean;sort:string;dir:number;diff:boolean;picked:string[];open:string[];more:boolean;search:string};
 const catalog=JSON.parse(JSON.stringify(citizenshipCatalog)) as CitizenshipCatalog;
 const nav=runInNewContext(readFileSync('src/web/navigation.js','utf8').replaceAll('export function ','function ')+';({normalizeCitizenshipState,navigationUrl,readNavigationUrl})',{URLSearchParams});
-const ui=runInNewContext(readFileSync('src/web/citizenship.js','utf8').replaceAll('export function ','function ')+';({filterCitizenshipCountries,sortCitizenshipCountries,citizenshipSortKey,overallScore,renderCitizenship,shortBasis})') as {
+const uiSource=['citizenship-model.js','citizenship-model-ui.js','citizenship.js'].map(file=>readFileSync('src/web/'+file,'utf8').replace(/^import .*;$/gmu,'').replaceAll('export function ','function ').replaceAll('export const ','const ')).join('\n');
+const ui=runInNewContext(uiSource+';({filterCitizenshipCountries,sortCitizenshipCountries,citizenshipSortKey,overallScore,renderCitizenship,shortBasis})') as {
  shortBasis:(basis:string)=>string;
  filterCitizenshipCountries:(c:CountryResearch[],s:State,candidates?:Set<string>)=>CountryResearch[];
  sortCitizenshipCountries:(c:CountryResearch[],s:State,advice?:CitizenshipAdvice|null)=>CountryResearch[];
@@ -90,6 +91,18 @@ describe('CIT-16/19 one table',()=>{
   expect(ui.renderCitizenship(catalog,state({region:'baltic',search:'ірланд'}))).toContain('data-cit-reset');
   expect(ui.renderCitizenship(null,state(),true)).toContain('data-cit-retry');expect(ui.renderCitizenship(null,state())).toContain('aria-busy="true"');
  });
+ it('has no tab strips: one toolbar on the overview, comparison and settings as pages with one way back',()=>{
+  for(const s of [state(),state({view:'compare',compare:['IE','NL']}),state({view:'model'}),state({view:'country',country:'IE'})]){
+   const html=ui.renderCitizenship(catalog,s,false,advice);
+   expect(html).not.toMatch(/role="tab|cit-tabs|data-cit-view/u);
+   if(s.view!=='overview')expect(html).toContain('data-cit-back');
+  }
+  const html=ui.renderCitizenship(catalog,state(),false,advice);
+  expect(html).toContain('data-cit-filters');expect(html).toContain('data-cit-go-model');expect(html).not.toContain('id="cit-filters"');
+  expect(html).toMatch(/data-cit-go-compare >Порівняти</u);
+  expect(ui.renderCitizenship(catalog,state({picked:['IE']}),false,advice)).toMatch(/data-cit-go-compare disabled>Порівняти · 1</u);
+  expect(ui.renderCitizenship(catalog,state({view:'compare',compare:['IE','NL']}),false,advice)).toContain('id="cit-compare-title"');
+ });
 });
 describe('CIT-17 country page',()=>{
  it('renders a personal page for every country and a generic page without advice',()=>{
@@ -98,7 +111,7 @@ describe('CIT-17 country page',()=>{
    expect(mine).toContain('id="cit-page-title"');expect(mine).toContain('data-cit-back');
    for(const heading of ['Твій шлях','Твої податки','Міста','Життя','Перший крок'])expect(mine).toContain(heading);
    expect(mine).toContain('Загалом для тебе');expect(mine).not.toMatch(/<iframe|<img|<script|\bonclick=/u);
-   for(const city of c.life.cities)expect(mine).toContain(city.rent.value);
+   for(const city of c.life.cities)if(city.rent)expect(mine).toContain(city.rent.value);
    const plain=ui.renderCitizenship(catalog,state({view:'country',country:c.code}));
    expect(plain).not.toContain('Твій шлях');expect(plain).toContain('Шлях');expect(plain).toContain(c.fit.replace(/'/gu,'&#39;').replace(/"/gu,'&quot;'));
   }
@@ -169,5 +182,83 @@ describe('CIT-20–23 review regressions',()=>{
   expect(country).toContain('Synthetic route condition');expect(country).toContain('popovertarget="cit-country-alpha"');
   const us=catalog.countries.find(c=>c.code==='US')!;
   for(const city of us.life.cities)for(const id of city.housing.sources)expect(country).toContain(catalog.sources.find(s=>s.id===id)!.url.replaceAll('&','&amp;'));
+ });
+});
+
+describe('CIT-24–27 family return',()=>{
+ // Synthetic equal scores verify weighting without retaining private assessments.
+ const familyAdvice:CitizenshipAdvice={...advice,criteria:[
+  {id:'family',title:'Користь для сім’ї',short:'Сім’я',weight:0.3,basis:'Synthetic family assessment',uses:[]},
+  {id:'passport',title:'Passport',short:'Passport',weight:0.25,basis:'Synthetic',uses:[]},
+  {id:'career',title:'Career',short:'Career',weight:0.2,basis:'Synthetic',uses:[]},
+  {id:'sun',title:'City',short:'City',weight:0.15,basis:'Synthetic',uses:[]},
+  {id:'invest',title:'Investment',short:'Investment',weight:0.1,basis:'Synthetic',uses:[]},
+ ],scores:Object.fromEntries(codes.map(code=>[code,Object.fromEntries(['family','passport','career','sun','invest'].map((id,i)=>[id,{score:2+i,why:'Synthetic reason'}]))]))};
+ it('reweights totals, drops the removed sort and exposes a keyboard/touch evidence button',()=>{
+  expect(ui.overallScore(familyAdvice,'IE')).toBe(3.5);
+  expect(ui.citizenshipSortKey(state({sort:'r-bridge'}),familyAdvice)).toBe('total');
+  const html=ui.renderCitizenship(catalog,state(),false,familyAdvice);
+  expect(html).toContain('Сім’я 30%');expect(html).not.toContain('r-bridge');
+  expect(html).toContain('popovertarget="cit-family-IE"');
+  expect(html).toContain('aria-label="Користь для сім’ї: Ірландія · 2 із 10"');
+  expect(html).toContain('не пенсія з 60');
+  expect(rows(html)).toHaveLength(29);
+ });
+ it('shows all benefit conditions on country pages and in expanded comparison',()=>{
+  for(const c of catalog.countries){
+   const page=ui.renderCitizenship(catalog,state({view:'country',country:c.code}));
+   const comparison=ui.renderCitizenship(catalog,state({view:'compare',compare:[c.code,c.code==='IE'?'NL':'IE'],open:['family-age','family-pension','family-health','family-education','family-protection']}));
+   for(const f of Object.values(c.family)){
+    expect(page).toContain(f.text.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll("'",'&#39;'));
+    expect(comparison).toContain(f.text.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll("'",'&#39;'));
+   }
+  }
+  const croatia=ui.renderCitizenship(catalog,state({view:'country',country:'HR'}));
+  expect(croatia).toContain('Опатія');expect(croatia).toContain('Оренда: ?');expect(croatia).not.toContain('undefined');
+ });
+ it('preserves different entitlement conditions even when benefit headlines match',()=>{
+  const copy=structuredClone(catalog),ie=copy.countries.find(c=>c.code==='IE')!,nl=copy.countries.find(c=>c.code==='NL')!;
+  nl.family.pension.value=ie.family.pension.value;
+  const html=ui.renderCitizenship(copy,state({view:'compare',compare:['IE','NL'],diff:true,open:['family-pension']}));
+  const row=(html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gu)??[]).find(r=>r.includes('data-cit-xrow="family-pension"'))!;
+  expect(row).not.toContain('colspan="2"');expect((row.match(/<td>/gu)??[])).toHaveLength(2);
+  expect(row).toContain(ie.family.pension.text);expect(row).toContain(nl.family.pension.text);
+ });
+});
+
+describe('CIT-28–31 independent dimensions and grouped investments',()=>{
+ const criteria=['passport','career','family','health','education','safety','invest','sea','city'].map((id,i)=>({id,title:`Synthetic ${id}`,short:id,basis:'Synthetic criterion basis',weight:i===0?.2:.1,uses:[]}));
+ const grouped:CitizenshipAdvice={...advice,criteria,scores:Object.fromEntries(codes.map(code=>[code,Object.fromEntries(criteria.map(k=>[k.id,{score:4,why:'Synthetic reason'}]))]))};
+ grouped.criteria.find(k=>k.id==='invest')!.components=[{id:'etf',title:'Synthetic ETF',basis:'Synthetic ETF basis',weight:.7},{id:'near',title:'Synthetic NEAR',basis:'Synthetic NEAR basis',weight:.3}];
+ for(const code of codes)grouped.scores[code].invest={score:4.9,why:'Synthetic aggregate',components:{etf:{score:4,why:'Synthetic fund <script>'},near:{score:7,why:'Synthetic crypto'}}};
+ it('counts components only through the parent and keeps nine columns with stable geometry',()=>{
+  expect(ui.overallScore(grouped,'IE')).toBe(4.1);
+  const html=ui.renderCitizenship(catalog,state(),false,grouped);
+  expect((html.match(/data-cit-sort="r-/gu)??[]).length).toBe(9);
+  expect(html).not.toContain('data-cit-sort="r-etf"');expect(html).not.toContain('data-cit-sort="r-near"');
+  expect(html).toContain('<colgroup>');expect(html).toContain('class="cit-sort"');
+  expect(html).not.toMatch(/\sstyle=/u); // The application's CSP forbids inline style attributes.
+  const geometry=html.match(/<colgroup>.*?<\/colgroup>/u)![0];
+  expect(ui.renderCitizenship(catalog,state({sort:'r-health',search:'Ireland'}),false,grouped)).toContain(geometry);
+  expect(ui.citizenshipSortKey(state({sort:'r-sun'}),grouped)).toBe('total');
+ });
+ it('opens score evidence and component shares in overview, country and comparison',()=>{
+  for(const s of [state(),state({view:'country',country:'IE'}),state({view:'compare',compare:['IE','NL'],open:['r-invest','r-sea','r-safety']})]){
+   const html=ui.renderCitizenship(catalog,s,false,grouped);
+   expect(html).toContain('Synthetic ETF · 70% категорії');expect(html).toContain('7% загального рейтингу');
+   expect(html).toContain('Synthetic NEAR · 30% категорії');expect(html).toContain('3% загального рейтингу');
+   expect(html).toContain('Synthetic fund &lt;script&gt;');expect(html).not.toContain('<script>');
+   expect(html).toContain('2024–2025: PM2.5');expect(html).toContain('Міграція та інтеграція');
+  }
+  const html=ui.renderCitizenship(catalog,state(),false,grouped);
+  for(const id of ['health','education','sea','city','safety','invest'])expect(html).toContain(`popovertarget="cit-${id}-IE"`);
+  const country=ui.renderCitizenship(catalog,state({view:'country',country:'IE'}),false,grouped);
+  expect((country.match(/class="cit-rating cit-t/gu)??[]).length).toBe(9);
+ });
+ it('keeps medical and education facts outside the family rating explanation',()=>{
+  const html=ui.renderCitizenship(catalog,state(),false,grouped);
+  const family=html.split('id="cit-family-IE"')[1].split('</td>')[0];
+  expect(family).toContain('Після 20 страхових років');expect(family).toContain('Соціальний захист');
+  expect(family).not.toContain('Освіта для дітей');expect(family).not.toContain('HSE');
  });
 });

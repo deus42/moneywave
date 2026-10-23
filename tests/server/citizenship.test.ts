@@ -1,6 +1,7 @@
 import {describe,expect,it,vi} from 'vitest';
 import {resolve} from 'node:path';
 import {get} from 'node:http';
+import {readFileSync} from 'node:fs';
 import {createWorkspaceServer} from '@/server/workspace/http';
 import type {WorkspaceStore} from '@/server/workspace/store';
 import {citizenshipCatalog as catalog} from '@/server/workspace/citizenship/catalog';
@@ -16,7 +17,7 @@ describe('CIT public catalog integrity',()=>{
  it('covers exactly EU27 + GB + US and all agreed cities',()=>{
   expect(catalog.countries.map(c=>c.code).sort()).toEqual('AT BE BG CY CZ DE DK EE ES FI FR GB GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK US'.split(' ').sort());
   expect(catalog.countries.filter(c=>c.eu)).toHaveLength(27);
-  expect(catalog.countries.flatMap(c=>c.life.cities)).toHaveLength(37);
+  expect(catalog.countries.flatMap(c=>c.life.cities)).toHaveLength(38);
   expect(catalog.countries.find(c=>c.code==='US')!.life.cities.map(c=>c.name).sort()).toEqual(['Нью-Йорк','Остін','Сан-Франциско','Сіетл'].sort());
  });
  it('has resolvable dated evidence, separated clocks and no silently empty research fields',()=>{
@@ -64,6 +65,11 @@ describe('CIT protected offline endpoint',()=>{
    expect((await fetch(base+'/api/citizenship')).status).toBe(401);
    const landing=await fetch(base+'/citizenship?view=country&country=NL');expect(landing.status).toBe(200);
    const cookie=landing.headers.get('set-cookie')!.split(';')[0];
+   for(const asset of ['citizenship-model.js','citizenship-model-ui.js']){
+    const served=await fetch(base+'/'+asset,{headers:{cookie}});
+    expect(served.status).toBe(200);expect(served.headers.get('content-type')).toContain('text/javascript');
+    expect(await served.text()).toBe(readFileSync(resolve('src/web',asset),'utf8'));
+   }
    expect((await fetch(base+'/api/citizenship',{headers:{cookie,Origin:'https://external.invalid'}})).status).toBe(403);
    const badHost=await new Promise<number|undefined>((resolve,reject)=>{get(base+'/api/citizenship',{headers:{cookie,Host:'external.invalid'}},res=>{res.resume();resolve(res.statusCode);}).on('error',reject);});
    expect(badHost).toBe(403);
@@ -71,6 +77,8 @@ describe('CIT protected offline endpoint',()=>{
    expect(response.status).toBe(200);expect(response.headers.get('content-security-policy')).toContain("connect-src 'self'");
    expect(await response.json()).toEqual(catalog);
    expect((await fetch(base+'/api/citizenship',{headers:{cookie},method:'POST'})).status).toBe(404);
+   expect((await fetch(base+'/api/market-rates')).status).toBe(401);
+   const rates=await fetch(base+'/api/market-rates',{headers:{cookie}});expect(rates.status).toBe(200);expect(Array.isArray((await rates.json()).marketRates.items)).toBe(true);
    expect(read).not.toHaveBeenCalled();expect(mutate).not.toHaveBeenCalled();
   }finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
  });
@@ -101,7 +109,7 @@ describe('CIT-14 structured matrix values',()=>{
   expect(get('IE').summary.funds).toMatchObject({value:'38%',yearly:'кожні 8 р.'});expect(get('IE').tax.funds.text).toContain('38%');
   expect(get('NL').summary.funds.yearly).toBe('щороку');expect(get('GB').summary.funds.conditional).toBe(true);
   expect(get('US').summary.permanent.note).toBe('Green Card');
-  for(const c of catalog.countries)for(const city of c.life.cities)expect(c.life.cities.find(x=>x.name===city.name)!.housing.text).toContain(city.rent.value);
+  for(const c of catalog.countries)for(const city of c.life.cities)if(city.rent)expect(city.housing.text).toContain(city.rent.value);
  });
  it('keeps self-employment bases/contributions explicit for all countries and the reference',()=>{
   for(const c of [...catalog.countries,catalog.reference]){
@@ -149,6 +157,30 @@ describe('CIT-15–17 private advice boundary',()=>{
    await writeFile(file,JSON.stringify({...advice,pad:'x'.repeat(300*1024)}));expect(await new LocalCitizenshipAdvice(file).read()).toBeNull();
   }finally{await rm(dir,{recursive:true,force:true});}
  });
+ it('accepts nine criteria and validates bounded component means without double counting',async()=>{
+  const {validAdvice}=await import('../../scripts/citizenship-advice');
+  const components=[{id:'first',title:'Synthetic first',basis:'Synthetic',weight:.7},{id:'second',title:'Synthetic second',basis:'Synthetic',weight:.3}];
+  const grouped=structuredClone(advice);
+  grouped.criteria[0].components=components;
+  for(const code of codes)grouped.scores[code].alpha={score:4.9,why:'Synthetic aggregate',components:{first:{score:4,why:'Synthetic first'},second:{score:7,why:'Synthetic second'}}};
+  expect(validAdvice(grouped)).toBe(true);
+  const bad=structuredClone(grouped);bad.scores.IE.alpha.score=5;expect(validAdvice(bad)).toBe(false);
+  const missing=structuredClone(grouped);delete missing.scores.IE.alpha.components!.first;expect(validAdvice(missing)).toBe(false);
+  const unknown=structuredClone(grouped);unknown.scores.IE.alpha.components!.unexpected={score:2,why:'Synthetic'};expect(validAdvice(unknown)).toBe(false);
+  const nested=structuredClone(grouped);Object.assign(nested.scores.IE.alpha.components!.first,{components:{}});expect(validAdvice(nested)).toBe(false);
+  const unsafe=structuredClone(grouped);unsafe.scores.IE.alpha.components!.first.why='<script>';expect(validAdvice(unsafe)).toBe(false);
+  const weights=structuredClone(grouped);weights.criteria[0].components![1].weight=.4;expect(validAdvice(weights)).toBe(false);
+  const duplicate=structuredClone(grouped);duplicate.criteria[0].components![1].id='first';expect(validAdvice(duplicate)).toBe(false);
+  for(const value of [NaN,Infinity,-Infinity]){
+   const badWeight=structuredClone(grouped);badWeight.criteria[0].weight=value;expect(validAdvice(badWeight)).toBe(false);
+   const badPart=structuredClone(grouped);badPart.criteria[0].components![0].weight=value;expect(validAdvice(badPart)).toBe(false);
+   const badScore=structuredClone(grouped);badScore.scores.IE.alpha.score=value;expect(validAdvice(badScore)).toBe(false);
+  }
+  const expanded=structuredClone(advice);
+  expanded.criteria=Array.from({length:9},(_,i)=>({id:`criterion-${i}`,title:'Synthetic criterion',short:'Synthetic',basis:'Synthetic',uses:[],weight:i===0?.2:.1}));
+  expanded.scores=Object.fromEntries(codes.map(code=>[code,Object.fromEntries(expanded.criteria.map(k=>[k.id,{score:4,why:'Synthetic'}]))]));
+  expect(validAdvice(expanded)).toBe(true);
+ });
  it('serves advice only to the session and hides invalid or failing sources',async()=>{
   const read=vi.fn(async()=>{throw new Error('FINANCIAL_READ_FORBIDDEN');});
   const sources=[{read:async()=>advice},{read:async()=>({...advice,criteria:[]})},{read:async()=>{throw new Error('HOST_DOWN');}},undefined];
@@ -166,5 +198,63 @@ describe('CIT-15–17 private advice boundary',()=>{
    }finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
   }
   expect(results).toEqual([advice,null,null,null]);expect(read).not.toHaveBeenCalled();
+ });
+});
+
+describe('CIT-30 place and safety evidence',()=>{
+ it('anchors both place dimensions to an included city and keeps missing air explicit',()=>{
+  const ids=new Set(catalog.sources.map(s=>s.id));
+  for(const c of catalog.countries){
+   expect(c.life.cities.some(x=>x.name===c.life.place.city)).toBe(true);
+   expect(c.life.place.sea.text).toContain(c.life.place.city);
+   expect(c.life.place.urban.text).toContain(c.life.place.city);
+   for(const f of [c.life.place.sea,c.life.place.urban,c.life.place.air,c.life.integration]){
+    expect(f.sources.length).toBeGreaterThan(0);expect(f.sources.every(id=>ids.has(id))).toBe(true);
+   }
+   if(['HR','GB','US'].includes(c.code)){
+    expect(c.life.place.air.status).toBe('uncertain');expect(c.life.place.air.text).not.toContain('PM2.5 0');
+   }else expect(c.life.place.air.text).toMatch(/2024–2025: PM2.5 .* мкг\/м³.*NO₂.*із 761/u);
+   expect(c.life.integration.status).toBe('uncertain');expect(c.life.integration.text).toContain('не є показником злочинності');
+  }
+ });
+ it('separates local crime observations from country baselines and demographic assumptions',()=>{
+  const gb=catalog.countries.find(c=>c.code==='GB')!,fr=catalog.countries.find(c=>c.code==='FR')!;
+  expect(gb.life.safety.text).toContain('до березня 2025');expect(gb.life.safety.text).toContain('на 1 000');
+  expect(fr.life.safety.text).toContain('45.2');expect(fr.life.safety.text).toContain('не ймовірність');
+  expect(fr.life.safety.text).toContain('не прямий аналог');
+ });
+});
+
+describe('CIT-25–27 family benefit evidence',()=>{
+ const get=(code:string)=>catalog.countries.find(c=>c.code===code)!;
+ it('covers all five benefits with official entitlement evidence and preserves source dates',()=>{
+  for(const c of catalog.countries){
+   expect(Object.keys(c.family).sort()).toEqual(['age','education','health','pension','protection']);
+   for(const f of Object.values(c.family)){
+    expect(f.value.length).toBeGreaterThan(1);expect(f.text.length).toBeGreaterThan(30);
+    expect(f.sources.length).toBeGreaterThan(0);
+    expect(f.sources.some(id=>catalog.sources.find(s=>s.id===id)?.kind==='official')).toBe(true);
+   }
+  }
+  expect(catalog.sources.find(s=>s.url.includes('building-up-an-aow-pension'))?.checkedAt).toBe('2026-10-19');
+  expect(catalog.sources.find(s=>s.title.startsWith('OECD —'))?.checkedAt).toBe('2026-10-11');
+ });
+ it('separates twenty-year accrual from payout age and does not equate it with salary replacement',()=>{
+  expect(get('NL').family.pension.text).toMatch(/20.*2%.*40%.*не 40% зарплати/u);
+  expect(get('NL').family.age.status).toBe('uncertain');
+  expect(get('IE').family.pension.text).toMatch(/1040.*2080.*50%/u);
+  expect(get('IE').family.age.text).toContain('66');
+  expect(get('GB').family.pension.text).toMatch(/2016.*20.*35.*57%.*не зарплати/u);
+  expect(get('GB').family.age.text).toContain('68');
+  expect(get('HR').family.pension.text).toContain('15-річний');
+  expect(get('HR').family.age.text).toContain('35 років стажу, не двадцяти');
+  expect(get('PL').family.pension.text).toMatch(/25/u);
+  expect(get('US').family.pension.text).toMatch(/35.*20.*15/u);
+ });
+ it('keeps current-city housing unknown without presenting a municipal page as price evidence',()=>{
+  const city=get('HR').life.cities.find(c=>c.name==='Опатія')!;
+  expect(city.rent).toBeNull();expect(city.housing.status).toBe('uncertain');
+  expect(city.housing.assessment).toBe(true);expect(city.housing.text).not.toMatch(/€|Numbeo/u);
+  expect(city.character.sources.map(id=>catalog.sources.find(s=>s.id===id)?.publisher)).toContain('opatija.hr');
  });
 });
