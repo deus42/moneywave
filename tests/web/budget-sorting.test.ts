@@ -8,7 +8,7 @@ const declarations=['esc','euro'].map(name=>source.split('\n').find(line=>line.s
 const rows=[{category:'SYNTHETIC Б',actual:30000,plan:60000},{category:'SYNTHETIC А',actual:20000,plan:10000},{category:'SYNTHETIC В',actual:40000,plan:0}];
 function context(key='spent',direction='desc'){
  return {rows:structuredClone(rows),budgetSort:key,budgetSortDirection:direction,period:'2090',view:{months:[{},{}],categories:rows,refunds:500,net:89500},previous:{net:80000,categories:[{category:rows[0].category,actual:40000},{category:rows[1].category,actual:10000}]},categoryName:(c:string)=>c,
- heading:()=>'',budgetTabs:()=>'',budgetSummary:()=>'',budgetChanges:()=>'',budgetBar:()=>'',budgetDifference:()=>'',budgetMonthlyCell:()=>'<td></td>',budgetComparisonLabel:()=>'Порівняння',periodIcon:()=>'',pencilIcon:'',signedEuro:(v:number)=>String(v),categoryTile:()=>'<span class="mw-cat" aria-hidden="true"></span>'};
+ heading:()=>'',budgetTabs:()=>'',budgetSummary:()=>'',budgetBar:()=>'',budgetDifference:()=>'',budgetMonthlyCell:()=>'<td></td>',budgetComparisonLabel:()=>'Порівняння',periodIcon:()=>'',pencilIcon:'',signedEuro:(v:number)=>String(v),categoryTile:()=>'<span class="mw-cat" aria-hidden="true"></span>'};
 }
 function sort(key:string,direction='desc',extra:Record<string,unknown>={}){
  return runInNewContext(declarations+'\n'+helpers+'\nrows.sort(compareBudgetRows).map(c=>c.category)',{...context(key,direction),...extra}) as string[];
@@ -37,7 +37,8 @@ describe('budget column sorting',()=>{
    expect(html.match(/data-budget-sort=/gu)).toHaveLength(6);
    expect(html.match(/aria-sort="descending"/gu)).toHaveLength(1);
    expect(html).toContain('type="button" class="bg-sort"');
-   expect(html).not.toMatch(/data-budget-filter|<select/u);
+   // No filters; the only list is the phone sort (design pass, 2026-10-23).
+   expect(html).not.toMatch(/data-budget-filter/u);expect(html.match(/<select/gu)).toEqual(['<select']);expect(html).toContain('<select class="bg-sort-select"');
    expect(html.indexOf('class="bg-refund"')).toBeGreaterThan(html.lastIndexOf('data-category='));
    expect(html).toContain('<tfoot><tr><th class="bg-name">Разом</th>');
   }

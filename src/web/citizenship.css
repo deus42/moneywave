@@ -19,6 +19,7 @@
 .citizenship th{font-weight:500;color:var(--mw-ink-3,#63716e);font-size:12px;text-align:left}
 .citizenship td{vertical-align:top}
 /* Table */
+/* The 20-column table keeps a wide page; narrower screens scale it to fit (owner, 2026-10-23: no horizontal scroller). */
 body[data-page=citizenship] .workspace:has(.cit-m){max-width:1920px}
 .cit-m{table-layout:fixed;min-width:1080px}
 .cit-m col{width:60px}.cit-m .cit-col-name{width:144px}.cit-m .cit-col-total{width:70px}

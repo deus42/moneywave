@@ -192,3 +192,30 @@ describe('spending Sankey card section and details',()=>{
   expect(coloured.series[0].links.map(l=>l.lineStyle.color)).toEqual(['gradient','gradient','gradient']);
  });
 });
+
+describe('folded small categories (design pass, 2026-10-23)',()=>{
+ const fold=(model:Model)=>invoke('foldSpending(model)',{model}) as Model&{folded?:Map<string,Category>};
+ // SYNTHETIC: two big categories and three under 3 % of the total.
+ const rows=[row('a','wise','Житло',90000),row('b','revolut','Кафе',6000),row('c','wise','Кава',1500),row('d','revolut','Кава',500),row('e','wise','Книги',1200),row('f','wise','Квіти',800,'2090-03-11'),row('g','wise','Квіти',-300,'2090-03-12')];
+ it('folds categories under 3 % into «Ще N», merging each source\'s ribbons and keeping every total and operation',()=>{
+  const base=flow(rows,{key:'2090|r1'}),folded=fold(base);
+  expect(base.categories.map(c=>c.id)).toEqual(['Житло','Кафе','Кава','Книги','Квіти']);
+  expect(folded.categories.map(c=>c.label)).toEqual(['Житло','Кафе','Ще 3']);
+  const more=folded.categories.at(-1)!;
+  expect(more).toMatchObject({id:'__more',minor:4000n,refundMinor:300n,refundIds:['g']});
+  expect(folded.links.filter(l=>l.category==='__more').map(l=>[l.source,l.minor,l.rowIds.length])).toEqual([['wise',3500n,3],['revolut',500n,1]]);
+  expect(folded.drawnMinor).toBe(base.drawnMinor);expect(folded.netMinor).toBe(base.netMinor);
+  expect(folded.links.reduce((n,l)=>n+l.minor,0n)).toBe(base.drawnMinor);
+  // One small category alone is not folded.
+  expect(fold(flow(rows.filter(r=>!['Кава','Книги'].includes(r.group))))).not.toHaveProperty('folded');
+ });
+ it('opens the folded operations with their categories, and the diagram draws one «Ще N» node',()=>{
+  const folded=fold(flow(rows,{key:'2090|r1'})),d=detail(folded,{kind:'category',id:'__more'})!;
+  expect(d.title).toBe('Ще 3');for(const name of ['Кава','Книги','Квіти'])expect(d.html).toContain(`<em>${name}</em>`);
+  expect(d.html.match(/class="wv-spend-op"/gu)).toHaveLength(5);
+  expect(detail(folded,{kind:'source',id:'wise'})!.html).toContain('<em>Книги</em>');
+  const o=option(folded);
+  expect(o.series[0].data.filter(n=>n.kind==='category').map(n=>n.ref)).toEqual(['Житло','Кафе','__more']);
+  expect(o.spendLayout.height).toBeLessThan(option(flow(rows)).spendLayout.height);
+ });
+});

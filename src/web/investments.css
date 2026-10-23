@@ -52,7 +52,7 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
 .invest-tile-fact{margin-top:4px;font-size:12.5px;color:var(--invest-muted)}
 .invest-tile-fact span{font-weight:600}
 .invest-spark{display:block;width:100%;height:52px;margin-top:12px}
-.invest-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;align-items:stretch}
+.invest-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;align-items:start}
 .invest-pair .near-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 .invest-pair .near-metrics.cash-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .invest-portfolio .capital-card-investments{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px;margin:20px 0 0;padding-top:16px;border-top:1px solid var(--invest-hair)}

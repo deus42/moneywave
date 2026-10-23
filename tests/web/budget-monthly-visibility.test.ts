@@ -5,7 +5,7 @@ import {changeState,initialState,reportSchema,summary} from '@/server/workspace/
 
 const source=readFileSync('src/web/app.js','utf8');
 const euro=source.split('\n').find(line=>line.startsWith('const euro ='))!;
-const renderers=source.slice(source.indexOf('function budgetSummary('),source.indexOf('function budgetChanges('));
+const renderers=source.slice(source.indexOf('function budgetSummary('),source.indexOf('const outlierPulse='));
 const report=reportSchema.parse({version:1,coverage:{start:'2090-01-01',end:'2090-03-31',generatedAt:'2090-04-01'},ledgerDigest:'synthetic',sources:[],rows:[],collections:[],plan:{'SYNTHETIC Books':10000},
  months:['2090-01','2090-03'].map(month=>({month,income:0,tax:0,bank:0,grossSpending:0,netSpending:0,partial:false}))});
 const state=changeState(report,initialState(report),{action:'budget',revision:0,category:'SYNTHETIC Books',from:'2090-03',amount:30000});

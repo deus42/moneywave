@@ -72,7 +72,8 @@ Status: steps 2–3 (released together with the Overview and Budget composition,
 
 **Phones (≤700 px):**
 - A standard full-width bottom tab bar replaces the floating capsule: hairline top, icon and label, the current chapter in brand colour, hidden while a bottom sheet is open.
-- The header is one row: brand mark, period, «Виписки», history, privacy.
+- The header is one row: brand mark, period, «Громадянство» and «Виписки» as icons, history, privacy.
+- The tab bar holds the five money chapters; «Громадянство» is the header icon instead of a sixth tab (2026-10-23). Desktop keeps it as a chapter tab. To keep the period label whole from 360 px, phones up to 430 px drop the trigger's calendar mark, and phones up to 380 px get 30 px icon buttons and a tighter trigger.
 
 **Charts** (all chapters; reference: `capital-chart.js`, `cash-chart.js`):
 - No draw-in or update animation.
@@ -82,8 +83,13 @@ Status: steps 2–3 (released together with the Overview and Budget composition,
 - Tooltip: white, 1 px `#d3d9d6` border, radius 8, a soft shadow, 12 px text.
 - Colours: cash/brand `#0b7a5f`, IBKR `#d4651f`, crypto `#6450cf`, negative `#b4381f`, neutral `#8d9a97`. Hidden amounts render as `****` on axes, labels and tooltips.
 - The Investments charts (cash and NEAR) follow these rules (released 2026-10-06).
+- Days missing from a daily history break the line. A dashed segment of the same colour joins the two known points, without a tooltip; month-end history stays solid (2026-10-23).
 
 **Investments cards** carry the same hairline ring (released with the NEAR card work on 2026-10-06); their composition stays as it is.
+
+**Page width** (2026-10-23): every chapter uses the same 1336 px page, and the statements page no longer narrows to 1040 px. Громадянство is the exception: its 20-column table keeps a wide page (up to 1920 px). A table wider than its card scales down as a whole to fit, so there is no horizontal scroller (owner: «прибери горизонтальний скролер»); below 70 % (tablets) the card scrolls. The citizenship header icon shows on phones only.
+
+**Card rows** (2026-10-23): cards side by side keep their own height, so a short card never shows a stretched blank bottom (Overview «Рахунки»/«Дохід», Cash, the Investments pair).
 
 **Acceptance:** UIN-01/02 acceptance with these tokens; no element keeps a shadow, gradient or blur (floating panels and sheets keep a soft elevation); 1440/1100/390 without overflow or console error.
 
@@ -111,7 +117,7 @@ Status: step 1 for words; steps 2–3 for composition (Waves pending its owner).
 
 **Хвилі (later, with the Waves owner):**
 - Spending-Sankey ribbons take the category colour at low opacity and highlight on hover or focus of a node.
-- Categories under 3 % of the total fold into «Ще N», which expands in place and folds back.
+- Two or more categories under 3 % of the drawn total fold into one grey «Ще N» category, so fewer ribbons cross and the diagram is shorter. A click on it opens their operations in the detail panel, each tagged with its category. Totals and conservation are unchanged (2026-10-23; the earlier «expand in place» idea is dropped, so no control appears under the graph).
 - The header shows the spending total, with paid amount and refunds in its tooltip. Figures, expansion, zoom, details and privacy stay.
 - **Готівка lens (owner, 2026-10-07: «прибери … весь текст під Хвилями»).** The diagram only; nothing sits under it (no legend, route list, gap lists or balance line):
   - a click opens the route in the detail panel, with short tags (≈ оцінка, через …); the confirmed origin and the conditional receipt read inside the opened route;
@@ -137,10 +143,10 @@ The facts equal UIN-05's figures.
 - Витрачено.
 - Бюджет: the period budget, with the monthly average in the cell's title.
 - Лишилось: signed, red when negative.
-- До попередніх 12 місяців: hidden when no row has a value.
+- До попередніх 12 місяців: the signed change on one line, with «було €X» in the cell's title. Hidden when no row has a value. This column is the only comparison: the separate «До попередніх 12 місяців» card below the table is gone, and sorting the column shows the largest changes (owner, 2026-10-23).
 - Edit: visible on row hover and keyboard focus, always on touch.
 
-Sorts and actions are unchanged. On phones each row shows its name with «€spent з €budget» and, below, the bar with the share and «Лишилось».
+Sorts and actions are unchanged. On phones each row shows its name with «€spent з €budget» and, below, the bar with the share and «Лишилось». The comparison stays in the category view a tap away. Phones sort with one list, each choice with its direction, instead of the six header buttons (2026-10-23).
 
 **Незвичні витрати:**
 - Each row shows the name, «дата · категорія · рахунок», the sparkline, and the amount with «зазвичай €X» under it. The ratio goes into the row's title.
@@ -154,7 +160,7 @@ Status: step 1 for words; step 4 for rows, tags, day totals and the record panel
 **Desktop rows** are one line:
 - **Icon:** the category icon, or a neutral movement icon for transfers and FX.
 - **Name:** UIP-06, with inline tags: «Покупка» (opens the purchase), the trip name, and «незвична» (opens the outlier).
-- **Account and category:** the account, then the category as a text button that opens the record.
+- **Account and category:** the account, then the category as a text button that opens the record. A long category ends with an ellipsis, its full name in the title (2026-10-23).
 - **Amount:** the native amount before the EUR amount.
 
 **Other row states:**
@@ -166,6 +172,7 @@ Status: step 1 for words; step 4 for rows, tags, day totals and the record panel
 
 **Toolbar and summary:**
 - The search placeholder reads «Назва, рахунок або дата» and the bank filter's first option «Усі рахунки».
+- On phones the search and one «Фільтри» button share a row; the button shows the number of active filters («Фільтри · 2») and opens the three lists under it (2026-10-23).
 - The summary reads «Витрати» for all spending and «Сума вибірки» for a selection.
 - «Показати ще N» loads the next rows.
 

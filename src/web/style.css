@@ -932,20 +932,6 @@ table.data.bg-table tfoot small{font-weight:400}
 .bg-edit-button:hover{background:var(--soft);color:var(--green)}
 @media(hover:hover){table.data.bg-table tbody .bg-edit-button{opacity:.4}table.data.bg-table tbody tr:hover .bg-edit-button,.bg-edit-button:focus-visible{opacity:1}}
 
-.bg-changes{margin-top:30px;padding-top:24px;border-top:1px solid var(--line)}
-.bg-changes .section-head{align-items:flex-start}
-.bg-baseline{margin:4px 0 0;font-size:12.5px;color:var(--muted)}
-.bg-change-total{font-size:24px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.bg-change-total small{margin-left:8px;font-size:13px;font-weight:500}
-.bg-change{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(140px,1fr) 110px;align-items:center;gap:20px;width:100%;padding:11px 0;border-bottom:1px solid var(--line);text-align:left}
-.bg-change-name{min-width:0;font-size:14px;font-weight:500}
-.bg-change-name small{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
-.bg-change:hover .bg-change-name{color:var(--green)}
-.bg-diverge svg{display:block;width:100%;height:8px;border-radius:99px;overflow:hidden}
-.bg-track{fill:var(--ov-track)}.bg-up{fill:var(--red)}.bg-down{fill:var(--green)}.bg-axis{fill:var(--ink);opacity:.35}
-.bg-change strong{font-size:15px;font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.bg-change-rest{display:flex;justify-content:space-between;gap:12px;padding:11px 0;font-size:13px;color:var(--muted)}
-.bg-change-rest strong{font-size:14px;font-weight:600}
 
 @media(max-width:900px){.bg-summary{grid-template-columns:1fr;gap:18px}.bg-summary-side{padding:14px 0 0;border-left:0;border-top:1px solid var(--line)}}
 @media(max-width:700px){
@@ -966,16 +952,14 @@ table.data.bg-table tfoot small{font-weight:400}
  table.data.bg-table .bg-limit small{margin:0 0 0 auto}
  table.data.bg-table .bg-diff{grid-area:diff}
  table.data.bg-table .bg-cmp{grid-area:cmp;text-align:right!important}
- table.data.bg-table .bg-diff small,table.data.bg-table .bg-cmp small{display:inline;margin-left:6px}
+ table.data.bg-table .bg-diff small{display:inline;margin-left:6px}
  table.data.bg-table thead tr{display:flex;flex-wrap:wrap;gap:0 16px;padding:6px 0 10px}
  table.data.bg-table thead .bg-edit,table.data.bg-table thead small{display:none}
  .bg-sort{min-height:36px;text-align:left}
  table.data.bg-table tfoot tr{border-top:1px solid #c9d6cc;border-bottom:0}
  table.data.bg-table tfoot th,table.data.bg-table tfoot td{border:0!important}
- .bg-change{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
- .bg-diverge{grid-column:1/-1;grid-row:2}
 }
-@media print{.bg-edit,.bg-sort-arrow{display:none}.bg-summary,.bg-changes{break-inside:avoid}}
+@media print{.bg-edit,.bg-sort-arrow{display:none}.bg-summary{break-inside:avoid}}
 
 
 .bg-table .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -2043,7 +2027,7 @@ button.crypto-refresh:focus-visible{outline:2px solid var(--green);outline-offse
 @media(max-width:700px){.ol-section{padding:20px 18px 14px;margin:16px 0}.ol-head h2{font-size:16px}.ol-head p{margin-left:0;font-size:12px}.ol-row{grid-template-columns:28px minmax(0,1fr) 96px;grid-template-areas:"icon name amount" ". reason reason" ". meta meta";gap:6px 10px;padding:16px 10px;align-items:start}.ol-copy{display:contents}.ol-name{grid-area:name;min-width:0}.ol-reason{grid-area:reason}.ol-meta{grid-area:meta}.ol-amount{grid-area:amount}.ol-row>.mw-cat{grid-area:icon;width:28px;height:28px;border-radius:9px}.ol-name{font-size:13px;gap:5px}.ol-kind{font-size:9.5px;padding:2px 5px}.ol-reason{font-size:11.5px;line-height:1.45}.ol-meta{font-size:10.5px}.ol-amount strong{font-size:17px}.ol-amount small{font-size:10px}.ol-row>.ol-arrow{display:none}.ol-detail-name{font-size:22px}.ol-detail-amount{font-size:40px}}
 
 /* Готівка (owner, 2026-09-29, UIV-03): three overview-style cards; the history chart is drawn by cash-chart.js. */
-.cash-dash{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px;align-items:stretch}
+.cash-dash{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px;align-items:start}
 .cash-card{display:flex;flex-direction:column;min-width:0}
 .cash-trend-card{grid-column:1/-1}
 .cash-hero,.trip-hero{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin:18px 0 0}

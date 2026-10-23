@@ -45,7 +45,7 @@ describe('Operations rows and summary (UIN-03, UIN-06)',()=>{
   expect(fx).toMatch(/^<span class="mw-cat mw-tone-gray tx-tile is-small" aria-hidden="true">/u);expect(fx).not.toBe(out);
   expect(runInNewContext('rowTone({type:"expense",group:"Кафе та ресторани"})+"/"+rowTone({type:"fx",group:"x"})',c)).toBe('orange/gray');
   // UIP-05: the category is a text button named after the row's display name; phones show the account before it.
-  expect(source).toContain('<button type="button" class="tx-cat mw-tone-${rowTone(r)}" data-row="${esc(r.id)}" aria-label="Змінити категорію: ${esc(name)}"><span class="tx-cat-acc">${esc(account)} · </span><i aria-hidden="true"></i>${esc(rowCategoryLabel(r))}</button>');
+  expect(source).toContain('<button type="button" class="tx-cat mw-tone-${rowTone(r)}" data-row="${esc(r.id)}" aria-label="Змінити категорію: ${esc(name)}"><span class="tx-cat-acc">${esc(account)} · </span><i aria-hidden="true"></i><span class="tx-cat-label" title="${esc(rowCategoryLabel(r))}">${esc(rowCategoryLabel(r))}</span></button>');
   // Inside a category drill-down every row has the same category, so the chip is omitted there.
   expect(source).toContain("${category?'':`<button type=\"button\" class=\"tx-cat mw-tone-");
   // The selection amount repeats the category card's «Витрачено» until filters narrow the list.

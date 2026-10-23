@@ -112,7 +112,7 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .mw-mono .mw-icon{width:15px;height:15px}
 
 /* Overview (UIN-04, UIP-03): Капітал with its history as one block, then accounts and income side by side, then Waves. */
-.ov-dashboard.mw-overview{grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:none;gap:16px;align-items:stretch}
+.ov-dashboard.mw-overview{grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:none;gap:16px;align-items:start}
 .mw-overview>.mw-networth{grid-column:1/-1}
 .mw-overview>.ov-summary{grid-row:auto;display:flex;flex-direction:column}
 .mw-overview>.ov-summary>.ov-row{align-self:stretch}
@@ -219,7 +219,6 @@ table.data.bg-table tbody tr:hover{background:#f7f9f8}
 .bg-table tr:hover .bg-edit-button,.bg-table .bg-edit-button:focus-visible{opacity:1}
 @media(hover:none){.bg-table .bg-edit-button{opacity:1}}
 .ov-budget-bar svg{height:6px}
-.bg-changes{margin-top:16px;padding:20px;border:0;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
 .ov-card.ol-section{margin:16px 0;padding:14px 20px 8px;border:0;box-shadow:var(--mw-shadow)}
 
 /* Operations (UIN-06, UIP-05): the list in a card, one line per operation — icon, name with its notes, account, tags,
@@ -233,6 +232,9 @@ table.data.bg-table tbody tr:hover{background:#f7f9f8}
 .tx-main{grid-area:main;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-width:0;min-height:0;align-self:stretch;padding:0;text-align:left}
 .tx-links{grid-area:links;display:flex;align-items:center;gap:6px;min-width:0;margin:0}
 .tx-cat-acc{display:none}
+/* Design pass 2026-10-23: a long category ends with an ellipsis (a flex button can't), its full name in the title. */
+.tx-cat-label{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tx-cat-acc,.tx-cat i{flex:none}
 .mw-tag{display:inline-flex;flex:none;align-items:center;height:20px;padding:0 7px;border:0;border-radius:6px;background:var(--mw-surface-3);color:var(--mw-ink-2);font-size:11.5px;font-weight:550;white-space:nowrap}
 .mw-tag.is-link{background:var(--mw-brand-soft);color:var(--mw-brand)}
 .mw-tag.is-warn{background:var(--mw-warn-soft);color:var(--mw-warn)}
@@ -439,3 +441,43 @@ button.mw-tag:hover{text-decoration:underline}
  .app-header #periods,.app-header .period-toolbar,.app-header .period-control{position:static}
  .app-header .period-popover{left:16px;right:16px;width:auto;max-width:none}
 }
+
+/* Design pass 2026-10-23 (UIP-04): a phone budget row is two lines — the name with «€spent з €budget», then the bar with
+   «Лишилось». The comparison lives in the category view a tap away; one list sorts instead of six header buttons. */
+.bg-sort-select{display:none}
+@media(max-width:700px){
+ .bg-categories .bg-toolbar{position:static;width:auto;height:auto;margin:4px 0 10px;overflow:visible;clip-path:none;white-space:normal}
+ .bg-categories .bg-toolbar h2{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .bg-categories .bg-sort-select{display:block;width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--mw-hair-2);border-radius:var(--mw-r-ctl);background:#fff;color:var(--mw-ink);font:inherit;font-size:14px}
+ table.data.bg-table thead{display:none}
+ table.data.bg-table tr{grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-areas:"name spent limit edit" "bar bar diff diff";gap:6px 8px;padding:12px 0}
+ table.data.bg-table .bg-limit{display:block;font-size:14px;color:var(--mw-ink-3);white-space:nowrap}
+ table.data.bg-table .bg-limit .bg-limit-label{display:none}
+ table.data.bg-table .bg-monthly-value::before{content:"з "}
+ table.data.bg-table .bg-diff{text-align:right!important;white-space:nowrap}
+ table.data.bg-table :is(.bg-cmp,tr:has(.ov-nolimit) .bg-limit,tr:has(.ov-nolimit) .bg-diff,tr.bg-refund .bg-limit,tr.bg-refund .bg-diff){display:none}
+}
+
+/* Design pass 2026-10-23 (UIP-05): on phones the search and one «Фільтри» button share a row; the three lists open under
+   it. Desktop keeps every list in the toolbar. */
+.tx-filter-toggle{display:none}
+.tx-filters{display:contents}
+@media(max-width:700px){
+ .transaction-toolbar .tx-search{flex:1 1 0;min-width:0}
+ .tx-filter-toggle{display:inline-flex;align-items:center;flex:none;min-height:41px;padding:0 14px;border:1px solid var(--mw-hair-2);border-radius:var(--mw-r-ctl);background:#fff;color:var(--mw-ink);font:inherit;font-size:14px;font-weight:500;white-space:nowrap}
+ .tx-filter-toggle[aria-expanded=true]{border-color:var(--mw-brand);color:var(--mw-brand)}
+ .tx-filters{display:none}
+ .tx-filters[data-open=true]{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%}
+}
+
+/* Design pass 2026-10-23 (UIP-02): the phone tab bar keeps the five money chapters; «Громадянство» sits in the header as an
+   icon, like «Виписки». Desktop keeps it as a chapter tab. */
+.app-header .citizenship-page-link{display:none}
+@media(max-width:700px){
+ .app-header .nav a[data-page=citizenship]{display:none}
+ .app-header .citizenship-page-link{display:inline-flex}
+}
+/* With four header icons the period label keeps its words: the calendar mark goes on phones, and the narrowest phones get
+   slimmer icon buttons. */
+@media(max-width:430px){.app-header .period-trigger .period-icon{display:none}}
+@media(max-width:380px){.header-tools :is(.history-button,.privacy-button),.header-tools .account-page-link{width:30px}.app-header .period-trigger{padding:0 6px}}

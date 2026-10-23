@@ -493,6 +493,16 @@ export function spendingFlow(rows,{refunds=0,category=c=>c,color=()=>null,key=''
  const drawnMinor=links.reduce((n,l)=>n+l.minor,0n);
  return {key,sources,categories,links,rows:byId,drawnMinor,refundMinor,netMinor:drawnMinor-refundMinor};
 }
+/** Categories under 3 % of the drawn total fold into one «Ще N» category (design pass, 2026-10-23): fewer crossing
+    ribbons and a shorter diagram. A click on it opens their operations, each tagged with its category; totals are unchanged. */
+export function foldSpending(model,{per=30n}={}){
+ const limit=model.drawnMinor*per/1000n,small=model.categories.filter(c=>c.minor<limit);
+ if(small.length<2)return model;
+ const ids=new Set(small.map(c=>c.id)),more='__more',merged=new Map();
+ for(const l of model.links)if(ids.has(l.category)){const key=JSON.stringify([l.source,more]),m=merged.get(key)??{key,source:l.source,category:more,minor:0n,rowIds:[]};m.minor+=l.minor;m.rowIds.push(...l.rowIds);merged.set(key,m);}
+ const node={id:more,label:`Ще ${small.length}`,color:'#9aa7a4',minor:small.reduce((n,c)=>n+c.minor,0n),refundMinor:small.reduce((n,c)=>n+c.refundMinor,0n),refundIds:small.flatMap(c=>c.refundIds)};
+ return {...model,categories:[...model.categories.filter(c=>!ids.has(c.id)),node],links:[...model.links.filter(l=>!ids.has(l.category)),...merged.values()],folded:new Map(small.map(c=>[c.id,c]))};
+}
 /** Two columns in amount order, sources left and categories right. The canvas fits the width and stays horizontal on phones. */
 export function spendingSankeyOption(model,{hidden=false,viewportWidth=950,focus=null}={}){
  const width=Math.max(300,Math.round(Number(viewportWidth)||950)),narrow=width<640,lit=focus?new Set(focus):null;
@@ -543,7 +553,8 @@ export function renderSpendingDetail(model,selection,{limit=50}={}){
  const total=links.reduce((n,l)=>n+l.minor,0n),first=links[0];
  const title=selection.kind==='link'?`${sources.get(first.source).label} → ${categories.get(first.category).label}`:(selection.kind==='source'?sources:categories).get(selection.id).label;
  const sourceLabel=value=>{const id=spendSourceOf(value);return spendNames[id]??provider(id);};
- const tag=r=>selection.kind==='source'?categories.get(r.group)?.label??'':selection.kind==='category'?sourceLabel(r.provider):'';
+ const folded=id=>model.folded?.get(id)?.label;
+ const tag=r=>selection.kind==='source'?categories.get(r.group)?.label??folded(r.group)??'':selection.kind==='category'?(selection.id==='__more'?folded(r.group)??'':sourceLabel(r.provider)):'';
  const line=r=>`<button type="button" class="wv-spend-op" data-row="${esc(r.id)}"><time>${day(r.date)}</time><span>${esc(r.description||'Без опису')}${tag(r)?`<em>${esc(tag(r))}</em>`:''}</span><b data-private${r.eur<0?' class="green"':''}>${euroCents(r.eur)}</b></button>`;
  return {title,html:`<p class="wv-spend-total">${spendCount(rows.length)} · <b data-private>${euroCents(total)}</b>${returned>0n?` · повернення <b data-private class="green">${euroCents(-returned)}</b>`:''}</p><div class="wv-spend-ops">${rows.slice(0,limit).map(line).join('')}</div>${rows.length>limit?`<button type="button" class="chip wv-spend-more" data-spend-more>Ще · ${rows.length-limit}</button>`:''}`};
 }

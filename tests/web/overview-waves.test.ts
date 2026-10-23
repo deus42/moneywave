@@ -8,7 +8,7 @@ const source=readFileSync('src/web/app.js','utf8');
 const block=source.slice(source.indexOf('const wavesKey='),source.indexOf('let refreshingCrypto'));
 type State={period?:string;revision?:string;waveKey?:string;waveState?:string;waveData?:unknown};
 const spendingStubs=(models:unknown[]=[])=>({renderBankWaves:()=>'',mountBankWaves:()=>{},disposeBankWaves:()=>{},view:{rows:[{id:'synthetic-row'}],refunds:0},categoryName:(c:string)=>c,
- spendingFlow:(rows:unknown,options:{key:string})=>({rows,key:options.key}),renderSpendingFlow:()=>'<section data-spending-flow>synthetic spending</section>',mountSpendingSankey:(model:unknown)=>{models.push(model);}});
+ spendingFlow:(rows:unknown,options:{key:string})=>({rows,key:options.key}),foldSpending:(model:unknown)=>model,renderSpendingFlow:()=>'<section data-spending-flow>synthetic spending</section>',mountSpendingSankey:(model:unknown)=>{models.push(model);}});
 const card=({period='2090',revision='r1',...state}:State)=>runInNewContext(`${block}\noverviewWaves()`,{waveKey:'',waveState:'idle',waveData:null,...state,period,workspace:{revision},renderFlowWaves:()=>'<div class="wv">synthetic flows</div>',...spendingStubs()}) as string;
 const flat=(value:unknown)=>JSON.parse(JSON.stringify(value)) as unknown;
 const spendingBlock='<div class="wv wv-spending-block"><section data-spending-flow>synthetic spending</section></div></div></section>';

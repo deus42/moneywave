@@ -256,7 +256,20 @@ export function renderCitizenship(catalog,state,error=false,advice=null){
  const body=state.view==='model'?`<div class="cit-page">${pageTop('cit-model-title','Налаштування рейтингу')}${renderDecisionModel(catalog,state,advice)}</div>`:state.view==='compare'?`<div class="cit-page">${compare(catalog,state,advice)}</div>`:`<div class="cit-home">${table(catalog,state,advice)}</div>`;
  return `${heading}<section class="citizenship" data-public-research>${body}</section>`;
 }
+/** No horizontal scroller (owner, 2026-10-23): a table wider than its card scales down as a whole to fit, keeping its
+    columns and headers; below 70 % (tablets) the card scrolls instead. Only a width change refits, so height can't loop. */
+export function fitCitizenshipTables(root){
+ for(const box of root.querySelectorAll('.cit-scroll')){
+  const table=box.querySelector('table');if(!table)continue;
+  table.style.zoom='';
+  const natural=table.getBoundingClientRect().width,room=box.clientWidth,scale=natural>room&&room>0?room/natural:1;
+  if(scale<1&&scale>=.7)table.style.zoom=String(Math.floor(scale*1000)/1000);
+ }
+}
+let fitWatch=null,fitWidth=0;
 export function mountCitizenship(root,{state,catalog,onChange,onLocal,onDraft,onSearch,onRetry}){
+ fitCitizenshipTables(root);fitWidth=root.clientWidth;fitWatch?.disconnect();
+ fitWatch=globalThis.ResizeObserver?new globalThis.ResizeObserver(()=>{if(root.clientWidth!==fitWidth){fitWidth=root.clientWidth;fitCitizenshipTables(root);}}):null;fitWatch?.observe(root);
  const open=code=>onChange({...state,view:'country',country:code},'cit-page-title');
  const click=event=>{
   const button=event.target.closest('button'),target=button&&root.contains(button)?button:null;

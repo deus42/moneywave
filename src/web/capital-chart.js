@@ -60,6 +60,13 @@ export function capitalPeaks(points,series){
 }
 
 /** Compact axis amount: €0, €850, €12,5k, €1,2M. */
+/** Days missing from a daily history: a step over four days right after a daily step, and over three times the next step.
+    Month-end history, its switch to daily points and sparse samples stay solid (design pass, 2026-10-23). */
+export function capitalGaps(times){
+ const day=864e5,steps=times.slice(1).map((t,i)=>t-times[i]),gaps=new Set();
+ steps.forEach((step,i)=>{const prev=steps[i-1],next=steps[i+1];if(step>4*day&&prev!==undefined&&prev<=2*day&&(next===undefined||step>3*next))gaps.add(i+1);});
+ return gaps;
+}
 export function compactEuro(value){
  const abs=Math.abs(value),[scaled,unit]=abs>=1e6?[abs/1e6,'M']:abs>=1e3?[abs/1e3,'k']:[abs,''];
  return `${value<0?'−':''}€${scaled.toLocaleString('uk-UA',{maximumFractionDigits:2})}${unit}`;
@@ -101,7 +108,7 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
  const components=isComposition(kind,mode),series=kindSeries(kind,mode),totalSeries=kind==='investments'?capitalInvestmentTotal:capitalNetWorth;
  const shown=s=>!components||!hidden.has(s.field);
  const twins=kind==='investments'?capitalBenchmarks.filter(t=>points.some(p=>p[t.field]!=null)):[],twinShown=t=>!hidden.has(capitalBenchmarkToggle)&&!hidden.has(t.of);
- const times=points.map(p=>dayTime(p.asOf)),record=allTime?'Рекорд':'Макс';
+ const times=points.map(p=>dayTime(p.asOf)),record=allTime?'Рекорд':'Макс',gaps=capitalGaps(times);
  // The Investments history marks no records (owner, 2026-10-07: «прибери рекорди»); the overview keeps them.
  const peaks=new Map(kind==='investments'?[]:capitalPeaks(points,series).map(p=>[p.field,p])),totalPeak=kind==='components'?capitalPeaks(points,[capitalNetWorth]):[];
  const text={fontFamily:font};
@@ -119,8 +126,9 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
    extraCssText:'border-color:#d3d9d6;border-radius:8px;box-shadow:0 8px 24px -14px rgba(17,26,24,.3);',
    axisPointer:{type:'line',snap:true,animation:false,lineStyle:{color:'rgba(25,61,64,.3)',width:1,type:'solid'}},
    formatter:params=>{
-    const list=Array.isArray(params)?params:[params],index=list[0]?.dataIndex;
-    if(index===undefined||!points[index])return '';
+    // A line carries each point's own index: a break inserted at a gap shifts its data index.
+    const list=(Array.isArray(params)?params:[params]).filter(p=>!String(p.seriesId).endsWith('-gap')),hit=list.find(p=>Array.isArray(p.value)&&p.value.length>2),index=hit?hit.value[2]:list[0]?.dataIndex;
+    if(index===undefined||index<0||!points[index])return '';
     onPoint(index);
     const rows=series.filter(s=>(!components||s!==totalSeries)&&shown(s)&&list.some(p=>p.seriesId===s.field));
     return capitalTooltip(points[index],twins.length?withTwins(rows,points[index],hidden):rows,{money,date,masked,total:components,totalSeries,context:kind!=='investments',record,records:new Set([...peaks.values(),...totalPeak].filter(p=>p.index===index).map(p=>p.field))});
@@ -141,7 +149,8 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
    const end=last?[{coord:last,symbolSize:components?8:9,itemStyle:{color,borderColor:'#fff',borderWidth:2},label:{show:false}}]:[];
    return {
     id:s.field,name:s.label,type:'line',z:10-n,
-    data:values,
+    // Missing days break the line; a dashed segment of the same colour joins the two known points.
+    data:gaps.size?values.flatMap((v,i)=>gaps.has(i)?[[(times[i-1]+times[i])/2,null,-1],[...v,i]]:[[...v,i]]):values,
     showSymbol:false,symbol:'circle',symbolSize:components?9:10,connectNulls:false,smooth:false,
     lineStyle:{color,width:components?1.75:2,cap:'round',join:'round'},
     itemStyle:{color,borderColor:'#fff',borderWidth:2},
@@ -157,6 +166,12 @@ export function capitalChartOption({points,kind,mode=investmentMode,colors=fallb
      data:[...(peak?[{coord:[times[peak.index],eur(peak.minor)]}]:[]),...end],
     }:undefined,
    };
+  }),...series.flatMap((s,n)=>{
+   // The dashed joins share the line's name, so the legend hides them together; they take no tooltip.
+   const color=colors[s.tone]||fallbackColors[s.tone],v=i=>eur(capitalValue(points[i],s));
+   const data=[...gaps].filter(i=>v(i-1)!==null&&v(i)!==null).flatMap(i=>[[times[i-1],v(i-1)],[times[i],v(i)],[times[i]+1,null]]);
+   return data.length?[{id:`${s.field}-gap`,name:s.label,type:'line',z:9-n,data,showSymbol:false,connectNulls:false,smooth:false,silent:true,tooltip:{show:false},legendHoverLink:false,
+    lineStyle:{color,width:components?1.5:1.75,type:[4,4],opacity:.8,cap:'round'},emphasis:{disabled:true}}]:[];
   }),...twins.map(t=>{
    // Monthly broker twins join across daily capital dates; a twin ends where its alternative ends.
    const color=colors[t.tone]||fallbackColors[t.tone];
@@ -286,7 +301,7 @@ function draw(entry,animation){
  entry.masked=masked();
  entry.places=null;entry.focus=null;
  const option=capitalChartOption({points:entry.points,kind:entry.kind,mode:entry.mode,colors:entry.colors,allTime:entry.allTime,money:entry.money,date:entry.date,masked:entry.masked,animation,onPoint:index=>{entry.index=index;}});
- entry.grid=option.grid;entry.twins=capitalBenchmarks.filter(t=>option.series.some(s=>s.id===t.field));
+ entry.grid=option.grid;entry.twins=capitalBenchmarks.filter(t=>option.series.some(s=>s.id===t.field));entry.gaps=option.series.filter(s=>String(s.id).endsWith('-gap')).map(s=>s.id);
  entry.chart.setOption(option,{notMerge:true});
  const live=entry.el.closest('.capital-card')?.querySelector('.capital-live');if(live)live.textContent='';
  placeRecords(entry);syncEmpty(entry);
@@ -313,7 +328,8 @@ function focusSeries(entry,field){
  if(!entry.chart||entry.focus===field)return;
  entry.focus=field;
  entry.chart.setOption({series:[...kindSeries(entry.kind,entry.mode).map(s=>{const opacity=!field||s.field===field?1:.16;return {id:s.field,lineStyle:{opacity},markPoint:{itemStyle:{opacity},label:{opacity}}};}),
-  ...(entry.twins??[]).map(t=>({id:t.field,lineStyle:{opacity:!field||field===t.of||field===capitalBenchmarkToggle?.9:.16}}))]});
+  ...(entry.twins??[]).map(t=>({id:t.field,lineStyle:{opacity:!field||field===t.of||field===capitalBenchmarkToggle?.9:.16}})),
+  ...(entry.gaps??[]).map(id=>({id,lineStyle:{opacity:!field||id===`${field}-gap`?.8:.16}}))]});
 }
 function emphasize(button,on){
  const field=button?.dataset.capitalToggle;if(!field)return;
