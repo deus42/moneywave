@@ -53,7 +53,7 @@ B reduces the effect of a known lagging account; it cannot detect a missing stat
 
 ## BCI-05 — Largest payments
 
-Rank the three largest effective positive payments that actually contribute to the selected category/period's Budget actual. Exclude unresolved/excluded/historical estimates, own transfers/FX, other payers/deposits, refunds, cash-only and collection-only spending. Follow CSH-01 and existing collection inclusion without duplicating linked payments. «Підтверджена» means a persisted source/accepted correction with resolved amount/date/category, not an additional checkbox or proof of full monthly coverage.
+Rank the three largest effective positive payments that actually contribute to the selected category/period's Budget actual. Exclude unresolved/excluded/historical estimates, own transfers/FX, other payers/deposits, refunds, legacy cash-only and collection-only spending. Recorded cash expenses count since CSH-07 (2026-11-03). Follow existing collection inclusion without duplicating linked payments. «Підтверджена» means a persisted source/accepted correction with resolved amount/date/category, not an additional checkbox or proof of full monthly coverage.
 
 A split payment ranks by this category's parts, not the whole parent debit. Sum same-category parts of one parent into one payment; parent and children never contribute twice. Preserve constituent row IDs so the actual allocation and any BUD-06 finding remain explainable. Ties use newer date, then stable ID. «Решта оплат» sums remaining positive candidates, not category net minus top. Show an empty state if no candidates exist and disclose incomplete known-payment scope where appropriate.
 

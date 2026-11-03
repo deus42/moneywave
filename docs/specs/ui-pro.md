@@ -223,7 +223,7 @@ Status: step 1 for Cash words; step 5 for Cash composition and the words of repo
 **Cash:**
 - **Wallets:** a table with the currency tile, name, native balance (its basis in the title), EUR value and share. «Оновити залишок» replaces the bare «Залишок» button.
 - **Expenses card:**
-  - «поза бюджетом», «+ Витрата» and the headline;
+  - «+ Витрата» and the headline («поза бюджетом» removed by CSH-07, 2026-11-03);
   - the regular expense row;
   - the latest five as a table;
   - the footer «N записів · + Щомісячна · Усі».

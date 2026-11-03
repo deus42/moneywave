@@ -21,7 +21,8 @@ describe('COL-07 existing payment picker',()=>{
   expect(candidates(c,'SYNTHETIC bank','dates',[])).toHaveLength(4);
  });
  it('excludes manual, cash, split and unresolved records; pins linked worksheet evidence',()=>{
-  const extra=['user','cash','split','pending','excluded'].map(id=>({...rows[1],id:id==='cash'?'cash:synthetic':id,source:id==='user'?'user':'synthetic',splitParent:id==='split',unresolved:id==='pending',excluded:id==='excluded'}));
+  // A regular cash occurrence counts in the budget (CSH-07) but is still no linkable bank payment.
+  const extra=['user','cash','recurring','split','pending','excluded'].map(id=>({...rows[1],id:id==='cash'?'cash:synthetic':id==='recurring'?'cash-recurring:synthetic:2090-06':id,source:id==='user'?'user':'synthetic',splitParent:id==='split',unresolved:id==='pending',excluded:id==='excluded'}));
   expect(candidates(c,'','all',[],extra)).toHaveLength(4);
   expect(candidates({...c,payments:[{linkedRowId:'early'}]} as typeof c)[0].linkReason).toContain('джерело');
  });

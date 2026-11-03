@@ -10,7 +10,7 @@ This is an indication of an unusually large recorded payment, not proof of an er
 
 ## Inputs and financial invariants
 
-- Reuse effective budget rows, including corrections and conserved split parts. Recorded manual cash expenses/recurrences with `cash_only` scope are outside Budget and BUD-06 under the accepted [CSH-01 contract](cash-ledger.md#csh-01--cash-outside-the-budget); this supersedes the earlier manual-cash inclusion. Excluded parent rows never count twice.
+- Reuse effective budget rows, including corrections and conserved split parts. Recorded manual cash expenses and recurrences are budget rows and BUD-06 candidates again under [CSH-07](cash-ledger.md#csh-07--recorded-cash-in-the-budget) (2026-11-03), which supersedes the CSH-01 exclusion; a legacy `cash_only` row stays outside. Excluded parent rows never count twice.
 - Eligible rows are dated positive cashflow expenses, resolved, not excluded, not a split parent, not historical estimates, not trip-linked and not settlement payments. Negative refunds, FX/own transfers, deposits, payments by others, cash-only expenses and collection-only historical evidence are ineligible.
 - Preserve original EUR minor-unit amount. The signal compares positive payment amounts, not monthly aggregates or refund-adjusted category totals. Existing refunds and budgets retain their own semantics.
 - Selected-period bounds follow the shared calendar. Future rows after the server's current day are omitted.

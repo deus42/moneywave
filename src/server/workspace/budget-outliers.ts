@@ -27,7 +27,7 @@ function median(values:number[]):number {
 
 /** Read-only individual-payment signals. No monthly or category total participates in detection. */
 export function budgetOutliers(report:WorkspaceReport,state:WorkspaceState,range:{from:string;to:string},today:string):BudgetOutliers {
-  const rows=effectiveRows(report,state).filter(row=>eligible(row)&&row.date<=today);
+  const rows=effectiveRows(report,state,today).filter(row=>eligible(row)&&row.date<=today);
   // Completeness describes coverage; resolved individual payments remain comparison evidence.
   const complete=new Set(report.months.filter(m=>!m.partial&&!m.manualOnly&&m.unknown===0
     &&m.month+'-01'>=report.coverage.start&&monthEnd(m.month)<=report.coverage.end&&monthEnd(m.month)<today).map(m=>m.month));

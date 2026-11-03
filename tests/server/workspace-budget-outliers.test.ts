@@ -234,12 +234,12 @@ describe('individual budget outliers',()=>{
     expect(budgetOutliers(report,state,selected,today).items.map(r=>r.id)).toEqual(['split:synthetic-large:large']);
     expect(effectiveRows(report,state).filter(r=>!r.excluded&&r.date.startsWith('2091')).reduce((n,r)=>n+r.eur,0)).toBe(24800);
   });
-  it('keeps manual cash outside Budget while preserving stable ranking, identities and facts',()=>{
+  it('counts recorded cash in Budget (CSH-07), keeps a legacy cash-only row out and preserves stable ranking, identities and facts',()=>{
     const report=fixture(),state=initialState(report);
     state.cashExpenses=[{id:'synthetic-cash',accountId:'synthetic-cash-account',currency:'EUR',amountMinor:40000,eur:40000,date:'2091-01-10',category:'SYNTHETIC groceries',description:'SYNTHETIC market',rate:'1',rateSource:'identity',publicationDate:'2091-01-10'}];
-    report.rows.push(row('synthetic-tie-z','2091-01-10',40000),row('synthetic-tie-a','2091-01-10',40000));
+    report.rows.push(row('synthetic-tie-z','2091-01-10',40000),row('synthetic-tie-a','2091-01-10',40000),row('synthetic-legacy-cash','2091-01-10',40000,{reportingScope:'cash_only'}));
     const before=structuredClone({report,state});
-    expect(budgetOutliers(report,state,selected,today).items.map(r=>r.id)).toEqual(['synthetic-tie-a','synthetic-tie-z','synthetic-large']);
+    expect(budgetOutliers(report,state,selected,today).items.map(r=>r.id)).toEqual(['cash:synthetic-cash','synthetic-tie-a','synthetic-tie-z','synthetic-large']);
     expect({report,state}).toEqual(before);
   });
   it('does not use monthly spending growth or budget breaches as anomaly inputs',()=>{

@@ -21,7 +21,7 @@ const detail=(model:Model,selection:unknown,options:Record<string,unknown>={})=>
 const names:Record<string,string>={'Кафе':'Кафе та ресторани'};
 const row=(id:string,provider:string,group:string,eur:number,date='2090-03-10',extra:Record<string,unknown>={})=>({id,date,eur,group,description:`SYNTHETIC ${id}`,provider,source:'ledger',sourceRefs:[],excluded:false,unresolved:false,...extra});
 /** Every source kind: banks, a split, report rows paid in cash in two currencies, a collection payment, a refund-dominant pair and rows that are not spending.
-    Recorded cash expenses stay outside the budget and therefore outside the Sankey (CSH-01). */
+    A recorded cash expense counts in the budget and so joins the one «Готівка» source (CSH-07). */
 function fixture(){
  const report=reportSchema.parse({version:1,coverage:{start:'2090-01-01',end:'2090-12-31',generatedAt:'2091-01-01'},ledgerDigest:'synthetic',sources:[],collections:[],plan:{},
   months:[{month:'2090-03',income:500000,tax:0,bank:0,grossSpending:0,netSpending:0,partial:false},{month:'2090-04',income:0,tax:0,bank:0,grossSpending:1500,netSpending:0,partial:false}],
@@ -34,7 +34,7 @@ function fixture(){
  const state=stateSchema.parse({budgets:[],overrides:{},categoryNames:names,
   operationSplits:{s1:{currency:'EUR',note:'',parts:[{id:'a',name:'SYNTHETIC part A',amountMinor:6000,kind:'expense',category:'Продукти'},{id:'b',name:'SYNTHETIC part B',amountMinor:3000,kind:'expense',category:'Дім'},{id:'c',name:'SYNTHETIC part C',amountMinor:1000,kind:'unresolved',category:'Інше'}]}},
   collections:[{id:'purchase',kind:'purchase',name:'SYNTHETIC purchase',start:'2090-03-20',end:'2090-03-20',budget:null,rowIds:[],manualPayment:{date:'2090-03-20',eur:5000}}],
-  cashExpenses:[cash('recorded','EUR',70000,70000,'Кафе','2090-03-18')]});
+  cashExpenses:[cash('recorded','EUR',500,500,'Кафе','2090-03-18')]});
  return {report,state};
 }
 const periodView=()=>{const {report,state}=fixture();return summary(report,state,'2090','2091-01-01');};
@@ -45,10 +45,10 @@ describe('spending Sankey model',()=>{
   const view=periodView(),m=model();
   // paid − refunds is the budget total: the unallocated monthly refunds plus the Mono refund in Кафе.
   expect(m.netMinor).toBe(BigInt(view.net));expect(m.drawnMinor-m.refundMinor).toBe(BigInt(view.net));
-  expect(m.refundMinor).toBe(4000n);expect(m.drawnMinor).toBe(101900n);
+  expect(m.refundMinor).toBe(4000n);expect(m.drawnMinor).toBe(102400n);
   // Sources face the categories they pay: Erste pays only the top category, so it leads; ties keep the larger source first.
-  expect(m.sources.map(s=>[s.id,s.label,s.minor])).toEqual([['erste','Erste',50000n],['privatbank','Приват',15000n],['monobank','monobank',17000n],['wise','Wise',7000n],['revolut','Revolut',4000n],['cash','Готівка',3000n],['zen','ZEN',900n],['manual','Ручна оплата',5000n]]);
-  expect(m.categories.map(c=>[c.id,c.label,c.minor,c.refundMinor])).toEqual([['Житло','Житло',50000n,0n],['Продукти','Продукти',27000n,0n],['Подорожі','Подорожі',11000n,0n],['Кафе','Кафе та ресторани',5900n,2500n],['Покупки, техніка, одяг, подарунки, дім','Покупки, техніка, одяг, подарунки, дім',5000n,0n],['Дім','Дім',3000n,0n]]);
+  expect(m.sources.map(s=>[s.id,s.label,s.minor])).toEqual([['erste','Erste',50000n],['privatbank','Приват',15000n],['monobank','monobank',17000n],['wise','Wise',7000n],['revolut','Revolut',4000n],['cash','Готівка',3500n],['zen','ZEN',900n],['manual','Ручна оплата',5000n]]);
+  expect(m.categories.map(c=>[c.id,c.label,c.minor,c.refundMinor])).toEqual([['Житло','Житло',50000n,0n],['Продукти','Продукти',27000n,0n],['Подорожі','Подорожі',11000n,0n],['Кафе','Кафе та ресторани',6400n,2500n],['Покупки, техніка, одяг, подарунки, дім','Покупки, техніка, одяг, подарунки, дім',5000n,0n],['Дім','Дім',3000n,0n]]);
   // A category equals its budget line once its own refunds are subtracted.
   const actual=(category:string)=>view.categories.find(c=>c.category===category)!.actual;
   for(const c of m.categories)expect(c.minor-c.refundMinor).toBe(BigInt(actual(c.id)));
@@ -69,8 +69,9 @@ describe('spending Sankey model',()=>{
  });
  it('keeps excluded, trip-only, split parents and unresolved parts out, and merges every cash currency',()=>{
   const m=model(),ids=[...m.rows.keys()];
-  for(const id of ['x1','t1','s1','split:s1:c','cash:recorded'])expect(ids).not.toContain(id);
-  expect(ids).toEqual(expect.arrayContaining(['split:s1:a','split:s1:b','cash:c1','cash:c2','user:purchase']));
+  for(const id of ['x1','t1','s1','split:s1:c'])expect(ids).not.toContain(id);
+  expect(ids).toEqual(expect.arrayContaining(['split:s1:a','split:s1:b','cash:c1','cash:c2','cash:recorded','user:purchase']));
+  expect(m.links.find(l=>l.source==='cash'&&l.category==='Кафе')!.rowIds).toEqual(['cash:c1','cash:recorded']);
   expect(m.links.find(l=>l.source==='cash'&&l.category==='Продукти')!.rowIds).toEqual(['cash:c2']);
   expect(m.links.find(l=>l.source==='monobank'&&l.category==='Продукти')!.rowIds).toEqual(['m1','split:s1:a']);
   const other=flow([row('a','cash','X',100),row('b','Готівка USD','X',200),row('c','SYNTHETIC-BANK','X',500)]);
@@ -94,7 +95,7 @@ describe('spending Sankey graph',()=>{
   expect(mono.value).toBe(140);expect(mono.lineStyle.color).toBe(s.data.find(n=>n.name==='s:monobank')!.itemStyle.color);
   expect(new Set(m.sources.map(x=>x.color)).size).toBe(m.sources.length);
   expect(s.data.find(n=>n.name==='s:erste')!.label.formatter).toBe('{n|Erste}  {v|€500}');
-  expect(s.data.find(n=>n.name==='c:Кафе')!.label.formatter).toBe('{n|Кафе та ресторани}  {v|€59}');
+  expect(s.data.find(n=>n.name==='c:Кафе')!.label.formatter).toBe('{n|Кафе та ресторани}  {v|€64}');
   expect(s.data.find(n=>n.name==='c:Кафе')!.label.position).toBe('right');
  });
  it('fits the width, stays horizontal on phones and grows with the categories',()=>{
@@ -120,7 +121,7 @@ describe('spending Sankey graph',()=>{
   expect(o.tooltip.formatter({dataType:'edge',data:s.links.find(l=>l.key===key)})).toBe('monobank → Продукти\n140,00 EUR\n2 операції\nНатисни — операції');
   expect(o.tooltip.formatter({dataType:'node',data:s.data.find(n=>n.name==='c:Продукти')})).toBe('Продукти\n270,00 EUR\n4 операції\nНатисни — операції');
   // A category names its own refunds beside its payments.
-  expect(o.tooltip.formatter({dataType:'node',data:s.data.find(n=>n.name==='c:Кафе')})).toBe('Кафе та ресторани\n59,00 EUR\n3 операції\nПовернення −25,00 EUR\nНатисни — операції');
+  expect(o.tooltip.formatter({dataType:'node',data:s.data.find(n=>n.name==='c:Кафе')})).toBe('Кафе та ресторани\n64,00 EUR\n4 операції\nПовернення −25,00 EUR\nНатисни — операції');
   const odd=option(flow([row('a','monobank','{n|x}',100)])).series[0]!;
   expect(odd.data.find(n=>n.kind==='category')!.label.formatter).toBe('{n|nx}  {v|€1}');
  });
@@ -147,7 +148,7 @@ describe('spending Sankey card section and details',()=>{
   const html=invoke('renderSpendingFlow(model)',{model:model()}) as string;
   expect(html).toContain('<section class="wv-flow wv-spending" data-spending-flow aria-labelledby="wave-title-spending">');
   expect(html).toContain('<h3 id="wave-title-spending" class="wv-flow-title">Витрати за категоріями</h3>');
-  expect(html).toContain(`<dl class="wv-figures"><div><dt>Сплачено</dt><dd data-private>€${(1019).toLocaleString('uk-UA')}</dd></div><div class="wv-refunds"><dt>Повернення</dt><dd data-private>−€40</dd></div><div><dt>Витрати</dt><dd data-private>€979</dd></div></dl>`);
+  expect(html).toContain(`<dl class="wv-figures"><div><dt>Сплачено</dt><dd data-private>€${(1024).toLocaleString('uk-UA')}</dd></div><div class="wv-refunds"><dt>Повернення</dt><dd data-private>−€40</dd></div><div><dt>Витрати</dt><dd data-private>€984</dd></div></dl>`);
   expect(invoke('renderSpendingFlow(flow)',{flow:flow([row('a','monobank','X',100)])})).toContain('<dl class="wv-figures"><div><dt>Витрати</dt><dd data-private>€1</dd></div></dl>');
   expect(html).toContain('<button type="button" data-spend-select="source" data-spend-id="erste">Операції: Erste</button>');
   expect(html).toContain('<button type="button" data-spend-select="category" data-spend-id="Кафе">Операції: Кафе та ресторани</button>');
@@ -172,8 +173,8 @@ describe('spending Sankey card section and details',()=>{
   expect(detail(m,{kind:'category',id:'Missing'})).toBeNull();expect(detail(m,null)).toBeNull();
   // A category also lists its refunds, received on any bank, so it reconciles with its budget line.
   const cafe=detail(m,{kind:'category',id:'Кафе'})!;
-  expect([...cafe.html.matchAll(/data-row="([^"]+)"/gu)].map(x=>x[1])).toEqual(['m2','cash:c1','p2','z1']);
-  expect(cafe.html).toContain('<p class="wv-spend-total">4 операції · <b data-private>€59,00</b> · повернення <b data-private class="green">−€25,00</b></p>');
+  expect([...cafe.html.matchAll(/data-row="([^"]+)"/gu)].map(x=>x[1])).toEqual(['m2','cash:recorded','cash:c1','p2','z1']);
+  expect(cafe.html).toContain('<p class="wv-spend-total">5 операцій · <b data-private>€64,00</b> · повернення <b data-private class="green">−€25,00</b></p>');
   expect(cafe.html).toContain('<span>SYNTHETIC m2<em>monobank</em></span><b data-private class="green">−€25,00</b>');
   expect(detail(m,{kind:'source',id:'monobank'})!.html).not.toContain('data-row="m2"');
  });

@@ -317,7 +317,8 @@ function totals(c) {
 }
 const tripTypes={transport:'Транспорт',lodging:'Проживання',food:'Їжа й ресторани',shopping:'Покупки й подарунки',activities:'Активності',settlement:'Розрахунки з друзями',other:'Інше'};
 const paymentDate=v=>v?.length===7?`${fullMonths[Number(v.slice(5))-1]} ${v.slice(0,4)}`:date(v);
-// Recorded cash (`cash_only`) stays outside the budget and spending totals (CSH-01).
+// Recorded cash counts in the budget like any expense (CSH-07); only a legacy `cash_only` row stays outside.
+const recordedCash=r=>r.source==='manual_cash_expense'||r.source==='manual_cash_recurring';
 const cashflowRow=r=>!r.excluded&&r.reportingScope!=='trip_only'&&r.reportingScope!=='purchase_only'&&r.reportingScope!=='cash_only';
 function tripDetails(c,editable=true) {
  const t=totals(c),own=t.rows.slice().sort((a,b)=>a.date.localeCompare(b.date));
@@ -830,14 +831,14 @@ function rowTags(r,flagged){
 const rowTone=r=>rowOperationType(r)==='expense'?categoryIdentity(categoryName(r.group),r.group).tone:'gray';
 function rowTile(r){return rowOperationType(r)==='expense'?categoryTile(categoryName(r.group),r.group,'tx-tile is-small'):`<span class="mw-cat mw-tone-gray tx-tile is-small" aria-hidden="true">${iconSvg(['cash_fx','fx'].includes(rowOperationType(r))?'repeat':'send')}</span>`;}
 function transactionList(rows,outliers=[]){
- const flagged=new Set(outliers.map(o=>o.id)),counted=r=>cashflowRow(r)||transactionStatus==='cash'&&r.reportingScope==='cash_only';
+ const flagged=new Set(outliers.map(o=>o.id)),counted=cashflowRow;
  const days=[];
  for(const r of rows){const key=r.date.slice(0,10),day=days.at(-1);if(day?.key===key)day.rows.push(r);else days.push({key,rows:[r]});}
  const row=r=>{
   const native=r.currency&&r.currency!=='EUR'?nativeAmount(r):'',name=displayName(r),tags=rowTags(r,flagged),account=accountLabel(r);
   // UIP-05: one line — icon, name with its notes, account, tags, category and the amount with the native one before it.
   const notes=[r.trip?`<span class="mw-tag" title="Поїздка: ${esc(r.trip)}">${esc(r.trip)}</span>`:'',r.splitParentId?'<span class="mw-tag">частина переказу</span>':'',r.excluded?'<span class="mw-tag">поза витратами</span>':'',r.reportingScope==='purchase_only'?'<span class="mw-tag" title="Історична оплата, поза звітом">історична</span>':''].join('');
-  return `<li class="tx-row${counted(r)?'':' is-excluded'}">${rowTile(r)}<button type="button" class="tx-main" data-row="${esc(r.id)}"><span class="tx-name">${esc(name)}</span>${notes}<span class="tx-meta"${r.reportingScope==='cash_only'?' title="Готівка — поза бюджетом"':''}>${esc(account)}</span></button>${tags?`<div class="tx-links">${tags}</div>`:''}${category?'':`<button type="button" class="tx-cat mw-tone-${rowTone(r)}" data-row="${esc(r.id)}" aria-label="Змінити категорію: ${esc(name)}"><span class="tx-cat-acc">${esc(account)} · </span><i aria-hidden="true"></i><span class="tx-cat-label" title="${esc(rowCategoryLabel(r))}">${esc(rowCategoryLabel(r))}</span></button>`}<span class="tx-amount${r.eur<0?' green':''}">${native?`<small>${esc(native)}</small>`:''}<b>${euro(r.eur,2)}</b></span></li>`;
+  return `<li class="tx-row${counted(r)?'':' is-excluded'}">${rowTile(r)}<button type="button" class="tx-main" data-row="${esc(r.id)}"><span class="tx-name">${esc(name)}</span>${notes}<span class="tx-meta">${esc(account)}</span></button>${tags?`<div class="tx-links">${tags}</div>`:''}${category?'':`<button type="button" class="tx-cat mw-tone-${rowTone(r)}" data-row="${esc(r.id)}" aria-label="Змінити категорію: ${esc(name)}"><span class="tx-cat-acc">${esc(account)} · </span><i aria-hidden="true"></i><span class="tx-cat-label" title="${esc(rowCategoryLabel(r))}">${esc(rowCategoryLabel(r))}</span></button>`}<span class="tx-amount${r.eur<0?' green':''}">${native?`<small>${esc(native)}</small>`:''}<b>${euro(r.eur,2)}</b></span></li>`;
  };
  // A day's total shows only when the day has two or more counted rows; one row would repeat its own amount.
  return `<div class="tx-list${category?' no-cat':''}">${days.map(day=>{const shown=day.rows.filter(counted);return `<section class="tx-day"><div class="tx-day-head"><span>${esc(transactionDayLabel(day.key))}</span><span>${shown.length>1?euro(shown.reduce((sum,r)=>sum+r.eur,0),2):''}</span></div><ul>${day.rows.map(row).join('')}</ul></section>`;}).join('')}</div>`;
@@ -882,10 +883,10 @@ function transactionAside(){
 }
 function transactions() {
  const providers=[...new Set(allRows().filter(r=>!r.splitParent&&r.reportingScope!=='trip_only').map(r=>r.provider))].sort((a,b)=>prettyProvider(a).localeCompare(prettyProvider(b),'uk-UA'));
- const rows=allRows().filter(r=>!r.splitParent&&r.reportingScope!=='trip_only'&&inPeriod(r.date)&&(!transactionProvider||r.provider===transactionProvider)&&(!category||r.group===category)&&(transactionStatus==='all'||(transactionStatus==='expenses'?!r.excluded:transactionStatus==='review'?r.unresolved&&r.excluded&&rowOperationType(r)==='excluded':transactionStatus==='spending'?!r.excluded&&r.eur>=0:transactionStatus==='cash'?r.reportingScope==='cash_only':transactionStatus==='refunds'?!r.excluded&&r.eur<0:transactionStatus==='cash_fx'?rowOperationType(r)==='cash_fx':r.excluded))&&`${r.description} ${displayName(r)} ${bankText(r)??''} ${r.splitParentId?workspace.report.rows.find(p=>p.id===r.splitParentId)?.description??'':''} ${r.provider} ${prettyProvider(r.provider)} ${r.date}`.toLocaleLowerCase('uk-UA').includes(query.toLocaleLowerCase('uk-UA'))).sort((a,b)=>b.date.localeCompare(a.date));
+ const rows=allRows().filter(r=>!r.splitParent&&r.reportingScope!=='trip_only'&&inPeriod(r.date)&&(!transactionProvider||r.provider===transactionProvider)&&(!category||r.group===category)&&(transactionStatus==='all'||(transactionStatus==='expenses'?!r.excluded:transactionStatus==='review'?r.unresolved&&r.excluded&&rowOperationType(r)==='excluded':transactionStatus==='spending'?!r.excluded&&r.eur>=0:transactionStatus==='cash'?recordedCash(r):transactionStatus==='refunds'?!r.excluded&&r.eur<0:transactionStatus==='cash_fx'?rowOperationType(r)==='cash_fx':r.excluded))&&`${r.description} ${displayName(r)} ${bankText(r)??''} ${r.splitParentId?workspace.report.rows.find(p=>p.id===r.splitParentId)?.description??'':''} ${r.provider} ${prettyProvider(r.provider)} ${r.date}`.toLocaleLowerCase('uk-UA').includes(query.toLocaleLowerCase('uk-UA'))).sort((a,b)=>b.date.localeCompare(a.date));
  const filtered=category||query||transactionProvider||transactionStatus!=='all';
  const refunds=!category&&!query&&!transactionProvider&&['all','expenses'].includes(transactionStatus)?view.refunds:0;
- // The cash filter totals its own rows, which stay outside spending (CSH-01).
+ // The cash filter totals exactly its own rows (CSH-07).
  const cashOnly=transactionStatus==='cash',total=cashOnly?rows.reduce((n,r)=>n+r.eur,0):rows.filter(cashflowRow).reduce((n,r)=>n+r.eur,0)-refunds;
  const totalLabel=cashOnly?'Витрати готівкою':category||query||transactionProvider?'Сума вибірки':['all','expenses'].includes(transactionStatus)?'Витрати':'Сума вибірки';
  // Inside a category the unfiltered selection equals the card's «Витрачено»; its amount shows only once filters narrow it.
@@ -903,7 +904,7 @@ const cashMonthLower=value=>cashMonth(value).toLocaleLowerCase('uk');
 function cashShift(month,delta){const n=Number(month.slice(0,4))*12+Number(month.slice(5,7))-1+delta;return `${String(Math.floor(n/12)).padStart(4,'0')}-${String(n%12+1).padStart(2,'0')}`;}
 /** The latest month that has ended; on a month's last day that month itself. */
 function lastClosedMonth(today){const month=today.slice(0,7),end=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).toISOString().slice(0,10);return today===end?month:cashShift(month,-1);}
-// Готівка (owner, 2026-10-05, CSH-05): the month-end balance is the truth; recorded cash stays outside the budget.
+// Готівка (owner, 2026-10-05, CSH-05): the month-end balance is the truth; recorded cash also counts in the budget (CSH-07).
 // Three overview-style cards; the history chart shows one currency's balances and each month's flow.
 let cashCurrency='';
 const cashTones=['k-b0','k-b2','k-b4','k-b1','k-b3','k-b5'],cashOrder=['EUR','USD','UAH'],cashSigns={EUR:'€',USD:'$',UAH:'₴',GBP:'£',PLN:'zł'};
@@ -940,7 +941,7 @@ function cash(){
  const behind=positions.filter(p=>p.precision==='month'&&p.observedAt&&p.observedAt<closed&&p.status!=='conflict'&&p.accountId);
  const missing=behind.map(p=>`<button type="button" class="link cash-missing" data-action="cashBalance" data-cash-account="${esc(p.accountId)}" data-cash-period="${closed}">Залишок за ${esc(cashMonthLower(closed))}${behind.length>1?` · ${esc(p.currency)}`:''} не внесено</button>`).join('');
  const wallet=`<section class="ov-card cash-card" aria-labelledby="cash-now-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="cash-now-title">Готівка</h2><span>на ${date(today)}</span></div>${positions.length?'<button type="button" class="button outline cash-new" data-action="cashBalance">Оновити залишок</button>':''}</div><div class="cash-hero"><strong data-private>${hero(known.length?euro(total):'—')}</strong>${known.length&&positions.some(p=>p.reportMinor===null&&p.nativeMinor!=='0')?'<small>частина без оцінки</small>':''}</div>${positions.length?`${stack}<div class="cash-wallets">${wallets}</div>${missing?`<div class="cash-missing-list">${missing}</div>`:''}`:'<p class="empty-inline">Готівкових рахунків ще немає.</p>'}</section>`;
- const outflows=allRows().filter(r=>r.reportingScope==='cash_only'&&inPeriod(r.date));
+ const outflows=allRows().filter(r=>recordedCash(r)&&inPeriod(r.date));
  const oneOff=outflows.filter(r=>r.source==='manual_cash_expense').sort((a,b)=>b.date.localeCompare(a.date));
  const year=today.slice(0,4),day=v=>v.slice(0,4)===year?date(v).replace(/ \d{4}$/u,''):date(v);
  const from=view.range.from.slice(0,7),to=view.range.to.slice(0,7);
@@ -949,7 +950,7 @@ function cash(){
   return `<button type="button" class="cash-regular-row" data-cash-recurring="${esc(r.id)}">${rowTile({group:r.category,operationType:'expense'})}<span class="cash-recent-name">${esc(r.description||categoryName(r.category))}<small><span data-private>${esc(cashAmount(String(r.amountMinor),r.currency))}</span> щомісяця з ${date(r.startDate.slice(0,7))}${r.endMonth?` до ${date(r.endMonth)}`:''}</small></span><span class="cash-recent-value"><strong>${euro(sum,2)}</strong></span></button>`;
  }).join('');
  const recent=oneOff.slice(0,5).map(r=>`<button type="button" class="cash-recent-row" data-row="${esc(r.id)}"><span class="cash-recent-date">${day(r.date)}</span>${rowTile(r)}<span class="cash-recent-name">${esc(r.description)}${r.description===rowCategoryLabel(r)?'':`<small>${esc(rowCategoryLabel(r))}</small>`}</span><span class="cash-recent-value"><strong>${euro(r.eur,2)}</strong>${r.currency&&r.currency!=='EUR'&&r.nativeMinor!=null?`<small data-private>${esc(cashAmount(String(r.nativeMinor).replace(/^-/u,''),r.currency))}</small>`:''}</span></button>`).join('');
- const spending=`<section class="ov-card cash-card" aria-labelledby="cash-spent-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="cash-spent-title">Витрати готівкою</h2><span>поза бюджетом</span></div><button type="button" class="button cash-new" data-action="newExpense">+ Витрата</button></div><div class="cash-hero"><strong data-private>${hero(euro(outflows.reduce((sum,r)=>sum+r.eur,0)))}</strong></div>${regular?`<div class="cash-regular"><h3>Щомісяця</h3>${regular}</div>`:''}${recent?`<div class="cash-recent">${recent}</div>`:''}${!outflows.length&&!regular?'<p class="empty-inline">За цей період витрат готівкою немає.</p>':''}<div class="cash-foot"><span>${outflows.length?`${outflows.length} ${recordsWord(outflows.length)}`:''}</span><button type="button" class="link" data-action="newRecurring">+ Щомісячна</button>${outflows.length?'<button type="button" class="link" data-action="cashOperations">Усі</button>':''}</div></section>`;
+ const spending=`<section class="ov-card cash-card" aria-labelledby="cash-spent-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="cash-spent-title">Витрати готівкою</h2></div><button type="button" class="button cash-new" data-action="newExpense">+ Витрата</button></div><div class="cash-hero"><strong data-private>${hero(euro(outflows.reduce((sum,r)=>sum+r.eur,0)))}</strong></div>${regular?`<div class="cash-regular"><h3>Щомісяця</h3>${regular}</div>`:''}${recent?`<div class="cash-recent">${recent}</div>`:''}${!outflows.length&&!regular?'<p class="empty-inline">За цей період витрат готівкою немає.</p>':''}<div class="cash-foot"><span>${outflows.length?`${outflows.length} ${recordsWord(outflows.length)}`:''}</span><button type="button" class="link" data-action="newRecurring">+ Щомісячна</button>${outflows.length?'<button type="button" class="link" data-action="cashOperations">Усі</button>':''}</div></section>`;
  const trend=cashTrend(),conflicts=[...new Set(trend.observations.filter(r=>r.currency===trend.currency&&r.conflicting).map(r=>r.period))].sort();
  const purchases=allRows().filter(r=>rowOperationType(r)==='cash_fx'&&inPeriod(r.date)).length;
  const switcher=trend.currencies.length>1?`<div class="capital-modes cash-switch" role="group" aria-label="Валюта графіка">${trend.currencies.map(c=>`<button type="button" data-cash-currency="${esc(c.currency)}" aria-pressed="${c.currency===trend.currency}">${esc(c.currency)}</button>`).join('')}</div>`:'';
@@ -1135,7 +1136,7 @@ async function saveCashBalance(form,data){
  const minor=toCents(text);if(!Number.isSafeInteger(minor)||minor<0||minor>1e12)throw new Error('AMOUNT_INVALID');
  await changeCashLedger(form,{action:'cashBalance',mode:form.dataset.mode,balance:{id:form.dataset.id,accountId:data.get('balanceAccount'),period:data.get('balanceMonth'),amountMinor:String(minor)}},'Залишок збережено');
 }
-/** Regular cash expense (CSH-02): EUR cash, monthly from the first payment, outside the budget. */
+/** Regular cash expense (CSH-02): EUR cash, monthly from the first payment, counted in the budget (CSH-07). */
 function cashRecurringEdit(id=null){
  const existing=(workspace.state.cashRecurring??[]).find(r=>r.id===id);
  if(id&&!existing){open('Щомісячну витрату видалено','<button class="chip" data-action="close">Назад</button>');return;}
@@ -1368,7 +1369,7 @@ function collectionLinkCandidates(rows,collections,c,selected,search,scope){
  const domain=other=>other.id!==c.id&&(other.kind==='purchase')===(c.kind==='purchase');
  const occupied=new Map(collections.filter(domain).flatMap(other=>other.rowIds.map(id=>[id,other.name])));
  const pinned=new Set((c.payments??[]).flatMap(p=>p.linkedRowId?[p.linkedRowId]:[]));
- return rows.filter(r=>r.source!=='user'&&r.reportingScope!=='cash_only'&&!r.id.startsWith('cash:')&&!r.splitParent&&!r.splitParentId&&(selected.has(r.id)||!r.excluded&&!r.unresolved&&r.eur!==0&&(q?`${r.description} ${r.date} ${r.provider} ${prettyProvider(r.provider)}`.toLocaleLowerCase('uk-UA').includes(q):scope==='all'||r.date>=c.start&&r.date<=c.end)))
+ return rows.filter(r=>r.source!=='user'&&!/^cash(-recurring)?:/u.test(r.id)&&!r.splitParent&&!r.splitParentId&&(selected.has(r.id)||!r.excluded&&!r.unresolved&&r.eur!==0&&(q?`${r.description} ${r.date} ${r.provider} ${prettyProvider(r.provider)}`.toLocaleLowerCase('uk-UA').includes(q):scope==='all'||r.date>=c.start&&r.date<=c.end)))
  .sort((a,b)=>Number(selected.has(b.id))-Number(selected.has(a.id))||b.date.localeCompare(a.date))
  .map(r=>({...r,linkReason:pinned.has(r.id)?'пов’язане джерело з таблиці':occupied.has(r.id)?`уже в «${occupied.get(r.id)}»`:c.manualPayment&&r.eur>0&&!selected.has(r.id)?'спочатку прибери дубль ручної оплати':''}));
 }

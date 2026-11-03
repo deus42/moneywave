@@ -452,3 +452,9 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Decision:** a «Перерахувати звіт» button on the Виписки page runs the existing report refresh ([RRF-07](specs/report-refresh.md)): rehearsal on a verified backup copy, then a verified backup and the live run with readback. It changes OPS-02 only in who may start the refresh; imports, page reads, schedules and deploys still never start it. The operator command uses the same job.
 - **Architecture:** the macOS host runs the job on its own connection; the container asks through one allow-listed attach-channel operation (`reportRefresh`) without SQL or parameters, and the key never enters it. The only external requests are the public ECB/NBU rates RRF-02 already uses; Codex categorization stays off. Exclusive with uploads, provider jobs, the NEAR refresh and workspace writes. Success clears the stale state in place, so no container restart is needed.
 - **Boundary:** no schema migration, schedule, new provider or new data flow. Existing report rows, untouched months and owner edits stay as RRF-04/05 require.
+
+## MW-057: Recorded cash expenses count in the budget
+
+- **Authorization:** owner correction of 2026-11-03: «треба включити витрати готівкою в бюждет … коли є витрата і я вношу мануально то треба враховувати в бюджеті».
+- **Decision:** [CSH-07](specs/cash-ledger.md#csh-07--recorded-cash-in-the-budget). One-off cash expenses and regular cash occurrences are ordinary budget rows in their category and month: summary, income remainder, comparisons, budget years, unusual expenses, category evidence and the spending Sankey count them. This supersedes the budget exclusion of MW-051/CSH-01. The cash balance still carries each expense once.
+- **Boundary:** a read-time projection of existing overlay facts. No migration, stored-row rewrite, import or provider. The «без запису» remainder, withdrawals, deposits and balance entries never become spending.

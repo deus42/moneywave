@@ -94,12 +94,12 @@ describe('cash page',()=>{
  const declaration=(name:string)=>app.split('\n').find(line=>line.startsWith(`const ${name} =`)||line.startsWith(`const ${name}=`))!;
  const section=app.slice(app.indexOf('function cashMonth('),app.indexOf('function categoryKeys('));
  // The chart module keeps its own helpers; only the functions the page uses are shared with it.
- const code=`const {cashAmount,cashPoints,presentParts}=(()=>{${chartSource}\nreturn {cashAmount,cashPoints,presentParts};})();\n`+['esc','euro','shortMonths','date','fullMonths','rowOperationType','infoIcon','infoTip'].map(declaration).join('\n')+'\n'+section+'\ncash()';
+ const code=`const {cashAmount,cashPoints,presentParts}=(()=>{${chartSource}\nreturn {cashAmount,cashPoints,presentParts};})();\n`+['esc','euro','shortMonths','date','fullMonths','rowOperationType','infoIcon','infoTip','recordedCash'].map(declaration).join('\n')+'\n'+section+'\ncash()';
  type Position={type:string;accountId:string;currency:string;nativeMinor:string|null;reportMinor:string|null;precision:string;observedAt:string|null;status:string;manualEvidence?:{amountMinor:string|null;origin?:string}|null};
  const position=(currency:string,nativeMinor:string|null,reportMinor:string|null,extra:Partial<Position>={}):Position=>({type:'cash',accountId:`synthetic-${currency.toLowerCase()}`,currency,nativeMinor,reportMinor,precision:'month',observedAt:'2090-08',status:'known',manualEvidence:{amountMinor:nativeMinor},...extra});
  const expense=(n:number,date:string,currency='EUR')=>({id:`cash:synthetic-${n}`,date,eur:1000+n,nativeMinor:String(-(1000+n)*(currency==='EUR'?1:40)),currency,group:'SYNTHETIC група',description:n%2?`SYNTHETIC витрата ${n}`:'SYNTHETIC група',
-  source:'manual_cash_expense',reportingScope:'cash_only',operationType:'expense'});
- const occurrence=(month:string)=>({id:`cash-recurring:synthetic-gym:${month}`,date:`${month}-03`,eur:4000,group:'SYNTHETIC спорт',description:'SYNTHETIC зал',source:'manual_cash_recurring',reportingScope:'cash_only',operationType:'expense'});
+  source:'manual_cash_expense',reportingScope:'cashflow',operationType:'expense'});
+ const occurrence=(month:string)=>({id:`cash-recurring:synthetic-gym:${month}`,date:`${month}-03`,eur:4000,group:'SYNTHETIC спорт',description:'SYNTHETIC зал',source:'manual_cash_recurring',reportingScope:'cashflow',operationType:'expense'});
  const gym={id:'synthetic-gym',accountId:'synthetic-eur',currency:'EUR',amountMinor:4000,category:'SYNTHETIC спорт',description:'SYNTHETIC зал',startDate:'2090-08-03',endMonth:null};
  function render({positions=[position('EUR','267096','267100',{manualEvidence:{amountMinor:'271096'}}),position('USD','58734','50500'),position('UAH','468848','9800')] as Position[],
   rows=[1,2,3,4,5,6,7].map(n=>expense(n,`2090-09-${String(n).padStart(2,'0')}`,n===7?'UAH':'EUR')) as object[],recurring=[] as object[],
@@ -151,9 +151,10 @@ describe('cash page',()=>{
   expect(wallets(render({positions:[position('EUR','267096','267100'),position('USD','0','0',{precision:'day'}),position('UAH','0','0',{status:'conflict'})]}))).toEqual(['k-b0','k-b4']);
   expect(wallets(render({positions:[position('EUR','0','0'),position('USD','0','0')]}))).toEqual(['k-b0','k-b2']);
  });
- it('totals one-off and regular cash outside the budget, lists the regular ones and the latest five one-off expenses',()=>{
+ it('totals one-off and regular cash, now counted in the budget, lists the regular ones and the latest five one-off expenses',()=>{
   const html=render({rows:[...[1,2,3,4,5,6,7].map(n=>expense(n,`2090-09-${String(n).padStart(2,'0')}`,n===7?'UAH':'EUR')),occurrence('2090-08'),occurrence('2090-09')],recurring:[gym,{...gym,id:'synthetic-old',startDate:'2089-01-01',endMonth:'2089-12'}]});
-  expect(html).toContain('<h2 id="cash-spent-title">Витрати готівкою</h2><span>поза бюджетом</span>');
+  // CSH-07: recorded cash counts in the budget, so the card no longer says «поза бюджетом».
+  expect(html).toContain('<h2 id="cash-spent-title">Витрати готівкою</h2></div>');expect(html).not.toContain('поза бюджетом');
   expect(html).toContain('<strong data-private><span class="ov-currency">€</span>150</strong>');
   expect(html).toContain('<div class="cash-regular"><h3>Щомісяця</h3><button type="button" class="cash-regular-row" data-cash-recurring="synthetic-gym">');
   expect(html).toContain('SYNTHETIC зал<small><span data-private>40,00 €</span> щомісяця з сер 2090</small></span><span class="cash-recent-value"><strong>€80,00</strong>');

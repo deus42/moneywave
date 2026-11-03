@@ -52,14 +52,15 @@ describe('cash ledger mutations (synthetic only)',()=>{
  afterEach(async()=>{await db.close();await rm(root,{recursive:true,force:true});});
  const eur=async(asOf=today)=>{const w=await store.read();return (await centers.capital(asOf,'EUR',undefined,cashFacts(w.state,today))).positions.find(p=>p.id==='synthetic-cash-eur')!;};
 
- it('deducts a regular expense from cash every month, outside the budget, without touching evidence',async()=>{
+ it('deducts a regular expense from cash every month and counts each occurrence in the budget, without touching evidence',async()=>{
   const fingerprint=await ledgerFingerprint(db);
   await store.mutate(recurring());
   const w=await store.read(),rows=effectiveRows(w.report,w.state,today);
   expect(rows.filter(r=>r.source==='manual_cash_recurring').map(r=>[r.id,r.date,r.eur,r.reportingScope,r.provider])).toEqual([
-   ['cash-recurring:synthetic-gym:2090-01','2090-01-31',4000,'cash_only','Готівка EUR'],['cash-recurring:synthetic-gym:2090-02','2090-02-28',4000,'cash_only','Готівка EUR']]);
-  const view=summary(w.report,w.state,'2090');
-  expect(view.net).toBe(2000);expect(view.categories.find(c=>c.category==='Кава')?.actual).toBe(2000);
+   ['cash-recurring:synthetic-gym:2090-01','2090-01-31',4000,'cashflow','Готівка EUR'],['cash-recurring:synthetic-gym:2090-02','2090-02-28',4000,'cashflow','Готівка EUR']]);
+  const view=summary(w.report,w.state,'2090',today);
+  // CSH-07: both occurrences count once in their category besides the report's own row.
+  expect(view.net).toBe(10000);expect(view.categories.find(c=>c.category==='Кава')?.actual).toBe(10000);
   expect(budgetOutliers(w.report,w.state,{from:'2090-01-01',to:'2090-12-31'},today).items.some(i=>i.id.startsWith('cash'))).toBe(false);
   expect((await eur()).nativeMinor).toBe('2000');expect((await eur('2090-01-30')).nativeMinor).toBe('10000');
   expect(await ledgerFingerprint(db)).toBe(fingerprint);

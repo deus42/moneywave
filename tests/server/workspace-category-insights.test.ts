@@ -33,7 +33,8 @@ describe('category financial projection (BCI-02/04/05)',()=>{
     expect(result.months[0]).toMatchObject({month:'2026-05',actual:null,status:'missing',plan:null});
     expect(result.months[1]).toMatchObject({actual:0,status:'complete',plan:null});
     expect(result.months[2]).toMatchObject({actual:0,plan:0});
-    expect(result.months[4]).toMatchObject({actual:1500,plan:2200});
+    // CSH-07: the recorded cash expense counts in September's actual like any payment.
+    expect(result.months[4]).toMatchObject({actual:1500+9999,plan:2200});
     expect(result.months[5]).toMatchObject({actual:8000,plan:2200,excess:5800,status:'partial'});
     expect({report,state}).toEqual(before);
   });
