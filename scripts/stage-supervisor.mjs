@@ -79,7 +79,7 @@ export async function supervise(config){
         transaction:async operation=>{await new Promise((resolve,reject)=>raw.exec('BEGIN IMMEDIATE',error=>error?reject(error):resolve()));try{const result=await operation();await new Promise((resolve,reject)=>raw.exec('COMMIT',error=>error?reject(error):resolve()));return result;}catch(error){await new Promise(resolve=>raw.exec('ROLLBACK',resolve));throw error;}}
       });
       const hostDatabase=wrapper(db,join(config.dataRoot,'moneywave.db'));
-      let processing=null,progress=null,hostTransaction=false;
+      let processing=null,progress=null,hostTransaction=false,nearRefresh=null;
       const processor=()=>import(join(dirname(fileURLToPath(import.meta.url)),'statement-processing.cjs'));
       const openWorker=async(path,key)=>{
         const raw=await new Promise((resolve,reject)=>{const connection=new sqlite.Database(path,sqlite.OPEN_READWRITE,error=>error?reject(error):resolve(connection));}),worker=wrapper(raw,path);
@@ -146,6 +146,19 @@ export async function supervise(config){
             finally{if(['statementSave','statementDetect'].includes(message.method))message.parameters[1].fill(0);}
             continue;
           }
+          if(message.method==='nearLedgerRefresh'&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0){
+            // Public chain reads on its own connection; the account comes from the encrypted report, never from the caller.
+            if(nearRefresh||processing||integrations?.busy){send({id:message.id,error:'NEAR_REFRESH_BUSY'});continue;}
+            nearRefresh=(async()=>{
+              const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);let worker;
+              try{
+                worker=await openWorker(hostDatabase.path,key);
+                const {refreshNearLedger}=await import(join(dirname(fileURLToPath(import.meta.url)),'near-ledger-refresh.cjs'));
+                return await refreshNearLedger({database:worker,backup:()=>backupBeforeStatement({database:worker,directory:join(config.dataRoot,'backups'),key,openDatabase:openWorker}),deps:{onProgress:()=>send({id:message.id,progress:{status:'running'}})}});
+              }finally{key.fill(0);await worker?.close();}
+            })().then(value=>{nearRefresh=null;send({id:message.id,value});},error=>{nearRefresh=null;console.error(/^NEAR_[A-Z_]+$/.test(error?.message??'')?error.message:'NEAR_REFRESH_FAILED');send({id:message.id,error:'NEAR_REFRESH_FAILED'});});
+            continue;
+          }
           if(allowedCryptoCommand(message)){
             if(message.method==='cryptoRefreshBackup'){
               try{
@@ -175,7 +188,7 @@ export async function supervise(config){
             send({id:message.id,value});
           }catch(error){if(begins)hostTransaction=wasTransaction;send({id:message.id,error:/^SQLITE_[A-Z_]+$/.test(error.code??'')?error.code:'STAGE_QUERY_FAILED'});}
         }
-      }finally{clearInterval(greeting);lines.close();attached.kill('SIGTERM');await exited;await integrations?.close();await processing;}
+      }finally{clearInterval(greeting);lines.close();attached.kill('SIGTERM');await exited;await integrations?.close();await processing;await nearRefresh;}
     }catch{if(last!=='WAITING'){console.error('STAGE_DATABASE_WAITING');last='WAITING';}}
     finally{if(db){await new Promise(resolve=>db.exec('ROLLBACK',()=>resolve()));await new Promise(resolve=>db.close(()=>resolve()));}attached=undefined;}
     if(!stopping)await delay(3000);

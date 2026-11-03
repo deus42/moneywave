@@ -118,11 +118,13 @@ export async function verifyStageChannel(input:{image:string;context:string;root
     const quote={capturedAt:new Date(Date.now()-5000).toISOString(),sourceUrl:CRYPTO_QUOTE_URL,evidenceSha256:'c'.repeat(64),prices:{NEARUSDT:'3',ETHUSDT:'2500',EURUSDT:'1.25'}};
     await writeFile(join(directory,'public-crypto-quotes.json'),JSON.stringify(quote),{mode:0o600});
     const quoteBefore=await store.read(),backupCount=(await readdir(join(directory,'backups'))).length;
-    const refreshed=await call('/api/crypto/refresh',headers,{});
+    // A slow host may answer 202 first (MW-055); the next POST collects the same job.
+    const refreshCall=async()=>{for(;;){const answer=await call('/api/crypto/refresh',headers,{});if(answer.status!==202)return answer;await new Promise(resolve=>setTimeout(resolve,1000));}};
+    const refreshed=await refreshCall();
     if(refreshed.status!==200||JSON.stringify((await store.cryptoQuotes())[0])!==JSON.stringify(quote))throw new Error('STAGE_CRYPTO_PERSISTENCE_FAILED');
     if((await store.read()).revision!==quoteBefore.revision+1||JSON.stringify((await store.read()).state)!==JSON.stringify(quoteBefore.state)||(await store.read()).digest!==quoteBefore.digest)throw new Error('STAGE_CRYPTO_OVERLAY_CHANGED');
     if((await readdir(join(directory,'backups'))).length!==backupCount+1)throw new Error('STAGE_CRYPTO_BACKUP_FAILED');
-    if((await call('/api/crypto/refresh',headers,{})).status!==200||(await store.read()).revision!==quoteBefore.revision+1)throw new Error('STAGE_CRYPTO_IDEMPOTENCE_FAILED');
+    if((await refreshCall()).status!==200||(await store.read()).revision!==quoteBefore.revision+1)throw new Error('STAGE_CRYPTO_IDEMPOTENCE_FAILED');
     await rm(join(directory,'public-crypto-quotes.json'));
     const committedRevision=(await store.read()).revision,committedFingerprint=await ledgerFingerprint(database);
     if((await database.all('SELECT id FROM ledger_entries')).length!==3)throw new Error('STAGE_PROCESSING_DUPLICATED_LEDGER');

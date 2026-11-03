@@ -481,6 +481,12 @@ function historyPlaceholder(state){
  return '<figure class="capital-card capital-card-overview"><div class="capital-plot"><div class="capital-chart capital-skeleton" aria-hidden="true"></div><p class="capital-loading" role="status"><i aria-hidden="true"></i>Завантаження історії</p></div></figure>';
 }
 function cryptoRefreshState(){document.querySelectorAll('[data-action="refreshCrypto"],[data-action="refreshMarketRates"]').forEach(b=>{b.disabled=refreshingCrypto;b.classList.toggle('is-loading',refreshingCrypto);b.setAttribute('aria-busy',String(refreshingCrypto));});}
+// A click can outlast the proxy's request limit: the server answers 202 while it works and this asks again.
+async function refreshAnswer(endpoint){
+ let value=await api(endpoint,{});
+ while(value.pending){await new Promise(resolve=>setTimeout(resolve,2000));value=await api(endpoint,{});}
+ return value;
+}
 async function refreshCrypto(allRates=false){
  if(refreshingCrypto)return;
  const action=allRates?'refreshMarketRates':'refreshCrypto',endpoint=allRates?'/api/market-rates/refresh':'/api/crypto/refresh';
@@ -489,7 +495,7 @@ async function refreshCrypto(allRates=false){
  let quotesUpdated=false;
  refreshingCrypto=true;cryptoRefreshState();
  try{
-  try{result=await api(endpoint,{});}
+  try{result=await refreshAnswer(endpoint);}
   catch(error){
    if(!['SESSION_REQUIRED','CHANGE_DENIED'].includes(error.message))throw error;
    // A restart rotates the cookie and CSRF. Only this public-price action is retried.
@@ -497,7 +503,7 @@ async function refreshCrypto(allRates=false){
    if(!response.ok)throw error;
    await response.text();
    workspace.csrf=(await api('/api/workspace')).csrf;
-   result=await api(endpoint,{});
+   result=await refreshAnswer(endpoint);
   }
   quotesUpdated=!allRates||result.fx==='updated'||result.crypto==='updated'||['updated','partial'].includes(result.indices);
   // Only our quote-only revision can advance an edited form's base; other concurrent edits still conflict.
@@ -510,6 +516,8 @@ async function refreshCrypto(allRates=false){
   const updated=await api(`/api/period?period=${encodeURIComponent(selected)}`);
   if(current()){
    view={...view,capital:updated.capital,currentCapital:updated.currentCapital,cryptoQuoteTime:updated.cryptoQuoteTime,marketRates:updated.marketRates};
+   // A click may have added NEAR movements: the ledger loads again when the panel shows it.
+   if(['updated','partial'].includes(result.near)){nearLedgerData=null;nearLedgerFailed=false;}
    render();if(activePanel?.type==='crypto')open('Крипто',cryptoBox());
   }
   const [chart,investments]=await analytics;
@@ -519,7 +527,7 @@ async function refreshCrypto(allRates=false){
    renderCapitalHistory();
   }
   const unavailable=allRates?[result.fx!=='updated'?'FX':null,result.crypto!=='updated'?'NEAR':null,result.indices!=='updated'?'індекси':null].filter(Boolean):[];
-  notice(!allRates?'Курси криптовалют оновлено':!unavailable.length?'Курси та індекси оновлено':quotesUpdated?`Оновлено частково. Недоступні: ${unavailable.join(', ')}. Попередні котирування збережено.`:'Не вдалося оновити курси. Попередні котирування збережено.');
+  notice(result.near==='failed'?'Курси оновлено, а рухи NEAR отримати не вдалося. Спробуй ще раз.':result.near==='partial'?'NEAR оновлено не до кінця. Натисни ще раз, щоб дотягнути решту.':!allRates?'Курси криптовалют оновлено':!unavailable.length?'Курси та індекси оновлено':quotesUpdated?`Оновлено частково. Недоступні: ${unavailable.join(', ')}. Попередні котирування збережено.`:'Не вдалося оновити курси. Попередні котирування збережено.');
  }catch(error){notice(quotesUpdated?'Курси оновлено, але не вдалося завантажити нову оцінку. Онови сторінку.':error.message==='CRYPTO_QUOTES_SAVE_FAILED'?'Не вдалося зберегти криптооцінку. Попередню оцінку збережено. Спробуй ще раз.':['SESSION_REQUIRED','CHANGE_DENIED','REQUEST_DENIED'].includes(error.message)?'Не вдалося відновити сесію. Онови сторінку та спробуй ще раз.':'Не вдалося оновити курси. Попередню оцінку збережено. Спробуй ще раз.');}
  finally{refreshingCrypto=false;cryptoRefreshState();if(focused&&started===generation)document.querySelector(`${allRates?'#market-ticker':activePanel?.type==='crypto'?'#detail-page':'#screen'} [data-action="${action}"]`)?.focus({preventScroll:true});}
 }

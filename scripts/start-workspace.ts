@@ -7,6 +7,7 @@ import { getDatabase,getSecretStore } from '../src/server/runtime/services';
 import {openEncryptedDatabase} from '../src/server/db/database';
 import {AccountStatements,backupBeforeStatement} from './account-statements';
 import {processStatement,readStatementProgress} from './statement-processing';
+import {refreshNearLedger} from './near-ledger-refresh';
 import {detectStatementAccount} from './statement-account-detection';
 import { FinanceCenters } from '../src/server/read-model/finance-centers';
 import { ledgerFingerprint, WorkspaceStore } from '../src/server/workspace/store';
@@ -37,7 +38,11 @@ const statementSource=Object.assign(statements,{processing:()=>readStatementProg
 const integrations=createHostIntegrations({database,secrets:getSecretStore(),statements:statementSource,directory:resolve('data/runtime/bank-browser'),copyDirectory:resolve('data/imports/uploads'),openDatabase:openEncryptedDatabase,serialize:operation=>store.serialize(operation)});
 const {report} = await store.read();
 const sourceCurrent = report.ledgerDigest === await ledgerFingerprint(database);
-const server = createWorkspaceServer({store,backupCryptoRefresh,integrations,statements:statementSource,investmentReferences:new PublicInvestmentReferences(join(dirname(database.path),'public-investment-references.json')),citizenshipAdvice:new LocalCitizenshipAdvice(join(dirname(database.path),'citizenship-advice.json')),brokerTrades:new BrokerTrades((sql,params)=>database.get(sql,params)),centers:new FinanceCenters(database),warmCapitalHistoryAfterMs:60_000,waves:new WorkspaceWavesReader(database),crypto:new CryptoStore(database),indexQuotes:new PublicIndexQuotes(join(dirname(database.path),'public-index-quotes.json')),fxQuotes:new PublicFxQuotes(join(dirname(database.path),'public-fx-quotes.json')),cryptoQuotes:new PublicCryptoQuotes(join(dirname(database.path),'public-crypto-quotes.json')),cryptoCloses:new PublicCryptoCloses(),staticDirectory:resolve('src/web'),sourceCurrent,tailscale:remoteOrigin && remoteLogin ? {origin:remoteOrigin,login:remoteLogin} : undefined});
+const nearLedger={refresh:async()=>{
+ const key=await getSecretStore().get('database-key');let worker;
+ try{worker=await openEncryptedDatabase(database.path,key);const connection=worker;return await refreshNearLedger({database:connection,backup:()=>backupBeforeStatement({database:connection,directory:join(dirname(database.path),'backups'),key,openDatabase:openEncryptedDatabase})});}finally{key.fill(0);await worker?.close();}
+}};
+const server = createWorkspaceServer({store,backupCryptoRefresh,nearLedger,integrations,statements:statementSource,investmentReferences:new PublicInvestmentReferences(join(dirname(database.path),'public-investment-references.json')),citizenshipAdvice:new LocalCitizenshipAdvice(join(dirname(database.path),'citizenship-advice.json')),brokerTrades:new BrokerTrades((sql,params)=>database.get(sql,params)),centers:new FinanceCenters(database),warmCapitalHistoryAfterMs:60_000,waves:new WorkspaceWavesReader(database),crypto:new CryptoStore(database),indexQuotes:new PublicIndexQuotes(join(dirname(database.path),'public-index-quotes.json')),fxQuotes:new PublicFxQuotes(join(dirname(database.path),'public-fx-quotes.json')),cryptoQuotes:new PublicCryptoQuotes(join(dirname(database.path),'public-crypto-quotes.json')),cryptoCloses:new PublicCryptoCloses(),staticDirectory:resolve('src/web'),sourceCurrent,tailscale:remoteOrigin && remoteLogin ? {origin:remoteOrigin,login:remoteLogin} : undefined});
 server.listen(port,'127.0.0.1',()=> console.log(`MoneyWave http://127.0.0.1:${port}/`));
 server.on('error',async () => { console.error('WORKSPACE_LISTEN_FAILED'); await database.close(); process.exitCode=1; });
 for (const signal of ['SIGINT','SIGTERM'] as const) process.on(signal,()=>server.close(async () => {await integrations.close();await database.close();process.exit(0);}));

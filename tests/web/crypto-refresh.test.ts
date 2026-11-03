@@ -91,6 +91,25 @@ describe('manual crypto refresh session recovery',()=>{
   expect(f.context.capitalHistory).toEqual([{synthetic:2}]);expect(f.context.renderCapitalHistory).toHaveBeenCalledOnce();
   expect(f.button.disabled).toBe(false);expect(f.context.notice).toHaveBeenLastCalledWith('Курси криптовалют оновлено');
  });
+ it('says plainly when NEAR movements could not be fetched or need another click, and reloads the ledger after a change',async()=>{
+  for(const [near,message] of [['failed','Курси оновлено, а рухи NEAR отримати не вдалося. Спробуй ще раз.'],['partial','NEAR оновлено не до кінця. Натисни ще раз, щоб дотягнути решту.']] as const){
+   const f=fixture(null),base=f.fetcher.getMockImplementation()!;
+   const context=f.context as typeof f.context&{nearLedgerData:unknown};context.nearLedgerData={synthetic:1};
+   f.fetcher.mockImplementation((path,options)=>path==='/api/crypto/refresh'?Promise.resolve(json({capturedAt:'after',near})):base(path,options));
+   await f.run();expect(f.context.notice).toHaveBeenLastCalledWith(message);
+   expect(context.nearLedgerData).toEqual(near==='partial'?null:{synthetic:1});
+  }
+  const f=fixture(null),base=f.fetcher.getMockImplementation()!;
+  const context=f.context as typeof f.context&{nearLedgerData:unknown};context.nearLedgerData={synthetic:1};
+  f.fetcher.mockImplementation((path,options)=>path==='/api/crypto/refresh'?Promise.resolve(json({capturedAt:'after',near:'updated'})):base(path,options));
+  await f.run();expect(context.nearLedgerData).toBeNull();expect(f.context.notice).toHaveBeenLastCalledWith('Курси криптовалют оновлено');
+ });
+ it('keeps asking while the server answers that the click is still running',async()=>{
+  const f=fixture(null),base=f.fetcher.getMockImplementation()!;let polls=0;
+  f.fetcher.mockImplementation((path,options)=>path==='/api/crypto/refresh'&&polls++<2?Promise.resolve(json({pending:true},202)):base(path,options));
+  await f.run();
+  expect(polls).toBe(3);expect(f.context.notice).toHaveBeenLastCalledWith('Курси криптовалют оновлено');
+ });
  it('advances only its own persisted quote revision and refreshes the investment data with capital',async()=>{
   const f=fixture(null),base=f.fetcher.getMockImplementation()!,state=f.context.workspace.state;
   f.context.page='investments';

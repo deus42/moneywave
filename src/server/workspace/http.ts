@@ -26,6 +26,7 @@ import {marketRates} from './market-rates';
 import type {IndexQuoteSource} from '../../../scripts/public-index-quotes';
 import type {FxQuoteSource} from '../../../scripts/public-fx-quotes';
 import type {CryptoCloseSource,CryptoCloses,CryptoQuoteSource} from '../../../scripts/crypto-market-quotes';
+import type {NearLedgerSource} from '../../../scripts/near-ledger-refresh';
 import { includeNetWorthPosition } from './capital';
 import { savingsView } from './savings';
 import { budgetYears } from './budget-years';
@@ -52,7 +53,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   if(count > 128_000) throw new Error('BODY_TOO_LARGE');
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; integrations?:IntegrationSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>&Partial<Pick<FinanceCenters,'capitalReads'>>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource;cryptoCloses?:CryptoCloseSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource;citizenshipAdvice?:CitizenshipAdviceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; warmCapitalHistoryAfterMs?:number;rewarmCapitalHistoryMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
+export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; integrations?:IntegrationSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>&Partial<Pick<FinanceCenters,'capitalReads'>>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource;cryptoCloses?:CryptoCloseSource; nearLedger?:NearLedgerSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource;citizenshipAdvice?:CitizenshipAdviceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; refreshAnswerAfterMs?:number;warmCapitalHistoryAfterMs?:number;rewarmCapitalHistoryMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
   const remote = options.tailscale ? new URL(options.tailscale.origin) : undefined;
   if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.net')
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
@@ -325,10 +326,12 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
     const fetched=await options.cryptoCloses.refresh(),days=fetched.days.filter(d=>d.date>after&&d.date<=yesterday&&!have.has(d.date));
     return days.length?{...fetched,days}:null;
   }
-  let cryptoRefresh:Promise<{capturedAt:string;revision:number;previousRevision:number;closes:number}>|null=null;
+  let cryptoRefresh:Promise<{capturedAt:string;revision:number;previousRevision:number;closes:number;near:string}>|null=null;
   function refreshCryptoQuotes(){
     if(!cryptoRefresh)cryptoRefresh=(async()=>{
       if(!options.cryptoQuotes)throw new Error('CRYPTO_QUOTES_UNAVAILABLE');
+      // MW-055: the same click first brings the NEAR ledger up to date. A failure keeps the ledger and still refreshes the prices.
+      const near=await options.nearLedger?.refresh().catch(()=>null),nearStatus=!options.nearLedger?'none':!near?'failed':near.partial?'partial':near.status;
       const quotes=await options.cryptoQuotes.refresh();
       // Daily closes are best effort: without them the refresh still saves its quote and those days stay dashed.
       const closes=await missingCloses(quotes.capturedAt).catch(()=>null);
@@ -336,10 +339,28 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         if(!options.backupCryptoRefresh)throw new Error('CRYPTO_BACKUP_UNAVAILABLE');
         const {versions,...saved}=await options.store.saveCryptoQuotes(quotes,options.backupCryptoRefresh,closes);
         if(versions)reuseCapitalHistory(versions,[quotes.capturedAt.slice(0,10),...(closes?[closes.days[0]!.date]:[])].sort()[0]!);
-        return {capturedAt:quotes.capturedAt,...saved,closes:closes?.days.length??0};
+        // The browser's base revision is the one before the whole click: both saves are ours.
+        return {capturedAt:quotes.capturedAt,...saved,...(near?.status==='updated'&&saved.previousRevision===near.revision?{previousRevision:near.previousRevision}:{}),closes:closes?.days.length??0,near:nearStatus};
       }catch{throw new Error('CRYPTO_QUOTES_SAVE_FAILED');}
     })().finally(()=>{cryptoRefresh=null;});
     return cryptoRefresh;
+  }
+  /** A click can outlast the private proxy's request limit (MW-055): the job keeps running and each POST answers within
+      20 s, either 202 for the browser to ask again or the job's result, kept until one POST has collected it. */
+  const refreshJobs=new Map<string,{settled:Promise<{value:unknown}|{error:unknown}>;finishedAt?:number}>();
+  async function patientRefresh(res:ServerResponse,name:string,start:()=>Promise<unknown>,failed:(error:unknown)=>void,succeeded:(value:unknown)=>void){
+   let job=refreshJobs.get(name);
+   if(job?.finishedAt&&Date.now()-job.finishedAt>120_000)job=undefined;
+   if(!job){
+    const created:{settled:Promise<{value:unknown}|{error:unknown}>;finishedAt?:number}={settled:start().then(value=>({value}),error=>({error})).finally(()=>{created.finishedAt=Date.now();})};
+    job=created;refreshJobs.set(name,created);
+   }
+   let timer:ReturnType<typeof setTimeout>|undefined;
+   const outcome=await Promise.race([job.settled,new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),options.refreshAnswerAfterMs??20_000);})]);
+   clearTimeout(timer);
+   if(!outcome)return reply(res,202,{pending:true});
+   if(refreshJobs.get(name)===job)refreshJobs.delete(name);
+   return 'error' in outcome?failed(outcome.error):succeeded(outcome.value);
   }
   let statementProgress:StatementProgress|null=null,statementUploadPending=false;
   const processingStatus=async()=>statementProgress??await options.statements?.processing?.()??null;
@@ -491,16 +512,17 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
         const input=await body(req);
         if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length)return reply(res,400,{error:'REQUEST_FAILED'});
-        const [fx,crypto,indices]=await Promise.allSettled([options.fxQuotes?.refresh()??Promise.reject(),refreshCryptoQuotes(),options.indexQuotes?.refresh()??Promise.reject()]);
-        return reply(res,200,{fx:fx.status==='fulfilled'?'updated':'unavailable',crypto:crypto.status==='fulfilled'?'updated':'unavailable',...(crypto.status==='fulfilled'?crypto.value:{}),indices:indices.status==='fulfilled'?(indices.value.updated===indices.value.total?'updated':'partial'):'unavailable'});
+        return await patientRefresh(res,'rates',async()=>{
+         const [fx,crypto,indices]=await Promise.allSettled([options.fxQuotes?.refresh()??Promise.reject(),refreshCryptoQuotes(),options.indexQuotes?.refresh()??Promise.reject()]);
+         return {fx:fx.status==='fulfilled'?'updated':'unavailable',crypto:crypto.status==='fulfilled'?'updated':'unavailable',...(crypto.status==='fulfilled'?crypto.value:{}),indices:indices.status==='fulfilled'?(indices.value.updated===indices.value.total?'updated':'partial'):'unavailable'};
+        },()=>reply(res,503,{error:'REQUEST_FAILED'}),value=>reply(res,200,value));
       }
       if (req.method === 'POST' && url.pathname === '/api/crypto/refresh') {
         if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
         const input=await body(req);
         if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length)return reply(res,400,{error:'REQUEST_FAILED'});
         if(!options.cryptoQuotes)return reply(res,503,{error:'CRYPTO_QUOTES_UNAVAILABLE'});
-        try{return reply(res,200,await refreshCryptoQuotes());}
-        catch(error){return reply(res,503,{error:error instanceof Error&&error.message==='CRYPTO_QUOTES_SAVE_FAILED'?'CRYPTO_QUOTES_SAVE_FAILED':'CRYPTO_QUOTES_UNAVAILABLE'});}
+        return await patientRefresh(res,'crypto',refreshCryptoQuotes,error=>reply(res,503,{error:error instanceof Error&&error.message==='CRYPTO_QUOTES_SAVE_FAILED'?'CRYPTO_QUOTES_SAVE_FAILED':'CRYPTO_QUOTES_UNAVAILABLE'}),value=>reply(res,200,value));
       }
       if (req.method === 'POST' && url.pathname === '/api/change') {
         if (req.headers.origin !== origin || !same(req.headers['x-moneywave-csrf'] as string | undefined,csrf)

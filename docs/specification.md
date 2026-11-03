@@ -376,7 +376,7 @@ These define the remaining product boundary, not implementation authorization or
 
 Historical files under `docs/superpowers/` remain historical proposals. A new focused specification must link back to the current requirements and explicitly identify any accepted supersession.
 
-NEAR transaction evidence: [ledger acceptance](specs/near-ledger.md).
+NEAR transaction evidence: [ledger acceptance](specs/near-ledger.md). One click on the refresh button also updates it from public chain data ([MW-055](decisions.md)).
 
 NEAR investment estimates: [IPF-09 purchase cost, staking and performance](specs/near-performance.md).
 

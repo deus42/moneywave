@@ -14,10 +14,12 @@ import {FinanceCenters} from '@/server/read-model/finance-centers';
 import {CryptoStore} from '@/server/workspace/crypto';
 import {CRYPTO_PAIRS,CRYPTO_QUOTE_URL,cryptoCloseUrl,type CryptoCloses,type CryptoQuotes} from '../../scripts/crypto-market-quotes';
 import {fxQuoteUrl,type FxQuotes} from '../../scripts/public-fx-quotes';
+import type {NearLedgerSource} from '../../scripts/near-ledger-refresh';
 let time=new Date('2090-05-16T12:00:00.000Z');
 const now=()=>time;
 const fresh:CryptoQuotes={capturedAt:now().toISOString(),sourceUrl:CRYPTO_QUOTE_URL,evidenceSha256:'c'.repeat(64),prices:{NEARUSDT:'3',ETHUSDT:'2500',EURUSDT:'1.25'}};
 describe('protected manual price refresh',()=>{
+ let nearLedger:NearLedgerSource|null=null,answerAfter=0;
  let dir:string,db:EncryptedDatabase,store:WorkspaceStore,server:Server,origin:string,cookie:string,csrf:string,quotes:CryptoQuotes|null;
  const fx:FxQuotes={capturedAt:now().toISOString(),evidenceSha256:'b'.repeat(64),rates:{USD:{rate:'40',publicationDate:'2090-05-16',sourceUrl:fxQuoteUrl('USD','2090-05-16')},EUR:{rate:'50',publicationDate:'2090-05-16',sourceUrl:fxQuoteUrl('EUR','2090-05-16')}}};
  const indexRefresh=vi.fn(async()=>({updated:6,total:6}));
@@ -28,12 +30,12 @@ describe('protected manual price refresh',()=>{
  const closesFor=(dates:string[],near:Record<string,string>={}):CryptoCloses=>({capturedAt:now().toISOString(),evidenceSha256:'e'.repeat(64),sources:CRYPTO_PAIRS.map(pair=>({pair,url:cryptoCloseUrl(pair),sha256:'f'.repeat(64)})),days:dates.map(date=>({date,prices:{NEARUSDT:near[date]??'3',ETHUSDT:'2500',EURUSDT:'1.25'}}))});
  const backup=vi.fn(async()=>{await createVerifiedBackup({database:db,key:Buffer.alloc(32,39),destinationPath:join(dir,randomUUID()+'.backup'),reason:'manual'});});
  async function start(){
-  server=createWorkspaceServer({store,crypto:new CryptoStore(db,now),backupCryptoRefresh:backup,indexQuotes:{read:async()=>null,refresh:indexRefresh},fxQuotes:{read:async()=>fx,refresh:fxRefresh},cryptoQuotes:{read:async()=>quotes,refresh},cryptoCloses:{refresh:closesRefresh},centers:new FinanceCenters(db,now),now,staticDirectory:resolve('src/web'),sourceCurrent:true});
+  server=createWorkspaceServer({store,crypto:new CryptoStore(db,now),backupCryptoRefresh:backup,...(nearLedger?{nearLedger}:{}),...(answerAfter?{refreshAnswerAfterMs:answerAfter}:{}),indexQuotes:{read:async()=>null,refresh:indexRefresh},fxQuotes:{read:async()=>fx,refresh:fxRefresh},cryptoQuotes:{read:async()=>quotes,refresh},cryptoCloses:{refresh:closesRefresh},centers:new FinanceCenters(db,now),now,staticDirectory:resolve('src/web'),sourceCurrent:true});
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const address=server.address();if(!address||typeof address==='string')throw new Error('TEST_ADDRESS');origin=`http://127.0.0.1:${address.port}`;
   const home=await fetch(origin);cookie=home.headers.getSetCookie()[0].split(';')[0];csrf=(await(await fetch(origin+'/api/workspace',{headers:{Cookie:cookie}})).json()).csrf;
  }
  beforeEach(async()=>{
-  time=new Date('2090-05-16T12:00:00.000Z');backup.mockClear();
+  time=new Date('2090-05-16T12:00:00.000Z');backup.mockClear();nearLedger=null;answerAfter=0;
   quotes=null;indexRefresh.mockReset();indexRefresh.mockResolvedValue({updated:6,total:6});refresh.mockClear();closesRefresh.mockClear();fxRefresh.mockReset();fxRefresh.mockResolvedValue(fx);dir=await mkdtemp(join(tmpdir(),'moneywave-crypto-http-'));db=await openEncryptedDatabase(join(dir,'synthetic.db'),Buffer.alloc(32,39));await applyMigrations(db);
   store=new WorkspaceStore(db,now);await store.seed(reportSchema.parse({version:1,coverage:{start:'2090-04-01',end:'2090-05-16',generatedAt:now().toISOString()},ledgerDigest:'synthetic',sources:[],rows:[],months:[{month:'2090-04',income:0,tax:0,bank:0,fx:0,grossSpending:0,netSpending:0,partial:false},{month:'2090-05',income:0,tax:0,bank:0,fx:0,grossSpending:0,netSpending:0,partial:true}],plan:{},collections:[]}));
   const crypto=new CryptoStore(db,now);const observation={chain:'near',account:'synthetic.near',source:'Pikespeak',sourceUrl:'https://pikespeak.ai/account/synthetic.near',observedAt:'2090-05-12T12:00:00.000Z',usdMinor:10000,evidenceSha256:'a'.repeat(64),parts:[{label:'Synthetic NEAR',quantity:'25 NEAR',usdMinor:10000}]};await crypto.save(observation);await crypto.save({...observation,observedAt:'2090-04-12T12:00:00.000Z'});
@@ -61,6 +63,40 @@ describe('protected manual price refresh',()=>{
   expect((await get('/api/period?period=2090-04')).capital).toEqual(historical.capital);
   expect(await store.read()).toEqual({...state,revision:state.revision+1});expect(await ledgerFingerprint(db)).toBe(fingerprint);expect(await db.all('SELECT * FROM crypto_observations')).toEqual(observations);
   expect(await store.cryptoQuotes()).toEqual([fresh]);expect(backup).toHaveBeenCalledOnce();
+ });
+ it('brings the NEAR ledger up to date in the same click and reports the base revision of the whole click',async()=>{
+  const {revision}=await store.read();await new Promise<void>(r=>server.close(()=>r()));
+  nearLedger={refresh:vi.fn(async()=>{await db.run('UPDATE workspace_state SET revision=revision+1 WHERE id=1');return {status:'updated' as const,partial:false,revision:revision+1,previousRevision:revision,events:3,epochs:1};})};
+  await start();
+  const value=await (await post()).json();
+  expect(value).toMatchObject({near:'updated',previousRevision:revision,revision:revision+2});
+  expect(nearLedger.refresh).toHaveBeenCalledOnce();expect(await store.cryptoQuotes()).toEqual([fresh]);
+  nearLedger=null;
+ });
+ it('answers a long click with 202, keeps one job and hands its result to the next POST',async()=>{
+  await new Promise<void>(r=>server.close(()=>r()));
+  let finish:()=>void=()=>undefined;
+  const {revision}=await store.read(),gate=new Promise<void>(r=>{finish=r;});
+  answerAfter=20;
+  nearLedger={refresh:vi.fn(async()=>{await gate;return {status:'current' as const,partial:false,revision,previousRevision:revision,events:0,epochs:0};})};
+  await start();
+  const first=await post();expect(first.status).toBe(202);expect(await first.json()).toEqual({pending:true});
+  const second=await post();expect(second.status).toBe(202);
+  expect(nearLedger.refresh).toHaveBeenCalledOnce();expect(refresh).not.toHaveBeenCalled();
+  finish();
+  await vi.waitFor(async()=>expect(await store.cryptoQuotes()).toEqual([fresh]));
+  const done=await post();expect(done.status).toBe(200);expect((await done.json()).near).toBe('current');
+  expect(nearLedger.refresh).toHaveBeenCalledOnce();
+  nearLedger=null;
+ });
+ it('still refreshes prices when the NEAR ledger cannot be updated',async()=>{
+  await new Promise<void>(r=>server.close(()=>r()));
+  nearLedger={refresh:vi.fn(async()=>{throw new Error('sensitive upstream error');})};
+  await start();
+  const response=await post(),value=await response.json();
+  expect(response.status).toBe(200);expect(value.near).toBe('failed');expect(JSON.stringify(value)).not.toContain('sensitive');
+  expect(await store.cryptoQuotes()).toEqual([fresh]);
+  nearLedger=null;
  });
  it('keeps cached estimates and safe diagnostics when a refresh fails; GET never refreshes',async()=>{
   await post();const before=await get('/api/period?period=all');refresh.mockRejectedValueOnce(new Error('sensitive upstream error'));

@@ -18,7 +18,7 @@ export const nearLedgerSchema=z.object({
  version:z.literal(1),account,capturedAt:z.iso.datetime(),from:z.iso.date(),through:z.iso.date(),precision:z.literal('nearblocks_export'),
  sources:z.array(z.object({kind:z.string().max(100),sha256:digest,url:z.url()})).min(1),
  events:z.array(event).max(30000),prices:z.array(quote).max(10000),checkpoints:z.array(checkpoint).max(500).optional(),
- stakingHistory:z.object({precision:z.literal(2),source:z.literal('near-staking.com'),observations:z.array(poolObservation).max(30000)}).optional(),
+ stakingHistory:z.object({precision:z.literal(2),source:z.enum(['near-staking.com','near-staking.com+archival-rpc']),observations:z.array(poolObservation).max(30000)}).optional(),
  reconciliation:z.object({observedAt:z.iso.datetime(),nativeQuantity:quantity,reconstructedQuantity:quantity,residual:quantity,status:z.enum(['matched','difference']),evidenceSha256:digest}),
 }).superRefine((v,ctx)=>{
  const ids=new Set<string>();

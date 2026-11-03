@@ -435,3 +435,13 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Boundary:**
   - Closes value capital history days only. Current capital, details, the ticker and the NEAR result (IPF-09) keep their sources.
   - A failed close request leaves the refresh successful and those days dashed. A later NEAR ledger import supersedes closes for the days it covers. No backfill without an owner refresh.
+
+## MW-055: One click brings the NEAR ledger up to date
+
+- **Authorization:** on 2026-10-30 the owner rejected manual CSV downloads and asked that the refresh button do everything: «по кліку оновити треба все піти оновити і перечитати… по кліку на 1 кнопку і все». This is the owner's explicit approval of this data flow and of its ledger write on each click.
+- **Decision:** the existing refresh buttons also update the NEAR ledger ([acceptance](specs/near-ledger.md)). It extends MW-041, whose "no background refresh" boundary still holds: the owner's click is the only trigger. The MW-041 CSV path remains as an operator tool for a full rebuild.
+- **Privacy and architecture review:**
+  - The macOS host makes the requests. The container stays without egress and asks through one allow-listed attach-channel operation (`nearLedgerRefresh`) with no SQL or parameters; the account comes from the encrypted report.
+  - Requests go to `api.nearblocks.io`, `archival-rpc.mainnet.fastnear.com`, `archival-rpc.mainnet.near.org` and `data-api.binance.vision`. They contain only the public account, the hashes and block heights the chain returned, a pool account and fixed market pairs, sent without credentials or redirects. The public API sees the host's address with that account, as MW-041 accepted. No bank, balance or valuation data leaves the machine. `fastnear.com` is new to MW-041's list and has the same public role.
+  - Responses are size- and time-bounded and treated as data. A residual move above 0.05 NEAR rejects the whole result.
+- **Boundary:** no keys, signing, trading, account discovery, paid service, schedule or schema migration. Bank ledger, workspace state, curated report rows and `ledgerDigest` are unchanged. Fiat paid and exchange fees remain outside this evidence.

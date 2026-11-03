@@ -5,5 +5,5 @@ import {join,resolve} from 'node:path';
 export async function buildStatementDetector(destination:string,source=process.cwd()){
  const repo=resolve(source),require=createRequire(join(repo,'package.json'));
  const {build}=createRequire(require.resolve('tsx/package.json'))('esbuild') as {build:(options:Record<string,unknown>)=>Promise<unknown>};
- for(const [entry,outfile] of [['statement-account-detection.ts',destination],['statement-processing.ts',join(resolve(destination,'..'),'statement-processing.cjs')],['bank-integrations.ts',join(resolve(destination,'..'),'bank-integrations.cjs')]])await build({entryPoints:[join(repo,'scripts',entry!)],outfile,tsconfig:join(repo,'tsconfig.json'),bundle:true,external:['playwright-core'],platform:'node',format:'cjs',target:'node24',logLevel:'silent'});
+ for(const [entry,outfile] of [['statement-account-detection.ts',destination],['statement-processing.ts',join(resolve(destination,'..'),'statement-processing.cjs')],['near-ledger-refresh.ts',join(resolve(destination,'..'),'near-ledger-refresh.cjs')],['bank-integrations.ts',join(resolve(destination,'..'),'bank-integrations.cjs')]])await build({entryPoints:[join(repo,'scripts',entry!)],outfile,tsconfig:join(repo,'tsconfig.json'),bundle:true,external:['playwright-core'],platform:'node',format:'cjs',target:'node24',logLevel:'silent'});
 }
