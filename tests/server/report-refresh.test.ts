@@ -36,6 +36,14 @@ describe('report refresh projection (RRF-03/04)',()=>{
   expect(summary.monthsCreated).toEqual(['2090-03']);expect(r.coverage).toEqual({start:'2090-01-01',end:'2090-03-01',generatedAt:'2090-03-03T10:00:00.000Z'});
   expect(r.ledgerDigest).toBe('new');expect(r.sources).toEqual([{name:'Statement refresh 2090-03-03',sha256:'a'.repeat(64)}]);
  });
+ it('follows the owner\'s row corrections in merchant history and skips rows the owner excluded (RRF-03)',()=>{
+  const entries=[...existing,entry({id:'n-food',description:'SYNTHETIC MARKET',eur:'-100',minor:'-100'}),entry({id:'n-coffee',description:'SYNTHETIC CAFE',categoryCode:'personal-groceries',categoryName:'Продукти',eur:'-100',minor:'-100'})];
+  const corrected=projectReportRefresh({report:report(),overrides:{'r-food':{category:'Покупки',excluded:false},'r-coffee':{category:'Кава',excluded:true}},entries,now:'2090-03-03T10:00:00.000Z',ledgerDigest:'new',currentMonth:'2090-03',sourceLabel:'Statement refresh 2090-03-03'});
+  const by=(id:string)=>corrected.report.rows.find(x=>x.id===id)!;
+  expect([by('n-food').group,by('n-coffee').group]).toEqual(['Покупки','Продукти']);
+  expect(corrected.summary.rows).toMatchObject({merchantHistory:1,category:1});
+  expect(run(entries.slice(existing.length)).report.rows.find(x=>x.id==='n-food')!.group).toBe('Продукти');
+ });
  it('keeps existing rows and untouched months byte-identical and does not mutate its input',()=>{
   const input=report(),copy=JSON.stringify(input);
   const {report:r}=projectReportRefresh({report:input,entries:[...existing,entry({id:'n',date:'2090-02-21'})],now:'2090-03-03',ledgerDigest:'new',currentMonth:'2090-03',sourceLabel:'S'});

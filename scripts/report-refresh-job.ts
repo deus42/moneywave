@@ -125,7 +125,7 @@ export async function refreshReport(db: EncryptedDatabase) {
   const needValue = [...after.entries()].filter(([, e]) => !e.valued).map(([id]) => id);
   const valued = await valueNewEntries(db, needValue);
   const ledgerDigest = await ledgerFingerprint(db), now = new Date().toISOString();
-  const { report, summary } = projectReportRefresh({ report: start.report, entries: await entries(db, before), now, ledgerDigest, currentMonth: now.slice(0, 7), sourceLabel: `Statement refresh ${now.slice(0, 10)}` });
+  const { report, summary } = projectReportRefresh({ report: start.report, overrides: start.state.overrides, entries: await entries(db, before), now, ledgerDigest, currentMonth: now.slice(0, 7), sourceLabel: `Statement refresh ${now.slice(0, 10)}` });
   // Seed re-adds report collections missing from the state; collections the owner deleted must stay deleted.
   const live = new Set(start.state.collections.map(c => c.id)), baseline = report.collections.length;
   report.collections = report.collections.filter(c => live.has(c.id));

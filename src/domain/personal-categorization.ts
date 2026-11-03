@@ -31,7 +31,9 @@ const BANK_CATEGORY_RULES: ReadonlyArray<[RegExp, string]> = [
   [/(?:переказ|перерахуван|transfer|card\s+to\s+card)/iu, "p2p"],
   [/(?:продукт|супермаркет|grocer|food\s*store)/iu, "groceries"],
   [/(?:кафе|бар(?:и|и)?\b|ресторан|їжа\s+поза|cafe|restaurant|dining)/iu, "dining"],
-  [/(?:комуналь|utility|інтернет|телеком|мобільн|зв.?язок)/iu, "utilities"],
+  // An online shop is a purchase; its label also contains «інтернет», so it must precede the utilities rule.
+  [/(?:інтернет[- ]?магазин|online\s+(?:shop|store))/iu, "shopping"],
+  [/(?:комунал|utility|інтернет|телеком|мобільн|зв.?язок)/iu, "utilities"],
   [/(?:оренд|іпотек|rent|mortgage)/iu, "rent_mortgage"],
   [/(?:аптек|pharmacy)/iu, "pharmacy"],
   [/(?:лікар|медич|клінік|health|medical)/iu, "medical"],

@@ -15,6 +15,10 @@ describe("personal categorization", () => {
     ["Одяг та взуття", "shopping"],
     ["Поповнення мобільного", "utilities"],
     ["Перекази", "p2p"],
+    ["Комуналка та Інтернет", "utilities"],
+    ["Комуналка", "utilities"],
+    ["Інтернет-магазини", "shopping"],
+    ["Online shops", "shopping"],
   ])("maps normalized bank category %s to %s", (sourceCategory, categoryCode) => {
     expect(classifyPersonalEntry({
       direction: "debit",

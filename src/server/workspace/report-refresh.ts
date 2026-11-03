@@ -14,7 +14,9 @@ export interface RefreshEntry {
  sourceRecordId:string|null;sourceRow:number|null;parser:string|null;artifactSha:string|null;
  refundReportRowId:string|null;
 }
-export interface RefreshInput {report:WorkspaceReport;entries:RefreshEntry[];now:string;ledgerDigest:string;currentMonth:string;sourceLabel:string}
+export interface RefreshInput {report:WorkspaceReport;entries:RefreshEntry[];now:string;ledgerDigest:string;currentMonth:string;sourceLabel:string;
+ /** The owner's row corrections; merchant history counts a corrected row in its corrected group and skips excluded rows. */
+ overrides?:Readonly<Record<string,{category:string;excluded:boolean}>>}
 export interface RefreshSummary {
  rows:{merchantHistory:number;category:number;unresolved:number;unknownTransfer:number;reimbursement:number};
  ignored:Record<string,number>;olderUnrepresented:number;
@@ -44,7 +46,11 @@ export function projectReportRefresh(input:RefreshInput):{report:WorkspaceReport
  // A row represents its own ledger entry and any entry bound through sourceRefs (e.g. original ZEN statement rows).
  for(const row of report.rows)for(const id of [row.id,...row.sourceRefs.map(s=>s.ledgerEntryId)]){const entry=typeof id==='string'?byId.get(id):undefined;if(entry&&(lastRowDate.get(entry.accountId)??'')<row.date)lastRowDate.set(entry.accountId,row.date);}
  const merchant=new Map<string,Set<string>>();
- for(const row of report.rows){if(row.excluded||row.eur<=0||!['ledger','zen_statement'].includes(row.source))continue;const k=`${row.provider}|${row.description}`;const set=merchant.get(k)??new Set<string>();set.add(baseGroup(row));merchant.set(k,set);}
+ for(const row of report.rows){
+  const fix=input.overrides&&Object.hasOwn(input.overrides,row.id)?input.overrides[row.id]:undefined;
+  if((fix?fix.excluded:row.excluded)||row.eur<=0||!['ledger','zen_statement'].includes(row.source))continue;
+  const k=`${row.provider}|${row.description}`;const set=merchant.get(k)??new Set<string>();set.add(fix?.category??baseGroup(row));merchant.set(k,set);
+ }
  const groups=new Set(report.rows.filter(r=>!r.excluded&&r.eur>0).map(baseGroup));
  const months=new Map(report.months.map(m=>[m.month,m]));
  const before=new Map(report.months.map(m=>[m.month,JSON.stringify(m)]));

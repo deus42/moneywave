@@ -18,10 +18,12 @@ Candidates are ledger entries on personal accounts that no report row represents
 
 | Entry | Report row |
 |---|---|
-| `terminal_personal_expense` debit | `eur` = EUR value (positive). Group: the single group already used for the same provider and description; otherwise the report group named exactly like the entry's ledger category; otherwise the report group the category policy maps that category to; otherwise `Інше`, `unresolved: true`. `originalCategory` keeps the ledger category name. |
+| `terminal_personal_expense` debit | `eur` = EUR value (positive). Group: the single group already used for the same provider and description, counting the owner's row corrections (a corrected row counts in its corrected group, a row the owner excluded does not count; trip collections are not corrections); otherwise the report group named exactly like the entry's ledger category; otherwise the report group the category policy maps that category to; otherwise `Інше`, `unresolved: true`. `originalCategory` keeps the ledger category name. |
 | Credit linked to a report purchase (`waveRefundReportRowId`) | Reimbursement row through the existing `projectWaveReimbursements`. |
 | `unlinked_transfer_out` debit, or a payment to a person (`personal-p2p`) without recipient history | `Призначення не з’ясоване`, `excluded: true`, `unresolved: true`, as the curated unknown-purpose rows. |
 | Own transfers, FX, owner draws, unlinked incoming transfers, other personal credits | No row (not spending). Counted. |
+
+Bank category labels (2026-11-03): the refresh's automatic categorization reads the bank's own label. An online-shop label (Privat «Інтернет-магазини», «online shop/store») means purchases and is checked before the utilities rule, so it is never utilities. «Комуналка…», «Комунальні…», internet, telecom and mobile top-up labels mean utilities. Existing categories and report rows are not rewritten; a misfiled row is corrected by the owner, and from then on merchant history follows that correction.
 
 Row ids are ledger entry ids; `source: 'ledger'`; `sourceRefs` use the canonical shape `{source:'canonical_statement', ledgerEntryId, sourceRecordId, parser, row}`; `nativeMinor`/`currency` are the ledger amount; `nativeEur` is the positive EUR value.
 
