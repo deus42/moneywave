@@ -7,6 +7,23 @@ import type { HistoricalRateEdge, HistoricalRateLoader, HistoricalRateLoadInput 
 
 type FetchImplementation = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
+/**
+ * RRF-02: the ECB data API can answer a gateway error while it builds an uncached series, then serve the same query.
+ * Retry a historical request twice after a network failure or a 429/5xx answer; any other answer returns at once.
+ */
+async function fetchHistory(fetchImpl: FetchImplementation, url: URL, init: RequestInit, delaysMs: readonly number[]): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const last = attempt >= delaysMs.length;
+    try {
+      const response = await fetchImpl(url, init);
+      if (last || (response.status !== 429 && response.status < 500)) return response;
+    } catch (error) {
+      if (last || (error instanceof Error && /^EGRESS_/u.test(error.message))) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delaysMs[attempt]));
+  }
+}
+
 function subtractDays(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) throw new Error("FX_DATE_INVALID");
@@ -98,9 +115,11 @@ function parseNbuDate(value: unknown): string | null {
 export class EcbHistoricalRateLoader implements HistoricalRateLoader {
   readonly name = "ECB" as const;
   readonly #fetch: FetchImplementation;
+  readonly #retryDelaysMs: readonly number[];
 
-  constructor({ fetchImpl = guardedFetch }: { fetchImpl?: FetchImplementation } = {}) {
+  constructor({ fetchImpl = guardedFetch, retryDelaysMs = [3_000, 10_000] }: { fetchImpl?: FetchImplementation; retryDelaysMs?: readonly number[] } = {}) {
     this.#fetch = fetchImpl;
+    this.#retryDelaysMs = retryDelaysMs;
   }
 
   async load(input: HistoricalRateLoadInput): Promise<HistoricalRateEdge[]> {
@@ -110,7 +129,7 @@ export class EcbHistoricalRateLoader implements HistoricalRateLoader {
     url.searchParams.set("startPeriod", input.startDate);
     url.searchParams.set("endPeriod", input.endDate);
     url.searchParams.set("format", "csvdata");
-    const response = await this.#fetch(url, { method: "GET", headers: { accept: "text/csv" }, redirect: "error" });
+    const response = await fetchHistory(this.#fetch, url, { method: "GET", headers: { accept: "text/csv" }, redirect: "error" }, this.#retryDelaysMs);
     if (!response.ok) throw new Error("ECB_HISTORY_UNAVAILABLE");
     const rows = parse(await response.text(), { columns: true, skip_empty_lines: true, bom: true }) as Array<Record<string, unknown>>;
     const edges: HistoricalRateEdge[] = [];
@@ -128,9 +147,11 @@ export class EcbHistoricalRateLoader implements HistoricalRateLoader {
 export class NbuHistoricalRateLoader implements HistoricalRateLoader {
   readonly name = "NBU" as const;
   readonly #fetch: FetchImplementation;
+  readonly #retryDelaysMs: readonly number[];
 
-  constructor({ fetchImpl = guardedFetch }: { fetchImpl?: FetchImplementation } = {}) {
+  constructor({ fetchImpl = guardedFetch, retryDelaysMs = [3_000, 10_000] }: { fetchImpl?: FetchImplementation; retryDelaysMs?: readonly number[] } = {}) {
     this.#fetch = fetchImpl;
+    this.#retryDelaysMs = retryDelaysMs;
   }
 
   async load(input: HistoricalRateLoadInput): Promise<HistoricalRateEdge[]> {
@@ -143,7 +164,7 @@ export class NbuHistoricalRateLoader implements HistoricalRateLoader {
       url.searchParams.set("sort", "exchangedate");
       url.searchParams.set("order", "asc");
       url.searchParams.set("json", "");
-      const response = await this.#fetch(url, { method: "GET", headers: { accept: "application/json" }, redirect: "error" });
+      const response = await fetchHistory(this.#fetch, url, { method: "GET", headers: { accept: "application/json" }, redirect: "error" }, this.#retryDelaysMs);
       if (!response.ok) throw new Error("NBU_HISTORY_UNAVAILABLE");
       const rows = await response.json() as NbuResponseRow[];
       return Array.isArray(rows) ? rows : [];

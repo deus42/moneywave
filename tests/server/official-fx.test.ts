@@ -112,3 +112,36 @@ describe("official FX providers", () => {
     expect(book.resolve("GBP", "UAH", "2099-01-03")).toBeNull();
   });
 });
+
+describe("historical official rate retries (RRF-02)", () => {
+  const csv = ["CURRENCY,TIME_PERIOD,OBS_VALUE", "USD,2099-01-02,1.25"].join("\n");
+  const input = { currencies: ["EUR", "USD"], startDate: "2099-01-01", endDate: "2099-01-03" };
+
+  it("retries an ECB gateway error and a network failure, then loads the served series", async () => {
+    const answers: Array<() => Response> = [() => new Response("", { status: 504 }), () => { throw new TypeError("fetch failed"); }, () => new Response(csv, { status: 200 })];
+    const fetchImpl = vi.fn(async () => answers.shift()!());
+    const edges = await new EcbHistoricalRateLoader({ fetchImpl, retryDelaysMs: [0, 0] }).load(input);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(edges).toEqual([{ base: "EUR", quote: "USD", rate: "1.25", publicationDate: "2099-01-02", source: "ECB" }]);
+  });
+
+  it("calls a source unavailable after three server errors and never retries other answers or denied hosts", async () => {
+    const down = vi.fn(async () => new Response("", { status: 503 }));
+    await expect(new EcbHistoricalRateLoader({ fetchImpl: down, retryDelaysMs: [0, 0] }).load(input)).rejects.toThrow("ECB_HISTORY_UNAVAILABLE");
+    expect(down).toHaveBeenCalledTimes(3);
+    const missing = vi.fn(async () => new Response("", { status: 404 }));
+    await expect(new EcbHistoricalRateLoader({ fetchImpl: missing, retryDelaysMs: [0, 0] }).load(input)).rejects.toThrow("ECB_HISTORY_UNAVAILABLE");
+    expect(missing).toHaveBeenCalledTimes(1);
+    const denied = vi.fn(async () => { throw new Error("EGRESS_HOST_DENIED"); });
+    await expect(new NbuHistoricalRateLoader({ fetchImpl: denied, retryDelaysMs: [0, 0] }).load({ ...input, currencies: ["UAH", "USD"] })).rejects.toThrow("EGRESS_HOST_DENIED");
+    expect(denied).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a busy NBU answer per currency", async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => ++calls === 1 ? new Response("", { status: 429 }) : new Response(JSON.stringify([{ cc: "USD", exchangedate: "02.01.2099", rate: 40 }]), { status: 200 }));
+    const edges = await new NbuHistoricalRateLoader({ fetchImpl, retryDelaysMs: [0, 0] }).load({ ...input, currencies: ["UAH", "USD"] });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(edges).toEqual([{ base: "USD", quote: "UAH", rate: "40", publicationDate: "2099-01-02", source: "NBU" }]);
+  });
+});

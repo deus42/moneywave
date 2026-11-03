@@ -10,7 +10,7 @@ Stop before writing the report when any previously classified entry changes its 
 
 ## RRF-02 — EUR values for new entries
 
-New entries without an EUR valuation get one through `ValuationService.materialize` scoped to exactly those entries, using official ECB/NBU rates loaded for the needed window. Existing valuations are never deleted or rewritten. A missing rate or an unavailable rate source stops the refresh.
+New entries without an EUR valuation get one through `ValuationService.materialize` scoped to exactly those entries, using official ECB/NBU rates loaded for the needed window. Existing valuations are never deleted or rewritten. A missing rate or an unavailable rate source stops the refresh. A source counts as unavailable only after three attempts (2026-11-03): the ECB data API can answer a gateway error while it builds an uncached series and serve the same query moments later. Each historical ECB or NBU request is retried twice, after short pauses, on a network failure or a 429/5xx answer. Any other answer fails at once, and no other source or rate is substituted.
 
 ## RRF-03 — Which operations become report rows
 
