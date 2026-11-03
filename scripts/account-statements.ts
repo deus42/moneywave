@@ -17,10 +17,13 @@ const hash=(bytes:Buffer)=>createHash('sha256').update(bytes).digest('hex');
 export const statementAccountIds=(receipt:{accountId:string;accountIds?:string[]})=>[...new Set(receipt.accountIds??[receipt.accountId])].sort();
 
 /** Shared native-host backup gate; the key never crosses the container pipe. */
-export async function backupBeforeStatement(input:{database:EncryptedDatabase;directory:string;key:Buffer;openDatabase:(path:string,key:Buffer)=>Promise<EncryptedDatabase>}){
+type BackupInput={database:EncryptedDatabase;directory:string;key:Buffer;openDatabase:(path:string,key:Buffer)=>Promise<EncryptedDatabase>};
+export async function backupBeforeStatement(input:BackupInput){await verifiedBackup(input);}
+/** The same gate, returning the verified copy's path (the report refresh rehearses on it). */
+export async function verifiedBackup(input:BackupInput&{name?:string}):Promise<string>{
  if(input.key.length!==32)throw new Error('STATEMENT_BACKUP_FAILED');
  await mkdir(input.directory,{recursive:true,mode:0o700});
- const path=join(input.directory,`before-statement-${randomUUID()}.backup`);
+ const path=join(input.directory,`${input.name??'before-statement'}-${randomUUID()}.backup`);
  let attached=false,created=false,phase='SCHEMA';const temporary=await mkdtemp(join(tmpdir(),'moneywave-statement-restore-'));
  try{
   const required=(await input.database.all<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'")).map(t=>t.name);
@@ -39,6 +42,7 @@ export async function backupBeforeStatement(input:{database:EncryptedDatabase;di
    phase='VERIFY';const integrity=await check.get<{integrity_check:string}>('PRAGMA integrity_check'),tables=await check.all<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'");
    if(integrity?.integrity_check!=='ok'||!required.every(t=>tables.some(row=>row.name===t)))throw new Error('STATEMENT_BACKUP_FAILED');
   }finally{await check.close();}
+  return path;
  }catch{if(attached)await input.database.exec('DETACH DATABASE statement_backup').catch(()=>undefined);if(created)await rm(path,{force:true}).catch(()=>undefined);throw new Error(`STATEMENT_BACKUP_FAILED_${phase}`);}
  finally{await rm(temporary,{recursive:true,force:true});}
 }

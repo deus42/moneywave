@@ -93,5 +93,44 @@ describe('automatic upload controller',()=>{
   const call=ui.fetch.mock.calls.find(c=>c[0]==='/api/account-statements/process');expect(JSON.parse((call?.[1] as {body:string}).body)).toEqual({artifactId:'synthetic-id'});
   ui.answer(1,{processing:{artifactId:'synthetic-id',status:'complete',warnings:0}});await vi.waitFor(()=>expect(ui.file.disabled).toBe(false));expect(ui.result.textContent).toContain('Рахунки оновлено');
  });
+ // RRF-07: the recalculation button.
+ function setupRecalc(state:{required:boolean;running?:boolean},answers:Array<{status:number;value:unknown}>){
+  const form=new Element(),root=new Element(),reload=new Element(),file=new Element(),result=new Element(),feedback=new Element(),retry=new Element(),label=new Element(),list=new Element(),bar=new Element(),recalc=new Element();
+  Object.assign(form,{elements:{statement:file},querySelector:(selector:string)=>({'[data-statement-result]':result,'.statement-feedback':feedback,'[data-statement-retry]':retry,'[data-file-label]':label,'[data-statement-progress]':bar,'[data-report-refresh]':recalc})[selector]});
+  Object.assign(root,{querySelector:(selector:string)=>selector==='#statement-upload-form'?form:list});
+  let integrations=[{id:'monobank',mode:'api',state:'complete',report:'refresh_required'}];
+  const fetch=vi.fn((url:string,options?:{method?:string})=>{
+   const json=(value:unknown,status=200)=>Promise.resolve({ok:status>=200&&status<300,status,json:async()=>value});
+   if(url==='/api/report-refresh'&&options?.method==='POST'){const next=answers.shift()!;if(next.status===200)integrations=[{...integrations[0]!,report:'unchanged'}];return json(next.value,next.status);}
+   return url==='/api/report-refresh'?json(state):url==='/api/account-integrations'?json({integrations}):url==='/api/account-statements/progress'?json({processing:null}):json({revision:0,accounts:[{id:'a',name:'SYNTHETIC A',provider:'monobank',currency:'EUR',dataThrough:null}]});
+  });
+  const timers=(callback:()=>void)=>setTimeout(callback,0);
+  const {mountAccountUpdates}=runInNewContext(source+'\n({mountAccountUpdates})',{Intl,Date,fetch,setTimeout:timers}) as {mountAccountUpdates:(root:Element,options:object)=>void};
+  mountAccountUpdates(root,{csrf:'SYNTHETIC',reloadButton:reload});
+  return {recalc,result,list,fetch,posts:()=>fetch.mock.calls.filter(c=>c[0]==='/api/report-refresh'&&c[1]?.method==='POST')};
+ }
+ it('shows the button only while the report is stale',async()=>{
+  const stale=setupRecalc({required:true},[]);await vi.waitFor(()=>expect(stale.recalc.hidden).toBe(false));expect(stale.recalc.textContent).toBe('Перерахувати звіт');
+  const current=setupRecalc({required:false},[]);await vi.waitFor(()=>expect(current.fetch.mock.calls.some(c=>c[0]==='/api/report-refresh')).toBe(true));
+  await new Promise(resolve=>setTimeout(resolve,10));expect(current.recalc.hidden).toBe(true);
+ });
+ it('waits through pending answers with the button disabled, then confirms and removes it',async()=>{
+  const ui=setupRecalc({required:true},[{status:202,value:{pending:true}},{status:200,value:{reportRefresh:{status:'refreshed',rows:3,months:1}}}]);
+  await vi.waitFor(()=>expect(ui.recalc.hidden).toBe(false));
+  ui.recalc.handlers.get('click')!();expect(ui.recalc.disabled).toBe(true);expect(ui.recalc.textContent).toBe('Перераховую…');
+  const body=(ui.fetch.mock.calls.find(c=>c[1]?.method==='POST')?.[1] as unknown as {body:string;headers:Record<string,string>});expect(body.body).toBe('{}');expect(body.headers['X-Moneywave-Csrf']).toBe('SYNTHETIC');
+  await vi.waitFor(()=>expect(ui.result.textContent).toBe('Звіт перераховано.'));
+  expect(ui.posts()).toHaveLength(2);expect(ui.recalc.hidden).toBe(true);expect(ui.recalc.disabled).toBe(false);expect(ui.list.innerHTML).toContain('Оновлено.');expect(ui.list.innerHTML).not.toContain('потребує перерахунку');
+ });
+ it('keeps the button with one short line after a failure',async()=>{
+  const ui=setupRecalc({required:true},[{status:500,value:{error:'REPORT_REFRESH_REVIEW'}}]);
+  await vi.waitFor(()=>expect(ui.recalc.hidden).toBe(false));ui.recalc.handlers.get('click')!();
+  await vi.waitFor(()=>expect(ui.result.textContent).toBe('Звіт не перераховано: нові операції потребують перевірки.'));
+  expect(ui.recalc.hidden).toBe(false);expect(ui.recalc.disabled).toBe(false);
+ });
+ it('resumes a run that is already working after a reload',async()=>{
+  const ui=setupRecalc({required:true,running:true},[{status:200,value:{reportRefresh:{status:'refreshed',rows:1,months:1}}}]);
+  await vi.waitFor(()=>expect(ui.result.textContent).toBe('Звіт перераховано.'));expect(ui.posts()).toHaveLength(1);
+ });
 
 });

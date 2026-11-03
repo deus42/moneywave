@@ -6,11 +6,13 @@ const dataDate=a=>a.precision==='month'?date(a.dataThrough.slice(0,7)):date(a.da
 const checkedDate=value=>{const at=new Date(value);return Number.isFinite(at.getTime())?`${at.getDate()} ${months[at.getMonth()]} ${at.getFullYear()}, ${at.toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'})}`:null;};
 const providers={privatbank:'ПриватБанк',monobank:'monobank',erste:'Erste',wise:'Wise',revolut:'Revolut',zen:'ZEN',ibkr:'IBKR',near:'NEAR',ethereum:'Ethereum',cash:'Готівка'};
 const message=code=>code==="STATEMENT_SOURCE_OVERLAP_UNRESOLVED"?"Нова виписка суперечить збереженим даним. Імпорт зупинено.":({STATEMENT_PROCESSING_BUSY:'Інша виписка ще обробляється.',STATEMENT_PROCESSING_INTERRUPTED:'Виписку збережено. Обробку не завершено — можна повторити.',STATEMENT_PROCESSING_FAILED:'Не вдалося обробити виписку. Файл збережено. Спробуй ще раз.',STATEMENT_PROCESSING_CONFLICT:'У виписці є суперечливі дані. Файл збережено.',STATEMENT_PROCESSING_READBACK:'Перевірка імпорту не пройшла. Зміни скасовано, файл збережено.',STATEMENT_PROCESSING_UNSUPPORTED:'Файл збережено, але його формат ще не підтримує обробку.',STATEMENT_TOO_LARGE:'Файл завеликий. Максимум — 8 МБ.',STATEMENT_EMPTY:'Файл порожній. Обери іншу виписку.',STATEMENT_FORMAT_UNSUPPORTED:'Цей формат не підтримується.',STATEMENT_ACCOUNT_UNRECOGNIZED:'Не вдалося розпізнати виписку. Файл не збережено.',STATEMENT_ACCOUNT_AMBIGUOUS:'Не вдалося однозначно визначити рахунок. Файл не збережено.',STATEMENT_ACCOUNT_INVALID:'Рахунок недоступний. Онови список.',STATEMENT_ACCOUNT_CONFLICT:'Дані виписки не збігаються з попереднім імпортом.',STATEMENT_COPY_CONFLICT:'Не вдалося перевірити локальну копію.',STATEMENT_SECURE_COPY_CONFLICT:'Не вдалося перевірити захищену копію.',STATEMENT_BACKUP_FAILED:'Не вдалося створити резервну копію. Спробуй ще раз.',REVISION_CONFLICT:'Дані змінилися. Спробуй ще раз.',SESSION_REQUIRED:'Сесія завершилась. Онови сторінку.',STATEMENTS_UNAVAILABLE:'Сховище зараз недоступне.'})[code]??'Не вдалося зберегти виписку. Спробуй ще раз.';
+/** RRF-07: one short line per failed recalculation. */
+const refreshMessage=code=>({REPORT_REFRESH_BUSY:'Спершу дочекайся завершення імпорту.',REPORT_REFRESH_RATES:'Немає курсу валют для нових операцій. Спробуй пізніше.',REPORT_REFRESH_REVIEW:'Звіт не перераховано: нові операції потребують перевірки.',REPORT_REFRESH_CONFLICT:'Дані змінилися під час перерахунку. Спробуй ще раз.'})[code]??'Не вдалося перерахувати звіт. Спробуй ще раз.';
 /** A wallet address reads 0x1234…5678; the full one stays in the row title. */
 const shortAddress=name=>/^0x[0-9a-f]{40}$/i.test(String(name??''))?`${name.slice(0,6)}…${name.slice(-4)}`:name;
 const uploadIcon='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/></svg>';
 
-export function renderAccountUpdates(){return `<div class="head"><div><h1 tabindex="-1">Виписки</h1></div><button class="account-refresh" data-account-reload aria-label="Оновити список" title="Оновити список"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17"/></svg></button><form id="statement-upload-form" class="statement-upload"><label class="statement-file" title="Рахунок визначиться автоматично">${uploadIcon}<span data-file-label>Додати виписку</span><input name="statement" type="file" accept=".csv,.xls,.xlsx,.pdf" aria-label="Обрати виписку" aria-describedby="statement-upload-hint"></label><span id="statement-upload-hint" hidden>Рахунок визначиться автоматично</span><div class="statement-feedback" hidden><progress data-statement-progress aria-label="Обробка виписки" hidden></progress><p data-statement-result role="status"></p><button type="button" data-statement-retry hidden>Спробувати ще раз</button></div></form></div><div class="account-updates"><div data-account-list><p class="empty">Завантаження…</p></div></div>`;}
+export function renderAccountUpdates(){return `<div class="head"><div><h1 tabindex="-1">Виписки</h1></div><button class="account-refresh" data-account-reload aria-label="Оновити список" title="Оновити список"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17"/></svg></button><form id="statement-upload-form" class="statement-upload"><button type="button" class="report-recalculate" data-report-refresh hidden>Перерахувати звіт</button><label class="statement-file" title="Рахунок визначиться автоматично">${uploadIcon}<span data-file-label>Додати виписку</span><input name="statement" type="file" accept=".csv,.xls,.xlsx,.pdf" aria-label="Обрати виписку" aria-describedby="statement-upload-hint"></label><span id="statement-upload-hint" hidden>Рахунок визначиться автоматично</span><div class="statement-feedback" hidden><progress data-statement-progress aria-label="Обробка виписки" hidden></progress><p data-statement-result role="status"></p><button type="button" data-statement-retry hidden>Спробувати ще раз</button></div></form></div><div class="account-updates"><div data-account-list><p class="empty">Завантаження…</p></div></div>`;}
 
 const integrationProviders={monobank:'monobank','privat-fop':'privatbank','privat-personal':'privatbank',wise:'wise',revolut:'revolut',erste:'erste',zen:'zen',ibkr:'ibkr'};
 const integrationPhase=s=>s.id==='zen'&&s.code==='INTEGRATION_ZEN_PREPARING'?'ZEN готує виписку — зазвичай 15–30 хв…':s.progress?.phase==='importing'&&s.progress.total?`Оброблено ${s.progress.completed} з ${s.progress.total}`:({opening:'Відкриваю Brave…',authenticating:'Очікую входу в банк…',exporting:'Експортую виписку…',acquiring:'Отримую дані…',queued:'Очікує черги імпорту…',checking:'Перевіряю виписку…',backup:'Створюю резервну копію…',importing:'Імпортую…',verifying:'Перевіряю результат…'})[s.progress?.phase]??'Оновлюю…';
@@ -42,12 +44,34 @@ export function mountAccountUpdates(root,{csrf,reloadButton}){
  const form=root.querySelector('#statement-upload-form');if(!form)return;
  const list=root.querySelector('[data-account-list]'),fileInput=form.elements.statement,result=form.querySelector('[data-statement-result]'),feedback=form.querySelector('.statement-feedback'),retry=form.querySelector('[data-statement-retry]'),label=form.querySelector('[data-file-label]'),bar=form.querySelector('[data-statement-progress]'),reload=reloadButton;
  let revision=null,busy=false,retryArtifact=null,accounts=[],integrations=[],integrationPolling=false;
- const draw=()=>{list.innerHTML=accountRows(accounts,integrations);};
+ // RRF-07: «Перерахувати звіт» shows only while the report is stale and nothing is importing.
+ const recalc=form.querySelector('[data-report-refresh]');let reportRequired=false,recalculating=false;
+ const drawRecalc=()=>{if(!recalc)return;const importing=busy||integrations.some(s=>['waiting','running'].includes(s.state));recalc.hidden=!recalculating&&(!reportRequired||importing);recalc.disabled=recalculating;recalc.textContent=recalculating?'Перераховую…':'Перерахувати звіт';recalc.setAttribute('aria-busy',String(recalculating));};
+ const draw=()=>{list.innerHTML=accountRows(accounts,integrations);drawRecalc();};
+ async function loadReportState(){
+  if(!recalc)return;
+  try{const response=await fetch('/api/report-refresh'),data=await response.json();if(!response.ok)throw new Error();if(!form.isConnected)return;reportRequired=data.required;drawRecalc();if(data.running)void recalculate();}catch{/* The button stays as it was. */}
+ }
+ // A long run answers 202 while it works; asking again joins it (MW-055).
+ async function recalculate(){
+  if(recalculating)return;recalculating=true;drawRecalc();
+  try{
+   for(;;){
+    const response=await fetch('/api/report-refresh',{method:'POST',headers:{'Content-Type':'application/json','X-Moneywave-Csrf':csrf},body:'{}'}),data=await response.json();
+    if(response.status!==202){if(!response.ok)throw new Error(data.error);break;}
+    await new Promise(resolve=>setTimeout(resolve,2000));if(!form.isConnected)return;
+   }
+   if(!form.isConnected)return;
+   reportRequired=false;tell('Звіт перераховано.');await loadIntegrations();
+  }catch(error){if(form.isConnected)tell(refreshMessage(error.message),true);}
+  finally{recalculating=false;drawRecalc();}
+ }
+ recalc?.addEventListener('click',()=>void recalculate());
  async function loadIntegrations(){try{const response=await fetch('/api/account-integrations'),data=await response.json();if(!response.ok)throw new Error();if(form.isConnected){integrations=data.integrations;draw();}return integrations.some(s=>['waiting','running'].includes(s.state));}catch{return false;}}
- async function pollIntegrations(){if(integrationPolling)return;integrationPolling=true;try{while(form.isConnected&&await loadIntegrations())await new Promise(resolve=>setTimeout(resolve,1000));if(form.isConnected)await load();}finally{integrationPolling=false;}}
+ async function pollIntegrations(){if(integrationPolling)return;integrationPolling=true;try{while(form.isConnected&&await loadIntegrations())await new Promise(resolve=>setTimeout(resolve,1000));if(form.isConnected){await load();await loadReportState();}}finally{integrationPolling=false;}}
  list.addEventListener('click',async event=>{const button=event.target.closest?.('[data-integration-id]');if(!button)return;button.disabled=true;try{const response=await fetch('/api/account-integrations/'+button.dataset.integrationAction,{method:'POST',headers:{'Content-Type':'application/json','X-Moneywave-Csrf':csrf},body:JSON.stringify({id:button.dataset.integrationId})}),data=await response.json();if(!response.ok)throw new Error(data.error);integrations=data.integrations;draw();void pollIntegrations();}catch(error){tell(error.message==='INTEGRATION_AUTH_REQUIRED'?'Потрібне нове підключення.':error.message==='INTEGRATION_BUSY'?'Інший імпорт ще працює.':'Не вдалося почати оновлення. Спробуй ще раз.',true);draw();}});
  const tell=(text,error=false)=>{feedback.hidden=false;result.textContent=text;result.classList.toggle('statement-error',error);};
- const sync=()=>{if(!form.isConnected)return;reload.disabled=busy;fileInput.disabled=busy||revision===null;retry.disabled=busy;label.textContent=busy?'Обробка…':'Додати виписку';form.setAttribute('aria-busy',String(busy));};
+ const sync=()=>{if(!form.isConnected)return;drawRecalc();reload.disabled=busy;fileInput.disabled=busy||revision===null;retry.disabled=busy;label.textContent=busy?'Обробка…':'Додати виписку';form.setAttribute('aria-busy',String(busy));};
  async function load(){
   reload.disabled=true;
   try{
@@ -74,7 +98,7 @@ export function mountAccountUpdates(root,{csrf,reloadButton}){
    if(!form.isConnected)return;
    bar.hidden=true;
    if(progress?.status==='complete'){
-    retryArtifact=null;const refreshed=await load();
+    retryArtifact=null;const refreshed=await load();void loadReportState();
     tell(refreshed?(progress.warnings?'Оброблено. Частина даних потребує перевірки.':'Готово. Рахунки оновлено.'):'Імпорт завершено. Не вдалося оновити список — натисни оновлення.',!refreshed);
    }else{retryArtifact=progress?.artifactId??retryArtifact;tell(message(progress?.error??'STATEMENT_PROCESSING_INTERRUPTED'),true);retry.hidden=false;}
   }catch(error){if(form.isConnected){bar.hidden=true;tell(message(error.message==='SESSION_REQUIRED'?error.message:'STATEMENT_PROCESSING_INTERRUPTED'),true);retry.hidden=false;}}
@@ -102,7 +126,7 @@ export function mountAccountUpdates(root,{csrf,reloadButton}){
  form.addEventListener('submit',event=>{event.preventDefault();event.stopPropagation();});
  busy=true;sync();void (async()=>{
   await load();
-  if(await loadIntegrations())void pollIntegrations();
+  if(await loadIntegrations())void pollIntegrations();else void loadReportState();
   try{const response=await fetch('/api/account-statements/progress'),value=await response.json();if(!response.ok)throw new Error(value.error);if(form.isConnected&&value.processing&&value.processing.status!=='complete')await follow(value.processing);}
   catch{if(form.isConnected)tell('Не вдалося перевірити стан обробки. Онови сторінку.',true);}
   finally{busy=false;sync();}

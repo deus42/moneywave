@@ -111,6 +111,8 @@
 
 Оновлення криптооцінки через наявну кнопку курсів зберігає підтверджені котирування в SQLCipher до повідомлення про успіх (CRY-04 / AC-24; уточнення власника 12.10.2026). Остання збережена оцінка з фактичним часом ціни доступна після перезавантаження, нової сесії, перезапуску та наступного дня. Для минулого зрізу використовуються лише котирування, вже збережені на ту дату; кількості й оригінальні NAV не переписуються. Помилка резервної копії або запису залишає попередню оцінку. Той самий клік оновлює і реєстр NEAR із публічних даних блокчейну, без файлів і ручних кроків (MW-055; уточнення власника 30.10.2026).
 
+Після імпорту, що додав операції, сторінка «Виписки» показує кнопку «Перерахувати звіт»; один клік власника перевіряє перерахунок на резервній копії, потім виконує його на робочих даних після перевіреної резервної копії й одразу прибирає позначку «Звіт потребує перерахунку» без перезапуску (RRF-07; уточнення власника 03.11.2026: «а краще кнопкою»). Імпорт, читання сторінки й розклад перерахунок не запускають.
+
 ## Confirmed categorization — 2026-09-11
 
 The [recorded category rules](category-rules.md) apply to new imports, automatic reprocessing and explicit report refresh. Manual corrections, category names, effective-month budgets and trip assignments persist. Confirmed own currency purchases stay outside spending through exact local rules; payment amount alone must never establish FX. Unallocated refunds belong to other payouts and retain their negative sign. This implements the request to make category corrections durable (MW-033).

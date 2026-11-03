@@ -142,5 +142,12 @@ export async function verifyStageChannel(input:{image:string;context:string;root
     if(accounts.accounts.find((a:{id:string})=>a.id==='synthetic-erste')?.dataThrough!=='2001-01-01')throw new Error('STAGE_ACCOUNT_DATE_NOT_REFRESHED');
     const resumed=JSON.parse((await call('/api/account-statements/progress',{Cookie:renewed.cookie})).body).processing;
     if(resumed?.status!=='complete')throw new Error('STAGE_PROGRESS_RESTART_FAILED');
+    // RRF-07: the imports above left the report stale; the fixed operation reaches the host job and answers with a fixed outcome.
+    if(!JSON.parse((await call('/api/report-refresh',{Cookie:renewed.cookie})).body).required)throw new Error('STAGE_REPORT_STALE_FAILED');
+    const reportHeaders={Cookie:renewed.cookie,Origin:origin,'Content-Type':'application/json','X-Moneywave-Csrf':after.csrf};
+    let report=await call('/api/report-refresh',reportHeaders,{});
+    for(let n=0;report.status===202&&n<120;n++){await delay(1000);report=await call('/api/report-refresh',reportHeaders,{});}
+    if(report.status!==200&&!/^\{"error":"REPORT_REFRESH_(RATES|REVIEW|CONFLICT)"\}$/u.test(report.body))throw new Error(`STAGE_REPORT_REFRESH_FAILED ${report.status} ${report.body.slice(0,80)}`);
+    if(report.status===200&&JSON.parse((await call('/api/report-refresh',{Cookie:renewed.cookie})).body).required)throw new Error('STAGE_REPORT_STALE_NOT_CLEARED');
   }finally{if(broker)await stopBroker(broker);if(created){await run(['stop',name]);await run(['rm',name]);}await database.close();await rm(directory,{recursive:true,force:true});}
 }

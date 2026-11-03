@@ -58,6 +58,8 @@ export class BankIntegrations implements IntegrationSource {
  private readonly browser:BraveExportBridge;
  constructor(private readonly options:BankIntegrationOptions){this.api=new StatementApi(options.transport);this.browser=new BraveExportBridge(options.secrets);}
  get busy(){return this.writing;}
+ /** Provider jobs still waiting or running; they may import later. */
+ get jobs(){return this.active.size;}
  async read(){
   const checked=await this.options.database.all<{id:string;at:string}>("SELECT entity_id AS id,MAX(occurred_at) AS at FROM audit_events WHERE event_code='INTEGRATION_UPDATE_VERIFIED' AND entity_type='integration' GROUP BY entity_id");
   for(const row of checked)if(isIntegrationId(row.id))this.statuses.get(row.id)!.lastSuccessfulAt=row.at;
@@ -87,6 +89,8 @@ export class BankIntegrations implements IntegrationSource {
   this.begin(id,signal=>(this.options.setup??localIntegrationSetup)({id,secrets:this.options.secrets,signal}));
  }
  async cancel(id:IntegrationId){this.active.get(id)?.controller.abort();}
+ /** A successful report refresh (RRF-07) answers every import's «Звіт потребує перерахунку». */
+ reportRefreshed(){for(const status of this.statuses.values())status.report='unchanged';}
  async close(){const jobs=[...this.active.values()];for(const job of jobs)job.controller.abort();await Promise.allSettled(jobs.map(job=>job.job));await this.browser.close();}
  async start(id:IntegrationId){
   if(providers[id].mode==='api'&&!await this.options.secrets.has(credentialAccount(id)))throw new Error('INTEGRATION_AUTH_REQUIRED');

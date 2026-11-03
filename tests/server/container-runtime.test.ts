@@ -41,6 +41,12 @@ describe('container key and shared store boundary',()=>{
     expect(allowedCryptoCommand({method:'cryptoClosesRefresh',sql:'',parameters:['NEARUSDT']})).toBe(false);
     expect(allowedCryptoCommand({method:'cryptoClosesRead',sql:'',parameters:[]})).toBe(false);
   });
+  it('accepts the owner report refresh only as one fixed operation without SQL or parameters (RRF-07)',async()=>{
+    const {allowedReportRefreshCommand,allowedQuery}=await import(pathToFileURL(resolve('scripts/stage-supervisor.mjs')).href);
+    expect(allowedReportRefreshCommand({method:'reportRefresh',sql:'',parameters:[]})).toBe(true);
+    for(const change of [{sql:'UPDATE workspace_state SET revision=0'},{parameters:['--commit']},{parameters:[Buffer.from('SYNTHETIC')]},{parameters:'SYNTHETIC'},{method:'reportRefreshCommit'}])expect(allowedReportRefreshCommand({method:'reportRefresh',sql:'',parameters:[],...change})).toBe(false);
+    expect(allowedQuery('reportRefresh','')).toBe(false);
+  });
   it('restricts the host query channel to reads, workspace writes and transaction boundaries',async()=>{
     const {allowedQuery}=await import(pathToFileURL(resolve('scripts/stage-supervisor.mjs')).href);
     expect(allowedQuery('get','SELECT * FROM accounts')).toBe(true);

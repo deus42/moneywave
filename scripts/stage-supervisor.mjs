@@ -27,6 +27,10 @@ export function allowedIntegrationCommand(message){
  if(message.sql!==''||!Array.isArray(message.parameters))return false;
  return message.method==='integrationsRead'?message.parameters.length===0:['integrationConnect','integrationStart','integrationCancel'].includes(message.method)&&message.parameters.length===1&&['monobank','privat-fop','privat-personal','wise','revolut','erste','zen','ibkr'].includes(message.parameters[0]);
 }
+/** RRF-07: the owner's report refresh is one fixed operation without SQL or parameters. */
+export function allowedReportRefreshCommand(message){
+ return message.method==='reportRefresh'&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0;
+}
 export function allowedQuery(method,sql){
   if(typeof sql!=='string'||sql.length>100000)return false;
   if(method==='get'||method==='all')return /^\s*(SELECT|WITH)\b/i.test(sql);
@@ -79,7 +83,7 @@ export async function supervise(config){
         transaction:async operation=>{await new Promise((resolve,reject)=>raw.exec('BEGIN IMMEDIATE',error=>error?reject(error):resolve()));try{const result=await operation();await new Promise((resolve,reject)=>raw.exec('COMMIT',error=>error?reject(error):resolve()));return result;}catch(error){await new Promise(resolve=>raw.exec('ROLLBACK',resolve));throw error;}}
       });
       const hostDatabase=wrapper(db,join(config.dataRoot,'moneywave.db'));
-      let processing=null,progress=null,hostTransaction=false,nearRefresh=null;
+      let processing=null,progress=null,hostTransaction=false,nearRefresh=null,reportRefresh=null;
       const processor=()=>import(join(dirname(fileURLToPath(import.meta.url)),'statement-processing.cjs'));
       const openWorker=async(path,key)=>{
         const raw=await new Promise((resolve,reject)=>{const connection=new sqlite.Database(path,sqlite.OPEN_READWRITE,error=>error?reject(error):resolve(connection));}),worker=wrapper(raw,path);
@@ -103,7 +107,7 @@ export async function supervise(config){
         }});}finally{key.fill(0);}
       }}):null;
       const {createHostIntegrations,MacKeychainStore}=await import(join(dirname(fileURLToPath(import.meta.url)),'bank-integrations.cjs'));
-      const integrations=statements?createHostIntegrations({database:hostDatabase,secrets:new MacKeychainStore({helperPath:config.keychainHelper,service:config.keychainService}),statements,directory:join(config.dataRoot,'runtime','bank-browser'),copyDirectory:config.statementCopyDirectory,openDatabase:openWorker,busy:()=>Boolean(processing)||hostTransaction}):null;
+      const integrations=statements?createHostIntegrations({database:hostDatabase,secrets:new MacKeychainStore({helperPath:config.keychainHelper,service:config.keychainService}),statements,directory:join(config.dataRoot,'runtime','bank-browser'),copyDirectory:config.statementCopyDirectory,openDatabase:openWorker,busy:()=>Boolean(processing)||hostTransaction||Boolean(reportRefresh)}):null;
       attached=spawn('/opt/homebrew/bin/docker',['--context',config.context,'attach','--sig-proxy=false',config.name],{stdio:['pipe','pipe','pipe']});
       attached.stderr.resume();attached.stdin.on('error',()=>{});
       const exited=new Promise(resolve=>{attached.once('error',resolve);attached.once('close',resolve);});
@@ -129,7 +133,7 @@ export async function supervise(config){
               if(!statements)throw new Error('STATEMENTS_UNAVAILABLE');
               if(message.method==='statementProgress'){const value=processing?progress:await (await processor()).readStatementProgress(hostDatabase);send({id:message.id,value});continue;}
               if(message.method==='statementProcess'){
-                if(processing||integrations?.busy)throw new Error('STATEMENT_PROCESSING_BUSY');
+                if(processing||integrations?.busy||reportRefresh)throw new Error('STATEMENT_PROCESSING_BUSY');
                 processing=(async()=>{
                   const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);let worker;
                   try{
@@ -140,7 +144,7 @@ export async function supervise(config){
                 })().then(value=>{processing=null;progress=value;send({id:message.id,value});},()=>{processing=null;send({id:message.id,error:'STATEMENT_PROCESSING_FAILED'});});
                 continue;
               }
-              if((processing||integrations?.busy)&&message.method==='statementSave')throw new Error('STATEMENT_PROCESSING_BUSY');
+              if((processing||integrations?.busy||reportRefresh)&&message.method==='statementSave')throw new Error('STATEMENT_PROCESSING_BUSY');
               const value=message.method==='statementsRead'?await statements.read():message.method==='statementDetect'?await statements.detect(JSON.parse(message.parameters[0]),message.parameters[1]):await statements.save(JSON.parse(message.parameters[0]),message.parameters[1]);send({id:message.id,value});}
             catch(error){send({id:message.id,error:/^(STATEMENT_[A-Z_]+|STATEMENTS_UNAVAILABLE|REVISION_CONFLICT)$/.test(error.message??'')?error.message:'STATEMENT_SAVE_FAILED'});}
             finally{if(['statementSave','statementDetect'].includes(message.method))message.parameters[1].fill(0);}
@@ -148,7 +152,7 @@ export async function supervise(config){
           }
           if(message.method==='nearLedgerRefresh'&&message.sql===''&&Array.isArray(message.parameters)&&message.parameters.length===0){
             // Public chain reads on its own connection; the account comes from the encrypted report, never from the caller.
-            if(nearRefresh||processing||integrations?.busy){send({id:message.id,error:'NEAR_REFRESH_BUSY'});continue;}
+            if(nearRefresh||reportRefresh||processing||integrations?.busy){send({id:message.id,error:'NEAR_REFRESH_BUSY'});continue;}
             nearRefresh=(async()=>{
               const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);let worker;
               try{
@@ -159,10 +163,27 @@ export async function supervise(config){
             })().then(value=>{nearRefresh=null;send({id:message.id,value});},error=>{nearRefresh=null;console.error(/^NEAR_[A-Z_]+$/.test(error?.message??'')?error.message:'NEAR_REFRESH_FAILED');send({id:message.id,error:'NEAR_REFRESH_FAILED'});});
             continue;
           }
+          if(allowedReportRefreshCommand(message)){
+            // RRF-07: rehearsal on a verified copy, then the live run, on the host's own connection; the key never leaves the host.
+            if(reportRefresh||nearRefresh||processing||integrations?.busy||integrations?.jobs||hostTransaction){send({id:message.id,error:'REPORT_REFRESH_BUSY'});continue;}
+            const job=join(dirname(fileURLToPath(import.meta.url)),'report-refresh-job.cjs');
+            // The container's call deadline is two minutes; progress keeps it alive while the job works.
+            const alive=setInterval(()=>send({id:message.id,progress:{status:'running'}}),10000);
+            reportRefresh=(async()=>{
+              const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);let worker;
+              try{worker=await openWorker(hostDatabase.path,key);return await (await import(job)).refreshReportOnce({database:worker,key,openDatabase:openWorker});}
+              finally{key.fill(0);await worker?.close();}
+            })().then(value=>{clearInterval(alive);reportRefresh=null;integrations?.reportRefreshed();send({id:message.id,value});},async error=>{
+              clearInterval(alive);reportRefresh=null;
+              const codes=await import(job).catch(()=>null);
+              console.error(codes?.reportRefreshLogCode(error)??'RRF_FAILED');send({id:message.id,error:codes?.reportRefreshErrorCode(error)??'REPORT_REFRESH_FAILED'});
+            });
+            continue;
+          }
           if(allowedCryptoCommand(message)){
             if(message.method==='cryptoRefreshBackup'){
               try{
-                if(processing||integrations?.busy||hostTransaction)throw new Error('CRYPTO_BACKUP_BUSY');
+                if(processing||integrations?.busy||hostTransaction||reportRefresh)throw new Error('CRYPTO_BACKUP_BUSY');
                 const key=await run(config.keychainHelper,['get',config.keychainService,'database-key']);
                 try{await backupBeforeStatement({database:hostDatabase,directory:join(config.dataRoot,'backups'),key,openDatabase:openWorker});}finally{key.fill(0);}
                 send({id:message.id,value:true});
@@ -176,7 +197,7 @@ export async function supervise(config){
             continue;
           }
           if(!allowedQuery(message.method,message.sql)||!Array.isArray(message.parameters)||message.parameters.some(p=>p!==null&&!Buffer.isBuffer(p)&&!['string','number'].includes(typeof p))){send({id:message.id,error:'STAGE_QUERY_DENIED'});continue;}
-          if((processing||integrations?.busy)&&['run','exec'].includes(message.method)){send({id:message.id,error:'STATEMENT_PROCESSING_BUSY'});continue;}
+          if((processing||integrations?.busy||reportRefresh)&&['run','exec'].includes(message.method)){send({id:message.id,error:'STATEMENT_PROCESSING_BUSY'});continue;}
           const begins=message.method==='exec'&&message.sql.trim().toUpperCase()==='BEGIN IMMEDIATE';
           // Reserve before awaiting SQLite so an acquisition cannot begin its worker write inside an overlay transaction.
           const wasTransaction=hostTransaction;if(begins)hostTransaction=true;
@@ -188,7 +209,7 @@ export async function supervise(config){
             send({id:message.id,value});
           }catch(error){if(begins)hostTransaction=wasTransaction;send({id:message.id,error:/^SQLITE_[A-Z_]+$/.test(error.code??'')?error.code:'STAGE_QUERY_FAILED'});}
         }
-      }finally{clearInterval(greeting);lines.close();attached.kill('SIGTERM');await exited;await integrations?.close();await processing;await nearRefresh;}
+      }finally{clearInterval(greeting);lines.close();attached.kill('SIGTERM');await exited;await integrations?.close();await processing;await nearRefresh;await reportRefresh;}
     }catch{if(last!=='WAITING'){console.error('STAGE_DATABASE_WAITING');last='WAITING';}}
     finally{if(db){await new Promise(resolve=>db.exec('ROLLBACK',()=>resolve()));await new Promise(resolve=>db.close(()=>resolve()));}attached=undefined;}
     if(!stopping)await delay(3000);

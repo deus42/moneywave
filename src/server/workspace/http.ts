@@ -27,6 +27,7 @@ import type {IndexQuoteSource} from '../../../scripts/public-index-quotes';
 import type {FxQuoteSource} from '../../../scripts/public-fx-quotes';
 import type {CryptoCloseSource,CryptoCloses,CryptoQuoteSource} from '../../../scripts/crypto-market-quotes';
 import type {NearLedgerSource} from '../../../scripts/near-ledger-refresh';
+import type {ReportRefreshSource} from '../../../scripts/report-refresh-job';
 import { includeNetWorthPosition } from './capital';
 import { savingsView } from './savings';
 import { budgetYears } from './budget-years';
@@ -53,7 +54,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   if(count > 128_000) throw new Error('BODY_TOO_LARGE');
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; integrations?:IntegrationSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>&Partial<Pick<FinanceCenters,'capitalReads'>>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource;cryptoCloses?:CryptoCloseSource; nearLedger?:NearLedgerSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource;citizenshipAdvice?:CitizenshipAdviceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; refreshAnswerAfterMs?:number;warmCapitalHistoryAfterMs?:number;rewarmCapitalHistoryMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
+export function createWorkspaceServer(options: {store:WorkspaceStore; statements?:AccountStatementSource; integrations?:IntegrationSource; centers:Pick<FinanceCenters,'capital'|'capitalHistory'>&Partial<Pick<FinanceCenters,'capitalReads'>>; waves?:Pick<WorkspaceWavesReader,'read'>; crypto?:Pick<CryptoStore,'positions'>&Partial<Pick<CryptoStore,'positionsForDates'>>; cryptoQuotes?:CryptoQuoteSource;cryptoCloses?:CryptoCloseSource; nearLedger?:NearLedgerSource; reportRefresh?:ReportRefreshSource; backupCryptoRefresh?:()=>Promise<void>; fxQuotes?:FxQuoteSource; indexQuotes?:IndexQuoteSource; investmentReferences?:InvestmentReferenceSource;citizenshipAdvice?:CitizenshipAdviceSource; brokerTrades?:BrokerTradeSource; now?:()=>Date; staticDirectory:string; sourceCurrent:boolean; release?:string; refreshAnswerAfterMs?:number;warmCapitalHistoryAfterMs?:number;rewarmCapitalHistoryMs?:number; tailscale?:{origin:string;login:string;proxyAddress?:string}}) {
   const remote = options.tailscale ? new URL(options.tailscale.origin) : undefined;
   if (remote && (remote.protocol !== 'https:' || !remote.hostname.endsWith('.ts.net')
     || remote.origin !== options.tailscale!.origin || !options.tailscale!.login.trim()
@@ -362,6 +363,8 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
    if(refreshJobs.get(name)===job)refreshJobs.delete(name);
    return 'error' in outcome?failed(outcome.error):succeeded(outcome.value);
   }
+  /** RRF-07: the owner's report refresh runs as the patient job 'report'; while it works, imports and edits wait. */
+  const reportRefreshRunning=()=>{const job=refreshJobs.get('report');return Boolean(job&&job.finishedAt===undefined);};
   let statementProgress:StatementProgress|null=null,statementUploadPending=false;
   const processingStatus=async()=>statementProgress??await options.statements?.processing?.()??null;
   function startStatementProcessing(artifactId:string){
@@ -425,8 +428,24 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         const input=await body(req) as {id?:unknown};
         if(!input||Object.keys(input).length!==1||!isIntegrationId(input.id))return reply(res,400,{error:'INTEGRATION_INPUT_INVALID'});
         const action=url.pathname.split('/').at(-1) as 'connect'|'start'|'cancel';
-        if(action!=='cancel'&&(statementUploadPending||(await processingStatus())?.status==='running'))return reply(res,409,{error:'INTEGRATION_BUSY'});
+        if(action!=='cancel'&&(statementUploadPending||reportRefreshRunning()||(await processingStatus())?.status==='running'))return reply(res,409,{error:'INTEGRATION_BUSY'});
         await options.integrations[action](input.id);return reply(res,202,{integrations:await options.integrations.read()});
+      }
+      if(req.method==='GET'&&url.pathname==='/api/report-refresh'){
+        if((await options.integrations?.read())?.some(s=>s.report==='refresh_required'))options.sourceCurrent=false;
+        return reply(res,200,{required:Boolean(options.reportRefresh)&&!options.sourceCurrent,running:reportRefreshRunning()});
+      }
+      if(req.method==='POST'&&url.pathname==='/api/report-refresh'){
+        if(req.headers.origin!==origin||!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
+        const input=await body(req);
+        if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length)return reply(res,400,{error:'REQUEST_FAILED'});
+        if(!options.reportRefresh)return reply(res,503,{error:'REPORT_REFRESH_UNAVAILABLE'});
+        // A provider job that is still waiting may import later, so it blocks the click too.
+        if(!reportRefreshRunning()&&(statementUploadPending||(await processingStatus())?.status==='running'||(await options.integrations?.read())?.some(s=>s.state==='waiting'||s.state==='running')))return reply(res,409,{error:'REPORT_REFRESH_BUSY'});
+        return await patientRefresh(res,'report',async()=>{const result=await options.reportRefresh!.refresh();options.sourceCurrent=true;return result;},error=>{
+          const code=error instanceof Error&&/^REPORT_REFRESH_[A-Z]+$/u.test(error.message)?error.message:'REPORT_REFRESH_FAILED';
+          return reply(res,['REPORT_REFRESH_BUSY','REPORT_REFRESH_CONFLICT'].includes(code)?409:500,{error:code});
+        },value=>reply(res,200,{reportRefresh:value}));
       }
       if(req.method==='GET'&&url.pathname==='/api/accounts'){
         if(!options.statements)return reply(res,503,{error:'STATEMENTS_UNAVAILABLE'});
@@ -437,7 +456,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         if(!same(req.headers['x-moneywave-csrf'] as string|undefined,csrf)||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(res,403,{error:'CHANGE_DENIED'});
         const input=await body(req) as {artifactId?:unknown};
         if(!input||Object.keys(input).length!==1||typeof input.artifactId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(input.artifactId))return reply(res,400,{error:'STATEMENT_INPUT_INVALID'});
-        if(statementUploadPending||(await processingStatus())?.status==='running'||(await options.integrations?.read())?.some(s=>s.state==='running'))return reply(res,409,{error:'STATEMENT_PROCESSING_BUSY'});
+        if(statementUploadPending||reportRefreshRunning()||(await processingStatus())?.status==='running'||(await options.integrations?.read())?.some(s=>s.state==='running'))return reply(res,409,{error:'STATEMENT_PROCESSING_BUSY'});
         return reply(res,202,{processing:startStatementProcessing(input.artifactId)});
       }
       if(req.method==='POST'&&['/api/account-statements','/api/account-statements/detect'].includes(url.pathname)){
@@ -448,7 +467,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         const input=JSON.parse(decodeURIComponent(header)) as StatementInput;
         const size=Number(req.headers['content-length']);
         if(Number.isFinite(size)&&size>STATEMENT_LIMIT)return reply(res,413,{error:'STATEMENT_TOO_LARGE'});
-        if(statementUploadPending||(await processingStatus())?.status==='running'||(await options.integrations?.read())?.some(s=>s.state==='running'))return reply(res,409,{error:'STATEMENT_PROCESSING_BUSY'});
+        if(statementUploadPending||reportRefreshRunning()||(await processingStatus())?.status==='running'||(await options.integrations?.read())?.some(s=>s.state==='running'))return reply(res,409,{error:'STATEMENT_PROCESSING_BUSY'});
         statementUploadPending=true;
         const chunks:Buffer[]=[];let count=0;let bytes:Buffer|undefined;
         try{
@@ -528,6 +547,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
         if (req.headers.origin !== origin || !same(req.headers['x-moneywave-csrf'] as string | undefined,csrf)
           || req.headers['content-type'] !== 'application/json') return reply(res,403,{error:'CHANGE_DENIED'});
         if((await options.integrations?.read())?.some(s=>s.state==='running'))return reply(res,409,{error:'INTEGRATION_BUSY'});
+        if(reportRefreshRunning())return reply(res,409,{error:'REPORT_REFRESH_BUSY'});
         const result = await options.store.mutate(await body(req));
         return reply(res,200,result);
       }

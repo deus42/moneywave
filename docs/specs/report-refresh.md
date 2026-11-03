@@ -1,4 +1,4 @@
-# Report refresh after statement imports (RRF-01–06)
+# Report refresh after statement imports (RRF-01–07)
 
 Owner request: 2026-10-13 («перерахуй звіт і чому за жовтень по нулям»). Statement imports and bank integrations update the ledger and account dates, but the curated report projection stayed at its 2026-10-07 state, so October showed no income or spending. This increment implements the explicit operator refresh from ING-05 / OPS-02 as an **incremental append**: it extends the existing curated report with ledger operations it does not yet contain and never rebuilds or rewrites curated history.
 
@@ -47,12 +47,27 @@ The operator command `scripts/refresh-report.ts` (dry run by default, `--commit`
 4. Reads back: month invariants, unchanged months and rows, preserved overlay, report digest equal to the ledger fingerprint.
 5. Prints aggregate counts only — no amounts, descriptions or identifiers.
 
-A rehearsal runs the same command on a restored copy of the backup (`MONEYWAVE_DATA_DIR`) before the live run. After the live run the stage container restarts so the «Звіт потребує перерахунку» state clears.
+A rehearsal runs the same refresh on a verified backup copy before the live run; `--commit` performs the live run only after its rehearsal passed. Since RRF-07 a successful run clears the «Звіт потребує перерахунку» state itself; no container restart is needed.
 
 ## RRF-06 — Acceptance
 
 - Synthetic unit tests: expense with merchant history, expense mapped by category, expense without category, reimbursement, unknown transfer, ignored transfer/FX/credit, business income and tax deltas, explicit fee, month creation, untouched months, idempotent second run, refusal on reclassified history.
 - Rehearsal on the restored copy: no unexpected reclassification, valuations complete, invariants hold, overlay preserved.
 - Live: same counts as the rehearsal, readback, stage restart; the owner sees September and October filled.
+
+## RRF-07 — Owner button (2026-11-03)
+
+Owner request: after bank updates the Виписки page said «Імпортовано. Звіт потребує перерахунку.» and offered nothing to do about it. The owner first asked for an automatic refresh, then corrected it: «а краще кнопкою». The click is the only trigger; imports, page reads, schedules and deploys never start a refresh.
+
+- **Button.** The Виписки title row shows one «Перерахувати звіт» action while the report is stale and no import is running; otherwise it is absent. Nothing else is added: the cards keep their status text, no counts or explanations.
+- **Stale.** The report is stale when its `ledgerDigest` differs from the ledger fingerprint at server start, or a statement upload or provider import created ledger entries since. A successful refresh makes it current.
+- **Run.** The click runs RRF-01–05 on the macOS host's own connection: a verified backup copy gets the full refresh first (rehearsal); only when that passes, a verified backup of the live database is kept and the same refresh runs on it, with the RRF-05 readback. A report already matching the ledger returns at once without writing. The container asks through one allow-listed attach-channel operation (`reportRefresh`) with no SQL or parameters.
+- **Exclusive.** The server refuses the click while an upload, statement processing or a provider job is waiting or running (`REPORT_REFRESH_BUSY`). While it runs, the host refuses workspace writes, imports, provider starts, the NEAR refresh and the crypto backup. A workspace change during the run aborts it (RRF-05).
+- **Long click.** As MW-055: each POST answers within 20 s, `202 {pending:true}` while it works or the result; the browser asks again every 2 s with the button disabled and «Перераховую…». The host keeps the attach call alive while it works.
+- **Result.** Success removes the button, clears the stale state and the provider cards' «Звіт потребує перерахунку» without a restart, and says «Звіт перераховано.». Cached reads rebuild from the new store version. A failure keeps the button and says one short line: busy («Спершу дочекайся завершення імпорту.»), missing rates («Немає курсу валют для нових операцій. Спробуй пізніше.»), history that needs review — RRF-01 stops, changed rows or months («Звіт не перераховано: нові операції потребують перевірки.»), a concurrent change («Дані змінилися під час перерахунку. Спробуй ще раз.») or anything else («Не вдалося перерахувати звіт. Спробуй ще раз.»). The host log keeps only the RRF code with counts.
+- **Failure safety.** A failed rehearsal leaves the live database untouched. A live run that fails after its rehearsal passed keeps the verified backup taken right before it; analysis steps that completed before the failure stay, exactly as with the operator command.
+- **Operator command.** `pnpm report:refresh` uses the same job: rehearsal only by default, rehearsal then live with `--commit`.
+
+Acceptance: synthetic tests for the job (rehearsal leaves the source untouched, a failing rehearsal blocks the live run, current report is a no-op, live run installs and clears staleness), the HTTP route (session, CSRF, empty body, busy refusal, pending/collect, error codes, staleness cleared), the host channel allow-list and busy gates, and the page controller (hidden when current, disabled while running, success and failure lines). Stage: masked real click, the button gone afterwards, a repeat read showing current, and a container restart.
 
 Not in scope: re-estimating transfer gaps, embedded provider fees or FX for new periods, new categorization with Codex, rewriting curated rows or months, cash and investment projections.

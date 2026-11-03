@@ -9,11 +9,12 @@ import { createInterface } from 'node:readline';
 import type { EncryptedDatabase, SqlParameter, RunResult } from './database';
 import type { CryptoCloseSource,CryptoCloses,CryptoQuoteSource,CryptoQuotes } from '../../../scripts/crypto-market-quotes';
 import type {NearLedgerSource} from '../../../scripts/near-ledger-refresh';
+import type {ReportRefreshResult,ReportRefreshSource} from '../../../scripts/report-refresh-job';
 import type {IndexQuoteSource,IndexQuotes,IndexRefresh} from '../../../scripts/public-index-quotes';
 import type { FxQuoteSource,FxQuotes } from '../../../scripts/public-fx-quotes';
 
 /** Docker attach is a local, unlogged pipe to the macOS SQLCipher owner. */
-export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;cryptoCloses:CryptoCloseSource;nearLedgerRefresh:NearLedgerSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}>{
+export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;cryptoCloses:CryptoCloseSource;nearLedgerRefresh:NearLedgerSource;reportRefresh:ReportRefreshSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}>{
   const pending=new Map<number,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>;onProgress?:(progress:StatementProgress)=>void}>();let nextId=0,closed=false;
   let ready!:()=>void;const connected=new Promise<void>(resolve=>{ready=resolve;});
   const lines=createInterface({input:process.stdin});
@@ -23,7 +24,7 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCry
       const message=deserialize(Buffer.from(line,'base64'));
       if(message.ready===true){ready();return;}
       const request=pending.get(message.id);if(!request)return;if(message.progress){request.timer.refresh();request.onProgress?.(message.progress);return;}pending.delete(message.id);clearTimeout(request.timer);
-      if(message.error)request.reject(Object.assign(new Error(/^(STATEMENT_[A-Z_]+|STATEMENTS_UNAVAILABLE|INTEGRATION_[A-Z_]+|REVISION_CONFLICT)$/.test(message.error)?message.error:'HOST_DATABASE_QUERY_FAILED'),{code:message.error}));else request.resolve(message.value);
+      if(message.error)request.reject(Object.assign(new Error(/^(STATEMENT_[A-Z_]+|STATEMENTS_UNAVAILABLE|INTEGRATION_[A-Z_]+|REPORT_REFRESH_[A-Z]+|REVISION_CONFLICT)$/.test(message.error)?message.error:'HOST_DATABASE_QUERY_FAILED'),{code:message.error}));else request.resolve(message.value);
     }catch{console.error('STAGE_DATABASE_PROTOCOL_FAILED');process.exit(1);}
   });
   function call(method:string,sql='',parameters:readonly SqlParameter[]=[],onProgress?:(progress:StatementProgress)=>void):Promise<unknown>{
@@ -38,7 +39,7 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCry
   }
   await connected;
   const heartbeat=setInterval(()=>{void call('ping').catch(()=>undefined);},5000);heartbeat.unref();
-  const database:EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;cryptoCloses:CryptoCloseSource;nearLedgerRefresh:NearLedgerSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}={
+  const database:EncryptedDatabase&{backupCryptoRefresh:()=>Promise<void>;integrations:IntegrationSource;statements:AccountStatementSource;cryptoQuotes:CryptoQuoteSource;cryptoCloses:CryptoCloseSource;nearLedgerRefresh:NearLedgerSource;reportRefresh:ReportRefreshSource;fxQuotes:FxQuoteSource;indexQuotes:IndexQuoteSource;investmentReferences:InvestmentReferenceSource;citizenshipAdvice:CitizenshipAdviceSource;brokerTrades:BrokerTradeSource}={
     backupCryptoRefresh:async()=>{await call('cryptoRefreshBackup');},
     integrations:{read:()=>call('integrationsRead') as ReturnType<IntegrationSource['read']>,connect:async id=>{await call('integrationConnect','',[id]);},start:async id=>{await call('integrationStart','',[id]);},cancel:async id=>{await call('integrationCancel','',[id]);}},
     statements:{process:(artifactId,onProgress)=>call('statementProcess','',[artifactId],onProgress) as Promise<StatementProgress>,processing:()=>call('statementProgress') as Promise<StatementProgress|null>,read:()=>call('statementsRead') as ReturnType<AccountStatementSource['read']>,detect:(input,bytes)=>call('statementDetect','',[JSON.stringify(input),bytes]) as ReturnType<AccountStatementSource['detect']>,save:(input,bytes)=>call('statementSave','',[JSON.stringify(input),bytes]) as ReturnType<AccountStatementSource['save']>},
@@ -50,6 +51,7 @@ export async function connectHostDatabase():Promise<EncryptedDatabase&{backupCry
     cryptoQuotes:{read:()=>call('cryptoQuotesRead') as Promise<CryptoQuotes|null>,refresh:()=>call('cryptoQuotesRefresh') as Promise<CryptoQuotes>},
     cryptoCloses:{refresh:()=>call('cryptoClosesRefresh') as Promise<CryptoCloses>},
     nearLedgerRefresh:{refresh:()=>call('nearLedgerRefresh') as ReturnType<NearLedgerSource['refresh']>},
+    reportRefresh:{refresh:()=>call('reportRefresh') as Promise<ReportRefreshResult>},
     path:'host:moneywave.db',
     run:(sql,parameters)=>call('run',sql,parameters) as Promise<RunResult>,
     get:<T>(sql:string,parameters?:readonly SqlParameter[])=>call('get',sql,parameters) as Promise<T|undefined>,
