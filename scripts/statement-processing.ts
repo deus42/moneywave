@@ -6,7 +6,7 @@ import {deriveIdentifierHmacKey} from '../src/server/secrets/key-derivation';
 import {createStatementImportAdapter,type ImportAdapter} from '../src/server/import/adapter';
 import {ImportRepository,type ImportAccountRegistration} from '../src/server/import/repository';
 import {PrivatPersonalStatementAdapter} from '../src/server/import/privat-personal';
-import {validatePrivatPersonalOverlap} from '../src/server/import/privat-personal-overlap';
+import {alignPrivatSettlements,applyPrivatSettlements,validatePrivatPersonalOverlap,type PrivatOverlapResolution} from '../src/server/import/privat-personal-overlap';
 import {PrivatFopJournalAdapter} from '../src/server/import/privat-fop';
 import {MonobankStatementAdapter} from '../src/server/import/monobank';
 import {ErsteStatementAdapter} from '../src/server/import/erste';
@@ -15,6 +15,7 @@ import {ZenStatementAdapter} from '../src/server/import/zen';
 import {WiseStatementAdapter} from '../src/server/import/wise';
 import {RevolutStatementAdapter} from '../src/server/import/revolut';
 import {RevolutConsolidatedAdapter,alignConsolidatedOverlaps} from '../src/server/import/revolut-consolidated';
+import {alignWiseReferenceTimes,wiseReferenceCandidates} from '../src/server/import/wise-overlap';
 import type {OwnerScope} from '../src/server/import/types';
 import {statementAccountIds,type StatementReceipt} from './account-statements';
 import {detectStatementAccount} from './statement-account-detection';
@@ -61,7 +62,7 @@ async function adaptersFor(db:EncryptedDatabase,key:Buffer,bytes:Buffer):Promise
 }
 
 /** Fixed, local, existing-identity-only processing. Caller supplies no mapping or path. */
-export async function processStatement(input:{database:EncryptedDatabase;key:Buffer;artifactId:string;backup:()=>Promise<void>;onProgress:(progress:StatementProgress)=>void}):Promise<StatementProgress>{
+export async function processStatement(input:{database:EncryptedDatabase;key:Buffer;artifactId:string;backup:()=>Promise<void>;onProgress:(progress:StatementProgress)=>void;/** SYN-10: automatic acquisition only. */settleAmounts?:boolean}):Promise<StatementProgress>{
  const {database:db,artifactId}=input;
  if(!validArtifactId(artifactId))throw new Error('STATEMENT_INPUT_INVALID');
  const state:StatementProgress={id:randomUUID(),artifactId,status:'running',phase:'checking',completed:0,total:null,created:0,warnings:0};
@@ -124,13 +125,17 @@ export async function processStatement(input:{database:EncryptedDatabase;key:Buf
    const candidates=await db.all<{id:string;occurredAt:string;amountMinor:string;balanceMinor:string}>(`SELECT DISTINCT e.id,e.occurred_at AS occurredAt,CAST(e.amount_minor AS TEXT) AS amountMinor,json_extract(s.source_metadata_json,'$.balanceMinor') AS balanceMinor FROM ledger_entries e JOIN transaction_evidence t ON t.ledger_entry_id=e.id JOIN source_records s ON s.id=t.source_record_id JOIN import_batches b ON b.id=s.batch_id JOIN import_artifacts a ON a.id=b.artifact_id WHERE e.account_id=? AND a.parser_kind='revolut_personal' AND a.parser_version IN ('revolut-personal@1','revolut-consolidated@1') AND json_extract(s.source_metadata_json,'$.balanceMinor') IS NOT NULL`,[receipt.accountId]);
    try{alignConsolidatedOverlaps(normalization,candidates);}catch(error){throw new Error(error instanceof Error&&error.message==='REVOLUT_CONSOLIDATED_OVERLAP_UNRESOLVED'?'STATEMENT_SOURCE_OVERLAP_UNRESOLVED':'STATEMENT_PROCESSING_CONFLICT');}
   }
+  if(adapter.parserKind==='wise_personal')for(const accountId of new Set(normalization.rows.flatMap(r=>r.observations.map(o=>o.accountId)))){
+   try{alignWiseReferenceTimes(normalization,await wiseReferenceCandidates(db,accountId));}catch{throw new Error('STATEMENT_PROCESSING_CONFLICT');}
+  }
   publish({phase:'backup',total:check.rowCount});await input.backup();
   await db.run("INSERT INTO audit_events(id,event_code,entity_type,entity_id,safe_details_json) VALUES(?,'STATEMENT_PROCESSING','import_artifact',?,?)",[state.id,artifactId,JSON.stringify(state)]);journaled=true;
-  if(adapter.parserKind==='privat_personal')await validatePrivatPersonalOverlap(db,normalization.rows.flatMap(r=>r.observations));
+  let overlap:PrivatOverlapResolution={settlements:[],netted:[]};
+  if(adapter.parserKind==='privat_personal'){overlap=await validatePrivatPersonalOverlap(db,normalization.rows.flatMap(r=>r.observations),{settle:input.settleAmounts===true});alignPrivatSettlements(normalization,overlap.settlements);}
   const provider=await db.get<{code:string;displayName:string}>('SELECT code,display_name AS displayName FROM providers WHERE code=?',[adapter.providerCode]);
   if(!provider)throw new Error('STATEMENT_ACCOUNT_CONFLICT');
   publish({phase:'importing'});
-  const result=await new ImportRepository(db).commitImport({artifact:{bytes,sha256:receipt.sha256,parserKind:adapter.parserKind,parserVersion:adapter.parserVersion},reprocessFromParserVersion:upgrade?'erste-george@1':undefined,provider,registrations,normalization,reconciliationIssueCodes:check.issues,onProgress:(completed,total)=>publish({phase:'importing',completed,total}),afterWrite:async result=>{
+  const result=await new ImportRepository(db).commitImport({artifact:{bytes,sha256:receipt.sha256,parserKind:adapter.parserKind,parserVersion:adapter.parserVersion},reprocessFromParserVersion:upgrade?'erste-george@1':undefined,provider,registrations,normalization,reconciliationIssueCodes:check.issues,beforeMatch:overlap.settlements.length||overlap.netted.length?()=>applyPrivatSettlements(db,overlap,receipt.sha256):undefined,onProgress:(completed,total)=>publish({phase:'importing',completed,total}),afterWrite:async result=>{
    publish({phase:'verifying'});
    const rows=await db.all<{line:number;state:string;count:number;undated:number}>(`SELECT s.source_row_number AS line,s.row_state AS state,(SELECT COUNT(*) FROM transaction_evidence t WHERE t.source_record_id=s.id) AS count,(SELECT COUNT(*) FROM unresolved_observations u WHERE u.source_record_id=s.id) AS undated FROM source_records s WHERE s.batch_id=? ORDER BY s.source_row_number`,[result.batchId]);
    const expected=[...normalization.rows].sort((a,b)=>a.sourceRowNumber-b.sourceRowNumber);

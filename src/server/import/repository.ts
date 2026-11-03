@@ -124,6 +124,8 @@ export class ImportRepository {
     reconciliationIssueCodes?: readonly string[];
     reprocessFromParserVersion?: 'erste-george@1';
     onProgress?:(completed:number,total:number)=>void;
+    /** Runs inside the import transaction before existing evidence is matched (SYN-10 settled amounts). */
+    beforeMatch?:()=>Promise<void>;
     afterWrite?:(result:{batchId:string;canonicalEntriesCreated:number;conflictsCreated:number;unresolvedCount:number;rejectedCount:number})=>Promise<void>;
   }): Promise<{
     batchId: string;
@@ -225,6 +227,7 @@ export class ImportRepository {
         [batchId, artifactId, input.normalization.rows.length, stateCounts.posted, stateCounts.nonPosted, stateCounts.unresolved, stateCounts.rejected, JSON.stringify(reconciliationIssueCodes)],
       );
 
+      await input.beforeMatch?.();
       const existingByFingerprint = await this.#existingCanonicalSources(input.normalization.rows.map(({ dedupeFingerprint }) => dedupeFingerprint));
       const existingByObservation = await this.#existingCanonicalObservations(
         input.normalization.rows.flatMap(({ observations }) => observations),

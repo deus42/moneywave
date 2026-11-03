@@ -29,7 +29,9 @@ export async function readBudgetAccountEvidence(db:EncryptedDatabase,report:Work
   const statementHashes=artifacts.filter(a=>statementParsers.has(a.parser)&&a.committed).map(a=>a.sha);
   const records=await db.all<{record:string;rowState:string;accountId:string|null;date:string|null;basis:'transaction'|'balance'|null;valid:number}>(`
     SELECT s.id AS record,s.row_state AS rowState,e.account_id AS accountId,e.occurred_at AS date,'transaction' AS basis,
-      (t.observed_amount_minor=e.amount_minor AND t.observed_currency=e.currency AND t.observed_direction=e.direction) AS valid
+      ((t.observed_amount_minor=e.amount_minor OR EXISTS(SELECT 1 FROM audit_events x WHERE x.event_code='LEDGER_AMOUNT_SETTLED' AND x.entity_id=e.id
+        AND json_extract(x.safe_details_json,'$.previousAmountMinor')=CAST(t.observed_amount_minor AS TEXT)))
+        AND t.observed_currency=e.currency AND t.observed_direction=e.direction) AS valid
     FROM source_records s JOIN import_batches b ON b.id=s.batch_id JOIN import_artifacts a ON a.id=b.artifact_id
     LEFT JOIN transaction_evidence t ON t.source_record_id=s.id LEFT JOIN ledger_entries e ON e.id=t.ledger_entry_id
     WHERE b.status='committed' AND a.sha256 IN (SELECT value FROM json_each(?))

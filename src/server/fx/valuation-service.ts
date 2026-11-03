@@ -49,7 +49,7 @@ function normalizeTargets(values: readonly string[]): string[] {
   return targets;
 }
 
-function convertMinorUnits(amountMinorText: string, sourceCurrency: string, targetCurrency: string, rateText: string): bigint {
+export function convertMinorUnits(amountMinorText: string, sourceCurrency: string, targetCurrency: string, rateText: string): bigint {
   const amount = new Decimal(amountMinorText);
   const rate = new Decimal(rateText);
   if (!amount.isInteger() || !rate.isFinite() || !rate.gt(0)) throw new Error("FX_RATE_INVALID");

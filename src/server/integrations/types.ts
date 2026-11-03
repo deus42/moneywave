@@ -2,7 +2,7 @@ export const integrationIds = ['monobank','privat-fop','privat-personal','wise',
 export type IntegrationId = typeof integrationIds[number];
 export const isIntegrationId = (value: unknown): value is IntegrationId => typeof value === 'string' && integrationIds.includes(value as IntegrationId);
 export type IntegrationState = 'disconnected'|'ready'|'waiting'|'running'|'complete'|'failed'|'cancelled'|'unavailable';
-export interface IntegrationStatus {id:IntegrationId;mode:'api'|'browser'|'file';state:IntegrationState;verified:boolean;code?:string;lastSuccessfulAt?:string;files:number;report:'unchanged'|'refresh_required';progress?:{phase:'opening'|'authenticating'|'exporting'|'acquiring'|'queued'|'checking'|'backup'|'importing'|'verifying';completed:number;total:number|null}}
+export interface IntegrationStatus {id:IntegrationId;mode:'api'|'browser'|'file';state:IntegrationState;verified:boolean;code?:string;detail?:string;lastSuccessfulAt?:string;files:number;report:'unchanged'|'refresh_required';progress?:{phase:'opening'|'authenticating'|'exporting'|'acquiring'|'queued'|'checking'|'backup'|'importing'|'verifying';completed:number;total:number|null}}
 export interface IntegrationSource {read():Promise<IntegrationStatus[]>;connect(id:IntegrationId):Promise<void>;start(id:IntegrationId):Promise<void>;cancel(id:IntegrationId):Promise<void>}
 export const providers:Record<IntegrationId,{name:string;provider:string;mode:IntegrationStatus['mode'];url:string;domains:string[]}>={
  monobank:{name:'monobank',provider:'monobank',mode:'api',url:'https://api.monobank.ua/',domains:['monobank.ua']},

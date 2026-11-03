@@ -1,6 +1,6 @@
 import {capability} from './local-config.mjs';
 import {ersteStep,armExportCapture,hasCapturedExport,collectExport,cancelExportCapture} from './export-flow.mjs';
-import {privatStep,privatMailStep,personalMailOrigins} from './privat-flow.mjs';
+import {privatStep,privatMailStep,privatProbe,readPrivatMail,personalMailOrigins} from './privat-flow.mjs';
 import {wiseStep} from './wise-flow.mjs';
 import {revolutStep,armRevolutCapture} from './revolut-flow.mjs';
 import {zenStep,armZenCapture,collectZenReceipt,cancelZenCapture,collectZenExport,zenOrigins} from './zen-flow.mjs';
@@ -15,40 +15,49 @@ async function cancelCaptures(tabId,id){
  await chrome.scripting.executeScript({target:{tabId},world:'MAIN',func:cancelExportCapture,args:[id]}).catch(()=>{});
  await chrome.scripting.executeScript({target:{tabId},world:'MAIN',func:cancelZenCapture,args:[id]}).catch(()=>{});
 }
+const mailSearch='search/'+encodeURIComponent('in:anywhere newer_than:1d (privatbank OR privat24 OR ПриватБанк) (xls OR xlsx OR виписка OR выписка)');
+/** SYN-10: only the recipient's own Gmail tab; with none, one inactive tab for that account. */
+async function mailbox(job){
+ const own=(await chrome.tabs.query({url:'https://mail.google.com/*'})).filter(t=>(t.title||'').toLowerCase().includes(job.recipient.toLowerCase()));
+ return own.find(t=>t.active)||own[0]||chrome.tabs.create({url:`https://mail.google.com/mail/?authuser=${encodeURIComponent(job.recipient)}#${mailSearch}`,active:false});
+}
+/** SYN-10: where a personal-Privat run stopped — version, reason, card step and visible control identifiers only. */
+async function reportPersonal(job,tab,state,reason){
+ const [probe]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'ISOLATED',func:privatProbe}).catch(()=>[]);
+ const step=`${chrome.runtime.getManifest().version}:${reason}:${job.trace||'start'}`.replace(/[^a-z0-9.:-]/gu,'').slice(0,60);
+ await call('/done',job,{state,step,nodes:Array.isArray(probe?.result)?probe.result:[]});
+}
 async function runPersonal(job,tab){
- const mailTabs=await chrome.tabs.query({url:'https://mail.google.com/*'}),mail=mailTabs.find(t=>t.active)||mailTabs[0];
- if(!mail){await call('/state',job,'mail_login');while(active.has(job.id)){await pause();const found=await chrome.tabs.query({url:'https://mail.google.com/*'});if(found.length)return runPersonal(job,tab);}return;}
- const searchUrl=new URL(mail.url);searchUrl.hash='search/'+encodeURIComponent('in:anywhere newer_than:1d (privatbank OR privat24 OR ПриватБанк) (xls OR xlsx OR виписка OR выписка)');
- const observeMail=async()=>{const [step]=await chrome.scripting.executeScript({target:{tabId:mail.id},world:'ISOLATED',func:privatMailStep,args:[job.recipient]});return step?.result;};
- const waitMail=async()=>{let idle=0;while(active.has(job.id)){
-  const found=await chrome.tabs.get(mail.id);if(found.status==='loading'){await pause();continue;}
-  const result=await observeMail();if(!result||result.state==='layout')throw new Error('MAIL_LAYOUT_CHANGED');
-  if(result.state==='mail_login'){await call('/state',job,'mail_login');await pause();continue;}
-  if(result.state==='ready')return result.urls;
-  if(idle++>60)throw new Error('MAIL_LAYOUT_CHANGED');await pause();
- }return null;};
- await chrome.tabs.update(mail.id,{url:searchUrl.href});const previous=await waitMail();if(!previous||!active.has(job.id))return;
+ const mail=await mailbox(job);if(!active.has(job.id))return;
+ const search=async()=>{const found=await chrome.tabs.get(mail.id);if(!found.url?.startsWith('https://mail.google.com/'))return;const url=new URL(found.url);url.hash=mailSearch;await chrome.tabs.update(mail.id,{url:url.href});};
+ const observeMail=async open=>{const [step]=await chrome.scripting.executeScript({target:{tabId:mail.id},world:'ISOLATED',func:privatMailStep,args:[job.recipient,open]});return step?.result;};
+ const waitMail=()=>readPrivatMail({
+  tab:()=>chrome.tabs.get(mail.id),observe:observeMail,search,pause,active:()=>active.has(job.id),
+  login:()=>call('/state',job,'mail_login'),layout:why=>{job.trace=`${job.trace}-${why}`;},
+ });
+ job.trace='mail-base';await search();const previous=await waitMail();if(!previous||!active.has(job.id))return;
  const baseline=new Set(previous);let stage='wallet',index=0,total=null,idle=0;
  while(active.has(job.id)){
   const found=await chrome.tabs.get(tab.id);if(found.status==='loading'){await pause();continue;}
-  if(!banks['privat-personal'].matches.some(pattern=>found.url?.startsWith(pattern.slice(0,-1))))throw new Error('BANK_LAYOUT_CHANGED');
+  if(!banks['privat-personal'].matches.some(pattern=>found.url?.startsWith(pattern.slice(0,-1))))throw new Error('BANK_URL');
+  job.trace=`c${index}-${stage}`;
   const [step]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'ISOLATED',func:privatStep,args:[job,stage,index]});
   if(!active.has(job.id))return;
-  const result=step?.result;if(!result||result.state==='layout'){await call('/done',job,'layout');return;}
+  const result=step?.result;if(!result||result.state==='layout'){await reportPersonal(job,tab,'layout','layout');return;}
   await call('/state',job,result.state);
   if(result.state==='login'){await pause();continue;}
-  if(result.cards!==undefined){if(total!==null&&total!==result.cards)throw new Error('BANK_LAYOUT_CHANGED');total=result.cards;}
+  if(result.cards!==undefined){if(total!==null&&total!==result.cards)throw new Error('BANK_CARDS');total=result.cards;}
   if(result.expected)job.expected=result.expected;
-  if(result.stage===stage&&idle++>45)throw new Error('BANK_LAYOUT_CHANGED');if(result.stage!==stage)idle=0;stage=result.stage;
-  if(stage==='sent'){if(total===null)throw new Error('BANK_LAYOUT_CHANGED');if(++index===total)break;stage='wallet';}
+  if(result.stage===stage&&idle++>45)throw new Error('BANK_IDLE');if(result.stage!==stage)idle=0;stage=result.stage;
+  if(stage==='sent'){if(total===null)throw new Error('BANK_CARDS');if(++index===total)break;stage='wallet';}
   await pause();
  }
  if(!active.has(job.id))return;
- const received=new Set();let rounds=0;
+ const received=new Set();let rounds=0;job.trace='mail-poll';
  while(active.has(job.id)){
-  await chrome.tabs.update(mail.id,{url:searchUrl.href});await chrome.tabs.reload(mail.id);
+  await search();await chrome.tabs.reload(mail.id);
   const links=await waitMail();if(!links||!active.has(job.id))return;
-  for(const url of links){if(baseline.has(url)||received.has(url))continue;if(received.size>=total)throw new Error('MAIL_SOURCE_AMBIGUOUS');
+  for(const url of links){if(baseline.has(url)||received.has(url))continue;if(received.size>=total)throw new Error('MAIL_AMBIGUOUS');
    await call('/bank-file',job,{url});received.add(url);if(!active.has(job.id))return;
   }
   if(received.size===total){await call('/done',job,'complete');return;}
@@ -121,16 +130,22 @@ async function run(job){
    }
    await pause();
   }
- }catch{if(active.has(job.id))await call('/done',job,'failed').catch(()=>{});}
+ }catch(error){if(active.has(job.id))await (job.provider==='privat-personal'&&tab?reportPersonal(job,tab,'failed',/^(?:BANK|MAIL)_[A-Z]+$/u.test(error?.message)?error.message.toLowerCase().replace('_','-'):'error'):call('/done',job,'failed')).catch(()=>{});}
  finally{if(tab)await cancelCaptures(tab.id,job.id);active.delete(job.id);}
 }
-let polling=false;
+let polling=false,packageChecked=0;
+/** SYN-10: activate a newer packaged recipe from disk, only while no export job is listed. */
+async function refreshPackage(jobs){
+ if(jobs.length||active.size||Date.now()-packageChecked<60000)return;packageChecked=Date.now();
+ const disk=await fetch(chrome.runtime.getURL('manifest.json'),{cache:'no-store'}).then(r=>r.json()).catch(()=>null);
+ if(typeof disk?.version==='string'&&disk.version!==chrome.runtime.getManifest().version)chrome.runtime.reload();
+}
 async function poll(){
  if(polling)return;polling=true;
  try{
   while(true){
    await chrome.runtime.getPlatformInfo();
-   try{const {jobs}=await call('/jobs');const present=new Set(jobs.map(j=>j.id));for(const [id,state] of active)if(!present.has(id)){active.delete(id);if(state.tabId)void cancelCaptures(state.tabId,id);}for(const job of jobs)if(!active.has(job.id)){active.set(job.id,{});void run(job);}}
+   try{const {jobs}=await call('/jobs');const present=new Set(jobs.map(j=>j.id));for(const [id,state] of active)if(!present.has(id)){active.delete(id);if(state.tabId)void cancelCaptures(state.tabId,id);}for(const job of jobs)if(!active.has(job.id)){active.set(job.id,{});void run(job);}await refreshPackage(jobs);}
    catch{for(const [id,state] of active){active.delete(id);if(state.tabId)void cancelCaptures(state.tabId,id);}}
    await pause();
   }

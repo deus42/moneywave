@@ -19,6 +19,8 @@ import {WiseStatementAdapter} from '../src/server/import/wise';
 import {RevolutStatementAdapter} from '../src/server/import/revolut';
 import {ZenStatementAdapter} from '../src/server/import/zen';
 import {alignConsolidatedOverlaps} from '../src/server/import/revolut-consolidated';
+import {alignWiseReferenceTimes,wiseReferenceCandidates} from '../src/server/import/wise-overlap';
+import {bindCoListedPrivatCards} from '../src/server/import/privat-card-binding';
 import type {OwnershipTarget} from '../src/server/import/types';
 
 export interface BankIntegrationOptions {
@@ -27,8 +29,10 @@ export interface BankIntegrationOptions {
  importFlex?:(bytes:Buffer)=>Promise<void>;transport?:ApiTransport;
  setup?:typeof localIntegrationSetup;
  recordVerified?:(id:IntegrationId,at:string,signal:AbortSignal)=>Promise<void>;
- withStatements?:<T>(operation:(statements:AccountStatementSource)=>Promise<T>)=>Promise<T>;
+ withStatements?:<T>(operation:(statements:IntegrationStatements)=>Promise<T>)=>Promise<T>;
 }
+/** SYN-10: the host worker can attach reissued Privat cards co-listed with one known personal account. */
+type IntegrationStatements=AccountStatementSource&{bindPrivatCards?:(bytes:Buffer)=>Promise<number>};
 async function recordSuccessfulCheck(db:EncryptedDatabase,id:IntegrationId,at:string,signal:AbortSignal){
  await db.transaction(async()=>{
   signal.throwIfAborted();
@@ -38,6 +42,11 @@ async function recordSuccessfulCheck(db:EncryptedDatabase,id:IntegrationId,at:st
   if(saved?.id!==id||saved.at!==at)throw new Error('INTEGRATION_CHECK_READBACK_FAILED');
   signal.throwIfAborted();
  });
+}
+/** SYN-10: Privat24 exports preset periods, so a statement may begin before the requested start: at most 13 months back, never after today. Known entries are checked from its first day. */
+export function privatStatementWindow(window:{from:string;to:string},days:readonly string[]){
+ const oldest=new Date(Date.parse(`${window.to}T00:00:00Z`)-397*86_400_000).toISOString().slice(0,10);
+ return {accepted:days.every(day=>day>=oldest&&day<=window.to),from:days.reduce((first,day)=>day<first?day:first,window.from)};
 }
 /** Native host owns credentials, browser processes and financial writes. The web API only sends fixed IDs. */
 export class BankIntegrations implements IntegrationSource {
@@ -59,7 +68,7 @@ export class BankIntegrations implements IntegrationSource {
   if(this.active.has(id)||this.options.busy?.())throw new Error('INTEGRATION_BUSY');
   const controller=new AbortController(),status=this.statuses.get(id)!;
   const timer=setTimeout(()=>controller.abort(new Error('INTEGRATION_TIMEOUT')),(id==='zen'?45:15)*60_000);timer.unref();
-  Object.assign(status,{state:'waiting',code:undefined,files:0,verified:false,progress:undefined});
+  Object.assign(status,{state:'waiting',code:undefined,detail:undefined,files:0,verified:false,progress:undefined});
   // Defer work until the job ownership is installed; errors never include provider payloads.
   const job=Promise.resolve().then(()=>operation(controller.signal)).then(async()=>{
    if(!controller.signal.aborted&&status.files&&status.verified&&status.mode!=='file'){
@@ -95,7 +104,7 @@ export class BankIntegrations implements IntegrationSource {
     const from=id==='revolut'?overlapFrom.slice(0,7)+'-01':overlapFrom;
     status.progress={phase:'opening',completed:0,total:null};
     const covered=new Set<string>();
-    await this.browser.acquire({id:id as 'erste'|'privat-personal'|'wise'|'revolut'|'zen',from,to:today,signal,consume:async(filename,bytes)=>{for(const account of await this.accept(id,filename,bytes,signal,{from,to:today}))covered.add(account);},state:state=>{status.state=state==='exporting'||state==='preparing'?'running':'waiting';status.code=state==='mail_login'?'INTEGRATION_MAIL_AUTH_REQUIRED':state==='preparing'?'INTEGRATION_ZEN_PREPARING':undefined;status.progress={phase:state==='exporting'||state==='preparing'?'exporting':'authenticating',completed:0,total:null};}});
+    await this.browser.acquire({id:id as 'erste'|'privat-personal'|'wise'|'revolut'|'zen',from,to:today,signal,consume:async(filename,bytes)=>{for(const account of await this.accept(id,filename,bytes,signal,{from,to:today}))covered.add(account);},state:state=>{status.state=state==='exporting'||state==='preparing'?'running':'waiting';status.code=state==='mail_login'?'INTEGRATION_MAIL_AUTH_REQUIRED':state==='preparing'?'INTEGRATION_ZEN_PREPARING':undefined;status.progress={phase:state==='exporting'||state==='preparing'?'exporting':'authenticating',completed:0,total:null};},detail:value=>{status.detail=value;}});
     if(coverage.some(account=>!covered.has(account.id)))throw new Error('INTEGRATION_ACCOUNT_COVERAGE_INCOMPLETE');
    }else if(providers[id].mode!=='api')await (this.options.setup??localIntegrationSetup)({id,secrets:this.options.secrets,signal,consume});
    else{
@@ -149,23 +158,58 @@ export class BankIntegrations implements IntegrationSource {
    }
   }finally{key.fill(0);identifierKey.fill(0);}
  }
+ /** SYN-10: counts only — cards in a rejected personal-Privat file and how many are known personal cards. */
+ private async privatCards(bytes:Buffer){
+  const key=await this.options.secrets.get('database-key'),identifierKey=deriveIdentifierHmacKey(key);
+  try{
+   const adapter=new PrivatPersonalStatementAdapter({identifierKey}),cards=adapter.discoverInstruments(adapter.parse(bytes));let known=0;
+   for(const card of cards)if((await this.options.database.all("SELECT i.id FROM account_instruments i JOIN accounts a ON a.id=i.account_id JOIN providers p ON p.id=a.provider_id WHERE p.code='privatbank' AND a.owner_scope='PERSONAL' AND i.identifier_hmac=?",[card.identifierHash])).length===1)known++;
+   return `cards-${cards.length}-known-${known}`;
+  }catch{return 'cards-unreadable';}finally{key.fill(0);identifierKey.fill(0);}
+ }
+ /** SYN-10: counts only — why stored entries of a day/description group are missing from a received personal-Privat source. */
+ private async privatOverlapShape(observations:{accountId:string;occurredAt:string;currency:string;description?:string;amountMinor:bigint}[]){
+  const day=(value:string,shift:number)=>new Date(Date.parse(`${value.slice(0,10)}T00:00:00Z`)+shift*86_400_000).toISOString().slice(0,10);
+  const counts={missing:0,adjacent:0,otherText:0,amountOnly:0,absent:0,nearMidnight:0,duplicateStored:0};
+  for(const accountId of new Set(observations.map(o=>o.accountId))){
+   const own=observations.filter(o=>o.accountId===accountId),days=[...new Set(own.map(o=>o.occurredAt.slice(0,10)))].sort();if(!days.length)continue;
+   const prior=await this.options.database.all<{id:string;at:string;amount:string;currency:string;text:string|null}>("SELECT id,occurred_at AS at,CAST(amount_minor AS TEXT) AS amount,currency,trim(private_description) AS text FROM ledger_entries WHERE account_id=? AND substr(occurred_at,1,10) BETWEEN ? AND ?",[accountId,days[0]!,days.at(-1)!]);
+   const groups=new Map<string,typeof prior>();for(const entry of prior){if(!entry.text)continue;const k=JSON.stringify([entry.at.slice(0,10),entry.currency,entry.text]);groups.set(k,[...(groups.get(k)??[]),entry]);}
+   for(const [k,entries] of groups){
+    const [d,currency,text]=JSON.parse(k) as [string,string,string],group=own.filter(o=>o.occurredAt.slice(0,10)===d&&o.currency===currency&&o.description?.trim()===text);if(!group.length)continue;
+    const left=new Map<string,number>();for(const o of group)left.set(o.amountMinor.toString(),(left.get(o.amountMinor.toString())??0)+1);
+    for(const entry of entries){const n=left.get(entry.amount)??0;if(n){left.set(entry.amount,n-1);continue;}
+     counts.missing++;if(entries.filter(e=>e.amount===entry.amount).length>1)counts.duplicateStored++;
+     const hour=Number(entry.at.slice(11,13));if(entry.at.length>=13&&(hour<2||hour>=22))counts.nearMidnight++;
+     const same=(o:typeof own[number])=>o.amountMinor.toString()===entry.amount&&o.currency===currency;
+     if(own.some(o=>same(o)&&o.description?.trim()===text&&[day(d,-1),day(d,1)].includes(o.occurredAt.slice(0,10))))counts.adjacent++;
+     else if(own.some(o=>same(o)&&o.occurredAt.slice(0,10)===d))counts.otherText++;
+     else if(group.length)counts.amountOnly++;
+     else counts.absent++;
+    }
+   }
+  }
+  return `overlap:${Object.entries(counts).map(([name,value])=>`${name}-${value}`).join(':')}`;
+ }
  private async validatePrivatWindow(bytes:Buffer,ids:string[],window?:{from:string;to:string}){
   const key=await this.options.secrets.get('database-key'),identifierKey=deriveIdentifierHmacKey(key);
   try{
    const adapter=new PrivatPersonalStatementAdapter({identifierKey}),parsed=adapter.parse(bytes),ownership=new Map<string,OwnershipTarget>();
    for(const identity of adapter.discoverInstruments(parsed)){
     const found=await this.options.database.all<{accountId:string;instrumentId:string}>("SELECT a.id AS accountId,i.id AS instrumentId FROM account_instruments i JOIN accounts a ON a.id=i.account_id JOIN providers p ON p.id=a.provider_id WHERE p.code='privatbank' AND a.owner_scope='PERSONAL' AND i.identifier_hmac=?",[identity.identifierHash]);
-    if(found.length!==1||!ids.includes(found[0]!.accountId))throw new Error('INTEGRATION_ACCOUNT_UNRECOGNIZED');
+    if(found.length!==1||!ids.includes(found[0]!.accountId)){this.statuses.get('privat-personal')!.detail=`window:${await this.privatCards(bytes)}`;throw new Error('INTEGRATION_ACCOUNT_UNRECOGNIZED');}
     ownership.set(identity.identifierHash,{...found[0]!,ownerScope:'PERSONAL'});
    }
    const rows=adapter.normalize(parsed,{ownership,mappingComplete:true}).rows,observations=rows.flatMap(row=>row.observations);
-   if(rows.some(row=>row.state!=='posted')||window&&observations.some(o=>o.occurredAt.slice(0,10)<window.from||o.occurredAt.slice(0,10)>window.to))throw new Error('INTEGRATION_EXPORT_COVERAGE_INCOMPLETE');
-   await validatePrivatPersonalOverlap(this.options.database,observations);
+   const bounds=window&&privatStatementWindow(window,observations.map(o=>o.occurredAt.slice(0,10)));
+   if(rows.some(row=>row.state!=='posted')||bounds&&!bounds.accepted)throw new Error('INTEGRATION_EXPORT_COVERAGE_INCOMPLETE');
+   let settled=new Map<string,string>(),netted=new Set<string>();
+   try{const overlap=await validatePrivatPersonalOverlap(this.options.database,observations,{settle:true});settled=new Map(overlap.settlements.map(s=>[s.entryId,s.observation.amountMinor.toString()]));netted=new Set(overlap.netted.map(n=>n.entryId));}catch(error){if(error instanceof Error&&error.message==='STATEMENT_SOURCE_OVERLAP_UNRESOLVED')this.statuses.get('privat-personal')!.detail=`${await this.privatOverlapShape(observations)}:${String((error as {reason?:unknown}).reason??'unknown')}`;throw error;}
    if(window)for(const accountId of ids){
     const signature=(day:string,amount:string,currency:string)=>JSON.stringify([day,amount,currency]),counts=new Map<string,number>();
     for(const observation of observations.filter(o=>o.accountId===accountId)){const k=signature(observation.occurredAt.slice(0,10),observation.amountMinor.toString(),observation.currency);counts.set(k,(counts.get(k)??0)+1);}
-    const prior=await this.options.database.all<{day:string;amount:string;currency:string}>("SELECT substr(occurred_at,1,10) AS day,CAST(amount_minor AS TEXT) AS amount,currency FROM ledger_entries WHERE account_id=? AND substr(occurred_at,1,10) BETWEEN ? AND ?",[accountId,window.from,window.to]);
-    for(const row of prior){const k=signature(row.day,row.amount,row.currency),n=counts.get(k)??0;if(!n)throw new Error('INTEGRATION_EXPORT_COVERAGE_INCOMPLETE');counts.set(k,n-1);}
+    const prior=await this.options.database.all<{id:string;day:string;amount:string;currency:string}>("SELECT id,substr(occurred_at,1,10) AS day,CAST(amount_minor AS TEXT) AS amount,currency FROM ledger_entries WHERE account_id=? AND substr(occurred_at,1,10) BETWEEN ? AND ?",[accountId,bounds!.from,window.to]);
+    for(const row of prior){if(netted.has(row.id))continue;const k=signature(row.day,settled.get(row.id)??row.amount,row.currency),n=counts.get(k)??0;if(!n)throw new Error('INTEGRATION_EXPORT_COVERAGE_INCOMPLETE');counts.set(k,n-1);}
    }
   }finally{identifierKey.fill(0);key.fill(0);}
  }
@@ -183,10 +227,7 @@ export class BankIntegrations implements IntegrationSource {
    if(provider==='revolut'){
     const candidates=await this.options.database.all<{id:string;occurredAt:string;amountMinor:string;balanceMinor:string}>(`SELECT DISTINCT e.id,e.occurred_at AS occurredAt,CAST(e.amount_minor AS TEXT) AS amountMinor,json_extract(s.source_metadata_json,'$.balanceMinor') AS balanceMinor FROM ledger_entries e JOIN transaction_evidence t ON t.ledger_entry_id=e.id JOIN source_records s ON s.id=t.source_record_id JOIN import_batches b ON b.id=s.batch_id JOIN import_artifacts a ON a.id=b.artifact_id WHERE e.account_id=? AND a.parser_kind='revolut_personal' AND a.parser_version IN ('revolut-personal@1','revolut-consolidated@1') AND json_extract(s.source_metadata_json,'$.balanceMinor') IS NOT NULL`,[binding.accountId]);
     try{alignConsolidatedOverlaps(result,candidates);}catch(error){throw new Error(error instanceof Error&&error.message==='REVOLUT_CONSOLIDATED_OVERLAP_UNRESOLVED'?'STATEMENT_SOURCE_OVERLAP_UNRESOLVED':'STATEMENT_PROCESSING_CONFLICT');}
-   }else for(const observation of observations){
-    const prior=await this.options.database.all<{id:string;date:string;amount:string;currency:string;direction:string}>("SELECT DISTINCT e.id,e.occurred_at AS date,CAST(e.amount_minor AS TEXT) AS amount,e.currency,e.direction FROM ledger_entries e JOIN transaction_evidence t ON t.ledger_entry_id=e.id WHERE e.account_id=? AND t.provider_reference=?",[binding.accountId,observation.providerReference!]);
-    if(prior.length>1||prior.some(p=>p.date!==observation.occurredAt||p.amount!==observation.amountMinor.toString()||p.currency!==observation.currency||p.direction!==observation.direction))throw new Error('STATEMENT_PROCESSING_CONFLICT');
-   }
+   }else try{alignWiseReferenceTimes(result,await wiseReferenceCandidates(this.options.database,binding.accountId));}catch{throw new Error('STATEMENT_PROCESSING_CONFLICT');}
    const signature=(day:string,amount:string,currency:string)=>JSON.stringify([day,amount,currency]),counts=new Map<string,number>();
    for(const observation of observations){const identity=signature(observation.occurredAt.slice(0,10),observation.amountMinor.toString(),observation.currency);counts.set(identity,(counts.get(identity)??0)+1);}
    const prior=await this.options.database.all<{day:string;amount:string;currency:string}>("SELECT substr(occurred_at,1,10) AS day,CAST(amount_minor AS TEXT) AS amount,currency FROM ledger_entries WHERE account_id=? AND substr(occurred_at,1,10) BETWEEN ? AND ?",[binding.accountId,window.from,window.to]);
@@ -215,9 +256,10 @@ export class BankIntegrations implements IntegrationSource {
   const status=this.statuses.get(id)!;signal.throwIfAborted();status.state='running';status.progress={phase:'queued',completed:0,total:null};
   const ids=await this.write(()=>(this.options.withStatements??(async fn=>fn(this.options.statements)))(async statements=>{
    status.progress={phase:'checking',completed:0,total:null};
-   const current=await statements.read(),detected=await statements.detect({filename},bytes);
+   const current=await statements.read();let detected=await statements.detect({filename},bytes);
+   if(id==='privat-personal'&&window&&detected.status==='ambiguous'&&await statements.bindPrivatCards?.(bytes))detected=await statements.detect({filename},bytes);
    const ids=detected.accountIds??(detected.accountId?[detected.accountId]:[]);
-   if(detected.status!=='matched'||!ids.length||ids.some(accountId=>{const a=current.accounts.find(a=>a.id===accountId);return !a||a.provider!==providers[id].provider||a.scope!==(id==='privat-fop'?'SOLE_PROPRIETOR':'PERSONAL');}))throw new Error('INTEGRATION_ACCOUNT_UNRECOGNIZED');
+   if(detected.status!=='matched'||!ids.length||ids.some(accountId=>{const a=current.accounts.find(a=>a.id===accountId);return !a||a.provider!==providers[id].provider||a.scope!==(id==='privat-fop'?'SOLE_PROPRIETOR':'PERSONAL');})){if(id==='privat-personal')status.detail=`detect-${detected.status}:${await this.privatCards(bytes)}`;throw new Error('INTEGRATION_ACCOUNT_UNRECOGNIZED');}
    if(id==='erste'&&window)await this.validateErsteWindow(bytes,ids,window);
    if(id==='privat-personal')await this.validatePrivatWindow(bytes,ids,window);
    if((id==='wise'||id==='revolut')&&window)await this.validateBoundWindow(id,bytes,ids,window);
@@ -243,7 +285,7 @@ export function createHostIntegrations(input:{database:EncryptedDatabase;secrets
   finally{key.fill(0);await db?.close();}
  };
  return new BankIntegrations({...input,withStatements:operation=>worker(async(db,key,backup)=>{
-  const statements=Object.assign(new AccountStatements({database:db,copyDirectory:input.copyDirectory,backup,identify:bytes=>detectStatementAccount(db,bytes,key)}),{process:(artifactId:string,onProgress:Parameters<typeof processStatement>[0]['onProgress'])=>processStatement({database:db,key,artifactId,backup,onProgress})});
+  const statements=Object.assign(new AccountStatements({database:db,copyDirectory:input.copyDirectory,backup,identify:bytes=>detectStatementAccount(db,bytes,key)}),{process:(artifactId:string,onProgress:Parameters<typeof processStatement>[0]['onProgress'])=>processStatement({database:db,key,artifactId,backup,onProgress,settleAmounts:true}),bindPrivatCards:async(bytes:Buffer)=>{const identifierKey=deriveIdentifierHmacKey(key);try{return await bindCoListedPrivatCards({database:db,bytes,identifierKey,backup});}finally{identifierKey.fill(0);}}});
   return operation(statements);
  }),recordVerified:(id,at,signal)=>worker(async(database,_key,backup)=>{await backup();await recordSuccessfulCheck(database,id,at,signal);}),importFlex:bytes=>worker((database,_key,backup)=>importFlexStatement({database,bytes,backup}))});
 }

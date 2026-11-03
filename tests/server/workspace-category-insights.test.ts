@@ -153,6 +153,11 @@ describe('report-bound account evidence and protected read (BCI-03/06)',()=>{
     expect(await readBudgetAccountEvidence(db,report,today)).toMatchObject({available:true,accounts:[{id:'synthetic-linked',through:'2026-10-02',basis:'transaction'}]});
     await db.run("UPDATE transaction_evidence SET observed_amount_minor=-3001 WHERE id='synthetic-evidence'");
     expect((await readBudgetAccountEvidence(db,report,today)).available).toBe(false);
+    // SYN-10: an earlier statement's amount stays valid evidence only when an audited settlement replaced exactly that amount.
+    await db.run("INSERT INTO audit_events(id,event_code,entity_type,entity_id,safe_details_json) VALUES('synthetic-settled','LEDGER_AMOUNT_SETTLED','ledger_entry','synthetic-current',?)",[JSON.stringify({reason:'privat_statement_settled_amount',previousAmountMinor:'-3002',amountMinor:'-3000'})]);
+    expect((await readBudgetAccountEvidence(db,report,today)).available).toBe(false);
+    await db.run("UPDATE audit_events SET safe_details_json=? WHERE id='synthetic-settled'",[JSON.stringify({reason:'privat_statement_settled_amount',previousAmountMinor:'-3001',amountMinor:'-3000'})]);
+    expect((await readBudgetAccountEvidence(db,report,today)).available).toBe(true);
   });
   it('requires session/origin/CSRF, validates scope/revision and leaves all persisted financial state unchanged',async()=>{
     const store=new WorkspaceStore(db,()=>new Date(today+'T12:00:00Z'));await store.seed(fixture());
