@@ -178,23 +178,19 @@ describe('CIT-36 navigation, privacy and model rendering',()=>{
   expect(state({...s,view:'compare'}).scenarios).toEqual(s.scenarios);
   expect(state({budgetWeight:Infinity,minCity:-1,maxYears:'x'})).toMatchObject({budgetWeight:15,minCity:0,maxYears:0});
  });
- it('renders the settings page without tabs and the requirements as overview filters',()=>{
+ it('renders the settings page without tabs and without a requirements panel',()=>{
   for(const advice of [synthetic,null]){
    const html=model.renderCitizenship(catalog,state({view:'model'}),false,advice);
    for(const part of ['budget','scales','stability'])expect(html).toContain(`aria-labelledby="cit-model-${part}"`);
    expect(html).toContain('data-cit-back');expect(html).toContain('id="cit-ranking"');expect(html).not.toMatch(/role="tab|<iframe|<script|\bonclick=/u);
-   const filters=model.renderCitizenship(catalog,state({filters:true,minCity:7}),false,advice);
-   expect(filters).toContain('id="cit-filters"');expect(filters).toContain('id="cit-setting-maxYears"');expect(filters).toContain('id="cit-setting-gateStatus"');
-   expect(filters).toContain('data-cit-reset-requirements');expect(filters).toContain('Фільтри · 1');expect(filters).not.toMatch(/role="tab/u);
   }
   expect(state({view:'model',modelPart:'requirements'})).toMatchObject({view:'overview',filters:true,modelPart:''});
-  expect(model.renderCitizenship(catalog,state(),false,synthetic)).not.toContain('id="cit-filters"');
-  const gate=model.renderCitizenship(catalog,state({minCity:7}),false,synthetic);
-  expect(gate).toContain('popovertarget="cit-gate-IE"');
+  // CIT-49: the old link still opens the overview, and neither the panel nor a requirement applies.
+  expect(model.renderCitizenship(catalog,state({view:'model',modelPart:'requirements',minCity:7}),false,synthetic)).not.toMatch(/id="cit-filters"|popovertarget="cit-gate-/u);
   const budget=model.renderCitizenship(catalog,state({view:'model',modelPart:'budget'}),false,synthetic);
   expect(budget).toContain('Reload їх очищує');expect(budget).toContain('Порожнє поле не означає нуль');
   const overview=model.renderCitizenship(catalog,state({ranking:'budget',minCity:7,scenarios:{IE:net}}),false,synthetic);
-  expect(overview).toContain('cit-gate-fail');expect(overview).toContain('cit-power-IE');expect(overview).toContain('З бюджетом');
+  expect(overview).not.toContain('cit-gate-');expect(overview).toContain('cit-power-IE');expect(overview).toContain('З бюджетом');
   const page=model.renderCitizenship(catalog,state({view:'country',country:'IE',ranking:'budget',scenarios:{IE:net}}),false,synthetic);
   expect(page).toContain('З бюджетом');expect(page).toContain('Покриття кошика');
  });

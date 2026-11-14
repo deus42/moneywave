@@ -2,7 +2,8 @@ import {readFile} from 'node:fs/promises';
 
 // CIT-15–17 / MW-053: private, owner-authored ratings read from an ignored local file.
 // CIT-41 permits one bounded private annual-income scenario. Never logged or shipped in an image.
-export const ADVICE_COUNTRIES=new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE GB US'.split(' '));
+const LEGACY_COUNTRIES='AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE GB US'.split(' ');
+export const ADVICE_COUNTRIES=new Set([...LEGACY_COUNTRIES,'CH','NO','CA','AU','NZ']);
 export interface AdviceProfileFact {text:string;source:string}
 /** `weight`: share in the owner's overall rating; the weights of all criteria sum to 1. */
 export interface AdviceComponent {id:string;title:string;basis:string;weight:number}
@@ -34,13 +35,13 @@ export function validAdvice(v:unknown):v is CitizenshipAdvice{
  if(!record(v)||v.version!==2||typeof v.updatedAt!=='string'||!/^\d{4}-\d{2}-\d{2}$/u.test(v.updatedAt))return false;
  if(!list(v.profile,0,40)||!v.profile.every(p=>record(p)&&text(p.text,200)&&text(p.source,160)))return false;
  const profile=v.profile.length,ids=new Set<string>();
- if(!list(v.criteria,1,11)||!v.criteria.every(x=>{
+ if(!list(v.criteria,1,13)||!v.criteria.every(x=>{
   if(!record(x)||!identifier(x.id)||ids.has(x.id))return false;ids.add(x.id);
   return text(x.title,40)&&text(x.short,24)&&text(x.basis,260)&&weight(x.weight)&&list(x.uses,0,profile)&&x.uses.every(i=>Number.isSafeInteger(i)&&(i as number)>=0&&(i as number)<profile)&&(x.components===undefined||validComponents(x.components));
  }))return false;
  if(Math.abs((v.criteria as AdviceCriterion[]).reduce((sum,x)=>sum+x.weight,0)-1)>0.001)return false;
- // Every catalog country is rated on every criterion; partial tables would silently skew a ranking.
- if(!record(v.scores)||Object.keys(v.scores).length!==ADVICE_COUNTRIES.size)return false;
+ // CIT-50: old advice remains valid; new countries are optional, authored rows must be complete.
+ if(!record(v.scores)||!LEGACY_COUNTRIES.every(code=>Object.hasOwn(v.scores as object,code)))return false;
  for(const [code,row] of Object.entries(v.scores)){
   if(!ADVICE_COUNTRIES.has(code)||!record(row)||Object.keys(row).length!==ids.size)return false;
   for(const [id,cell] of Object.entries(row)){
@@ -55,7 +56,7 @@ export function validAdvice(v:unknown):v is CitizenshipAdvice{
   }
  }
  if(v.taxScenario!==undefined){const t=v.taxScenario;if(!record(t)||Object.keys(t).some(k=>!['annualIncomeEur','periodStart','periodEnd','observedAt','source'].includes(k))||typeof t.annualIncomeEur!=='number'||!Number.isFinite(t.annualIncomeEur)||t.annualIncomeEur<=0||t.annualIncomeEur>1e9||!text(t.source,200)||!['periodStart','periodEnd','observedAt'].every(k=>calendarDate(t[k]))||String(t.periodStart)>String(t.periodEnd)||String(t.periodEnd)>String(t.observedAt))return false;}
- if(v.entry!==undefined&&(!record(v.entry)||Object.keys(v.entry).length!==ADVICE_COUNTRIES.size||!Object.entries(v.entry).every(([code,entry])=>ADVICE_COUNTRIES.has(code)&&record(entry)&&['offer','conditions','unconfirmed'].includes(entry.status as string)&&text(entry.why,200))))return false;
+ if(v.entry!==undefined&&(!record(v.entry)||!LEGACY_COUNTRIES.every(code=>Object.hasOwn(v.entry as object,code))||!Object.entries(v.entry).every(([code,entry])=>ADVICE_COUNTRIES.has(code)&&record(entry)&&['offer','conditions','unconfirmed'].includes(entry.status as string)&&text(entry.why,200))))return false;
  return record(v.notes)&&Object.entries(v.notes).every(([code,note])=>ADVICE_COUNTRIES.has(code)&&text(note,200));
 }
 export class LocalCitizenshipAdvice implements CitizenshipAdviceSource{

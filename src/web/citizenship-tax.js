@@ -56,12 +56,17 @@ export function withTaxScores(advice){
 }
 
 // Public 2026 rules, read 2026-10-23. FX is one common ECB observation, not filing FX.
-const fx={USD:1.1181,CZK:24.391,DKK:7.4748,HUF:365.13,PLN:4.385,RON:5.337,SEK:11.1965};
+const fx={USD:1.1181,CZK:24.391,DKK:7.4748,HUF:365.13,PLN:4.385,RON:5.337,SEK:11.1965,CHF:.9312,NOK:10.6955,CAD:1.5946,AUD:1.6032,NZD:1.9968};
 const fxSource=source('ECB — 12.10.2026','https://www.ecb.europa.eu/stats/exchange/eurofxref/shared/pdf/2026/10/20261012.pdf');
 const taxClamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 // Solve a contribution assessed on profit after that same deductible contribution.
 function netContribution(g,assess){let lo=0,hi=Math.max(g,assess(0));for(let i=0;i<60;i++){const m=(lo+hi)/2;if(m<assess(positive(g-m)))lo=m;else hi=m;}return (lo+hi)/2;}
 const publicRules={
+ CH:[['ESTV — federal tariff / deductions 2026','https://www.estv.admin.ch/dam/de/sd-web/vFK3ntWLQ4s4/2-215-D-2025-d.pdf'],['Zurich — cantonal tariff 2026','https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/vertreter/steuerbuch/zstb-nr-48-1/zstb-nr-48-1.pdf'],['Zurich — cantonal multipliers','https://www.zh.ch/de/steuern-finanzen/steuern/steuerstatistiken/aktuelle-gemeinde-steuerfuesse.html'],['City Zurich — multiplier','https://www.stadt-zuerich.ch/steuerberechnung'],['AHV — self-employed contribution scale','https://www.ahv-iv.ch/p/2.02.d'],['SVA Zurich — FAK / assessment','https://svazurich.ch/selbstaendig'],['SVA Zurich — administration 2026','https://svazurich.ch/content/dam/sva-dokumente/2000_ak/2800_vb/2800_vb1_verwaltungskostenbeitraege_ab_2026.pdf'],['BSV — 2026 regional OKP premiums','https://www.bsv.admin.ch/dam/de/sd-web/juMQ1SfoExDq/DE%20Anhang%20%28Art.%203%29%20Durchschnittspr%C3%A4mien%202026.pdf'],['Zurich — insurance deduction (unchanged 2025 form)','https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2025/est-formulare-uj/365%20Versicherung%20ZH%202025%20UJ%20DEF.pdf']],
+ NO:[['Skatteetaten — enacted 2026 rules','https://www.skatteetaten.no/rettskilder/type/uttalelser/uttalelser/forskuddsutskrivingen-2026/'],['Skatteetaten — national insurance','https://www.skatteetaten.no/satser/trygdeavgift/?year=2026']],
+ CA:[['CRA — Ontario / federal rates and credits 2026','https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4032-payroll-deductions-tables/t4032on-jan/t4032on-january-general-information.html'],['CRA — CPP contributions','https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/cpp-contribution-rates-maximums-exemptions.html'],['CRA — CPP deductions','https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/about-your-tax-return/tax-return/completing-a-tax-return/deductions-credits-expenses/line-22200-deduction-cpp-qpp-contributions-on-self-employment-other-earnings.html']],
+ AU:[['ATO — resident rates','https://www.ato.gov.au/api/public/content/0-f3e43a1d-f2c7-46dd-888e-ca9f99ecbd8e'],['Australian law — LITO s61-115','https://www.legislation.gov.au/C2004A05138/latest/text'],['Australian government — MLS 2026/27','https://privatehealth.gov.au/health_insurance/surcharges_incentives/medicare_levy.htm'],['ATO — Medicare levy','https://www.ato.gov.au/individuals-and-families/medicare-and-private-health-insurance/medicare-levy']],
+ NZ:[['IRD — PIT bands','https://www.ird.govt.nz/income-tax/income-tax-for-individuals/tax-codes-and-tax-rates-for-individuals/tax-rates-for-individuals'],['ACC — CU 78340 rates 2026/27','https://www.acc.co.nz/assets/business/Levy-Guidebook-2026-2027.pdf'],['ACC — minimum / maximum earnings','https://www.acc.co.nz/about-us/our-levies-2/levy-results'],['NZ law — earners levy before GST','https://www.legislation.govt.nz/secondary-legislation/pco-drafted/2025/18/en/2025-02-24.pdf'],['IRD — IETC','https://www.ird.govt.nz/income-tax/income-tax-for-individuals/individual-tax-credits/independent-earner-tax-credit-ietc'],['IRD — business ACC deductions and GST','https://www.ird.govt.nz/-/media/project/ir/home/documents/forms-and-guides/ir300---ir399/ir320/ir320.pdf'],['Business NZ — Working Safer levy','https://www.business.govt.nz/business-stage-or-type/contractors/working-multiple-jobs']],
  AT:[['WKO — PIT / profit allowance','https://www.wko.at/steuern/wahl-rechtsform-steuerliche-sicht'],['WKO — GSVG 2026','https://www.wko.at/entlohnung/beitragswesen-selbstaendige-2026'],['WKO — assessment base','https://www.wko.at/sozialversicherung/gewerbliche-sozialversicherungsbeitraege-ausmass'],['RIS — GSVG §25','https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008422&Paragraf=25']],
  BE:[['FPS Finance — income tax 2026','https://fin.belgium.be/en/private-individuals/tax-return/tax-rates-income/tax-rates'],['INASTI — contributions','https://www.rsvz-inasti.fgov.be/fr/faq/combien-de-cotisations-sociales-dois-je-payer'],['Liantis — fund fee','https://www.liantis.be/fr/devenir-independant/cotisations-sociales/calculer'],['Brussels — municipal surcharge','https://www.bruxelles.be/taxes-communales']],
  DE:[['BMF — §32a 2026','https://grsth.bundesfinanzministerium.de/lsth/2026/A-Einkommensteuergesetz/IV-Tarif-31-34b/Paragraf-32a/inhalt.html'],['BMG — health','https://www.bundesgesundheitsministerium.de/beitraege.html'],['BMG — care','https://www.bundesgesundheitsministerium.de/themen/pflege/online-ratgeber-pflege/die-pflegeversicherung/finanzierung.html'],['DRV — self-employed pension','https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Arbeitnehmer-und-Selbststaendige/03_Selbststaendige/selbststaendige_node.html']],
@@ -94,7 +99,7 @@ function estimateResult(code,g,tax,social,regime,note,extra=0,extraLabel='Інш
  const exchange=currency?fx[currency]:1;
  tax/=exchange;social/=exchange;extra/=exchange;
  const total=tax+social+extra,rate=total/g*100;
- return {tax,social,extra,total,rate,taxRate:tax/g*100,socialRate:social/g*100,extraRate:extra/g*100,taxLabel:'Податок на дохід',extraLabel,regime,note:note+(currency?` EUR/${currency} ${exchange}; ECB 12.10.2026, незмінний курс сценарію.`:''),sources:currency?[...selfTaxSources[code],fxSource]:selfTaxSources[code],score:taxClamp(Math.round(10-rate/5),1,10)};
+ return {tax,social,extra,total,rate,taxRate:tax/g*100,socialRate:social/g*100,extraRate:extra/g*100,taxLabel:'Податок на дохід',extraLabel,regime,...(['CH','NO','CA','AU','NZ'].includes(code)?{checkedAt:'2026-11-14'}:{}),note:note+(currency?` EUR/${currency} ${exchange}; ECB 12.10.2026, незмінний курс сценарію.`:''),sources:currency?[...selfTaxSources[code],fxSource]:selfTaxSources[code],score:taxClamp(Math.round(10-rate/5),1,10)};
 }
 function alternatives(values,reason){
  const sorted=[...values].sort((a,b)=>a.rate-b.rate),low=sorted[0],high=sorted.at(-1);
@@ -102,6 +107,51 @@ function alternatives(values,reason){
 }
 function additionalSelfTaxEstimate(code,g){
  const result=(tax,social,regime,note,extra=0,label,currency)=>estimateResult(code,g,tax,social,regime,note,extra,label,currency);
+ // CIT-51: standardized single adult, resident all year, ongoing independent IT activity.
+ if(code==='NO'){
+  const local=Math.round(g*fx.NOK*100)/100,social=Math.min(local*.108,positive(local-99650)*.25);
+  const pit=positive(local-114540)*.22+progressiveTax(local,[[226100,0],[318300,.017],[725050,.04],[980100,.137],[1467200,.168],[Infinity,.178]]);
+  return result(pit,social,'Enkeltpersonforetak · Осло 2026','PIT 22% після personfradrag 114 540 NOK +trinnskatt; trygdeavgift 10,8% із нижньою межею та обмеженням 25% перевищення. Minstefradrag найманого працівника не застосовано. Нуль капіталу бізнесу; весь прибуток — personinntekt. Без податку на статки, добровільної пенсії, витрат на лікування й експериментальних/сімейних пільг.',0,undefined,'NOK');
+ }
+ if(code==='CA'){
+  const local=Math.round(g*fx.CAD*100)/100,first=taxClamp(local-3500,0,71100),second=taxClamp(local-74600,0,10400),social=first*.119+second*.08;
+  const credit=first*.0495,b=positive(local-first*.0695-second*.08),bpa=16452-taxClamp((b-181440)/(258482-181440),0,1)*(16452-14829);
+  const federal=positive(progressiveTax(b,[[58523,.14],[117045,.205],[181440,.26],[258482,.29],[Infinity,.33]])-(bpa+credit)*.14);
+  const basic=positive(progressiveTax(b,[[53891,.0505],[107785,.0915],[150000,.1116],[220000,.1216],[Infinity,.1316]])-(12989+credit)*.0505);
+  const provincial=basic+positive(basic-5818)*.2+positive(basic-7446)*.36;
+  const reduction=Math.min(provincial,positive(600-provincial));
+  const health=b<=20000?0:b<=36000?Math.min(300,(b-20000)*.06):b<=48000?Math.min(450,300+(b-36000)*.06):b<=72000?Math.min(600,450+(b-48000)*.25):b<=200600?Math.min(750,600+(b-72000)*.25):Math.min(900,750+(b-200600)*.25);
+  return result(federal+provincial-reduction,social,'Sole proprietor · Торонто 2026','Federal +Ontario PIT, BPA та CPP credit; обидві частки CPP/CPP2, enhanced/employer deduction, Ontario surtax і tax reduction. Ontario Health Premium окремо. Одна особа до 65 років, без інших доходів/утриманців, optional EI не обрано; employment credit і LIFT для зарплати не застосовано. OHIP не покриває всі ліки/dental; приватний поліс не включено.',health,'Ontario Health Premium','CAD');
+ }
+ if(code==='AU'){
+  const local=Math.round(g*fx.AUD*100)/100;
+  // 2026/27 Medicare low-income thresholds were not yet published: do not extrapolate below full-levy income.
+  if(local<40000)return null;
+  const lito=local<=45000?positive(700-positive(local-37500)*.05):positive(325-(local-45000)*.015);
+  const pit=positive(progressiveTax(local,[[18200,0],[45000,.15],[135000,.30],[190000,.37],[Infinity,.45]])-lito);
+  const mls=local<=105000?0:local<=123000?.01:local<=164000?.0125:.015;
+  return result(pit,local*.02,'Sole trader · Сідней 2026/27','Resident PIT від 1.07.2026, LITO; Medicare 2%. Одна особа з правом Medicare, без утриманців та private hospital cover: MLS за single thresholds 105/123/164 тис. AUD. Без інших доходів і super contributions; sole trader не має обов’язкового employer super за себе. Модель лише від 40 000 AUD: нижчі Medicare-пороги 2026/27 ще не підтверджені. Візове страхування та copay окремо.',local*mls,'Medicare levy surcharge','AUD');
+ }
+ if(code==='NZ'){
+  const local=Math.round(g*fx.NZD*100)/100,gst=local>=60000?1:1.15;
+  // Steady-year deductible ACC expense; full-time CoverPlus, CU 78340, no experience adjustment.
+  const social=netContribution(local,b=>taxClamp(b,50501,156641)*.0162*gst),b=positive(local-social);
+  const ietc=b<24000?0:positive(520-positive(b-66000)*.13);
+  return result(positive(progressiveTax(b,[[15600,.105],[53500,.175],[78100,.30],[180000,.33],[Infinity,.39]])-ietc),social,'Sole trader · Окленд 2026/27','PIT +IETC за відсутності benefits/Working for Families; full-time ACC CoverPlus, CU 78340 computer consultancy: Work 0,02% +Working Safer 0,08% +Earners 1,52% до GST. База 50 501–156 641 NZD; попередній рік та самозайнятість сталі. ACC віднімається від прибутку; GST на внесках відшкодований при обороті ≥60 000, нижче додано 15%. Без student loan, добровільного KiwiSaver, інших доходів і медичних copay.',0,undefined,'NZD');
+ }
+ if(code==='CH'){
+  const local=Math.round(g*fx.CHF*100)/100;
+  const ahv=b=>{const limits=[10100,17600,23000,25500,28000,30500,33000,35500,38000,40500,43000,45500,48000,50500,53000,55500,58000,60500,Infinity],rates=[0,.05371,.05494,.05617,.05741,.05864,.05987,.06235,.06481,.06728,.06976,.07222,.07469,.07840,.08209,.08580,.08951,.09321,.1];return b<10100?530:b*rates[limits.findIndex(x=>b<x)];};
+  const fee=a=>a*(a<7500?.05:a<12500?.0425:a<22500?.0225:a<50000?.015:a<200000?.01:.005);
+  const other=netContribution(local,b=>Math.min(b,148200)*.01025+fee(ahv(b))),social=ahv(positive(local-other))+other;
+  const fedBase=Math.floor(positive(local-social-2700)/100)*100,cantonBase=Math.floor(positive(local-social-4350)/100)*100;
+  const federalBands=[[15200,0,0],[33200,138.60,.0077],[43500,229.20,.0088],[58000,612,.0264],[76200,1152.50,.0297],[82100,1502.95,.0594],[108900,3271.75,.066],[141500,6140.55,.088],[185100,10936.55,.11],[793900,91298.15,.132],[Infinity,0,.115]];
+  let prev=15200,baseTax=0,fed=0;
+  for(const [ceiling,atCeiling,rate] of federalBands){if(fedBase<=ceiling){fed=ceiling===Infinity?fedBase*.115:baseTax+positive(fedBase-prev)*rate;break;}prev=ceiling;baseTax=atCeiling;}
+  if(fed<25)fed=0;
+  const cantonal=progressiveTax(cantonBase,[[7000,0],[12000,.02],[16800,.03],[24800,.04],[34500,.05],[45700,.06],[58800,.07],[76400,.08],[110400,.09],[144100,.10],[197400,.11],[266700,.12],[Infinity,.13]])*2.14;
+  return result(fed+cantonal,social,'Einzelfirma · Цюрих 2026','Grundtarif однієї особи; canton 95% +місто 119% простої шкали, federal PIT; без church tax. AHV/IV/EO 5,371–10% (min CHF530), SVA FAK 1,025% до148200, адміністрація за шкалою SVA. Нуль капіталу бізнесу, без pillar2/3a; insurance deduction CHF4350 canton /2700 federal. OKP: модельний офіційний середній поліс region1 для дорослого з accident CHF7680/рік, не персональна пропозиція. Без субсидії, франшизи/copay та wealth tax.',7680,'Обов’язковий поліс OKP','CHF');
+ }
  if(code==='UA'){
   if(g*50.3138>10091049)return null;
   return result(g*.06,22828.08/50.3138,'ФОП 3 група · Україна 2026','5% єдиний податок +1% військовий збір із обороту, мінімальний ЄСВ 1 902,34 грн/місяць, без ПДВ і без звільнення від ЄСВ. Ліміт 10 091 049 грн; курс сценарію НБУ 12.10.2026: 50,3138 грн/€; не курс кожного фактичного надходження.');

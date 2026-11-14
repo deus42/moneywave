@@ -42,7 +42,7 @@ async function loadCitizenship(){
  if(!view?.marketRates&&!citizenshipRates)api('/api/market-rates').then(r=>{citizenshipRates=r.marketRates??null;if(page==='citizenship')renderMarketTicker();},()=>null);
  if(citizenshipData)return;
  // CIT-15: private local advice is optional; its failure never hides the public catalog.
- if(!citizenshipRequest)citizenshipRequest=Promise.all([api('/api/citizenship'),api('/api/citizenship/advice').then(r=>r?.advice??null,()=>null)]).then(([data,advice])=>{if(!Array.isArray(data.countries)||data.countries.length!==29||!Array.isArray(data.sources))throw new Error('CITIZENSHIP_INVALID');citizenshipData=data;citizenshipAdvice=advice&&Array.isArray(advice.criteria)?advice:null;citizenshipError=false;}).catch(()=>{citizenshipError=true;}).finally(()=>{citizenshipRequest=null;});
+ if(!citizenshipRequest)citizenshipRequest=Promise.all([api('/api/citizenship'),api('/api/citizenship/advice').then(r=>r?.advice??null,()=>null)]).then(([data,advice])=>{if(!Array.isArray(data.countries)||data.countries.length!==34||!Array.isArray(data.sources))throw new Error('CITIZENSHIP_INVALID');citizenshipData=data;citizenshipAdvice=advice&&Array.isArray(advice.criteria)?advice:null;citizenshipError=false;}).catch(()=>{citizenshipError=true;}).finally(()=>{citizenshipRequest=null;});
  await citizenshipRequest;
 }
 let investmentData=null,investmentPeriod='';
@@ -991,7 +991,6 @@ function render() {
    onChange:(citizenship,focus)=>navigate({citizenship,focus:focus?'#'+focus:null}),
    onLocal:(next,focus)=>{citizenshipState=normalizeCitizenshipState(next);render();if(focus)document.getElementById(focus)?.focus({preventScroll:true});},
    onDraft:next=>{citizenshipState=normalizeCitizenshipState(next);navigation?.remember();},
-   onSearch:search=>{citizenshipState={...citizenshipState,search};render();$('#cit-search')?.focus({preventScroll:true});},
    onRetry:async()=>{citizenshipError=false;render();await loadCitizenship();if(page==='citizenship')render();},
   });
   navigation?.remember();return;

@@ -14,10 +14,10 @@ function facts(value:unknown):ResearchFact[]{
  return Object.values(value).flatMap(facts);
 }
 describe('CIT public catalog integrity',()=>{
- it('covers exactly EU27 + GB + US and all agreed cities',()=>{
-  expect(catalog.countries.map(c=>c.code).sort()).toEqual('AT BE BG CY CZ DE DK EE ES FI FR GB GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK US'.split(' ').sort());
+ it('covers exactly EU27 + GB + US + CH + NO + CA + AU + NZ and all agreed cities',()=>{
+  expect(catalog.countries.map(c=>c.code).sort()).toEqual('AT BE BG CY CZ DE DK EE ES FI FR GB GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK US CH NO CA AU NZ'.split(' ').sort());
   expect(catalog.countries.filter(c=>c.eu)).toHaveLength(27);
-  expect(catalog.countries.flatMap(c=>c.life.cities)).toHaveLength(38);
+  expect(catalog.countries.flatMap(c=>c.life.cities)).toHaveLength(43);
   expect(catalog.countries.find(c=>c.code==='US')!.life.cities.map(c=>c.name).sort()).toEqual(['Нью-Йорк','Остін','Сан-Франциско','Сіетл'].sort());
  });
  it('has resolvable dated evidence, separated clocks and no silently empty research fields',()=>{
@@ -88,16 +88,16 @@ describe('CIT-14 structured matrix values',()=>{
   const sources=new Map(catalog.sources.map(s=>[s.id,s]));let gaps=0;
   for(const c of catalog.countries){
    expect(Object.keys(c.summary).sort()).toEqual(['crypto','english','funds','incomeTax','language','permanent','processing','selfEmployment']);
-   for(const v of Object.values(c.summary)){
+   for(const [key,v] of Object.entries(c.summary)){
     expect(['current','future','proposal','uncertain']).toContain(v.status);
     expect(v.sources.length).toBeGreaterThan(0);expect(v.sources.every(id=>sources.has(id))).toBe(true);
     if(v.value===null)gaps++;else{expect(v.value.length).toBeGreaterThan(0);expect(v.value.length).toBeLessThanOrEqual(24);}
-    if(v.detail){expect(v.detail.length).toBeGreaterThan(8);expect(v.sources.every(id=>sources.get(id)?.kind==='official')).toBe(true);}
+    if(v.detail){expect(v.detail.length).toBeGreaterThan(8);expect(v.sources.every(id=>sources.get(id)?.kind==='official'||key==='english'&&sources.get(id)?.kind==='statistics')).toBe(true);}
    }
   }
-  expect(gaps).toBeLessThan(29*8);
+  expect(gaps).toBeLessThan(catalog.countries.length*8);
  });
- it('keeps Ukraine as an unrated baseline outside the 29 destinations',()=>{
+ it('keeps Ukraine as an unrated baseline outside the destinations',()=>{
   const ids=new Set(catalog.sources.map(s=>s.id));
   expect(catalog.reference.code).toBe('UA');expect(catalog.countries.map(c=>c.code)).not.toContain('UA');
   expect(Object.keys(catalog.reference.summary).sort()).toEqual(['crypto','english','funds','incomeTax','selfEmployment']);
@@ -134,14 +134,14 @@ describe('CIT-15–17 private advice boundary',()=>{
   expect(validAdvice({...advice,criteria:[{...advice.criteria[0],id:'Bad Id'},advice.criteria[1]]})).toBe(false);
   expect(validAdvice({...advice,criteria:[{...advice.criteria[0],uses:[3]},advice.criteria[1]]})).toBe(false);
   const partial=Object.fromEntries(Object.entries(advice.scores).filter(([code])=>code!=='IE'));expect(validAdvice({...advice,scores:partial})).toBe(false);
-  expect(validAdvice({...advice,scores:{...advice.scores,NO:advice.scores.IE}})).toBe(false);
+  expect(validAdvice({...advice,scores:{...advice.scores,ZZ:advice.scores.IE}})).toBe(false);
   expect(validAdvice({...advice,scores:{...advice.scores,IE:{alpha:{score:11,why:'x'},beta:{score:5,why:'x'}}}})).toBe(false);
   expect(validAdvice({...advice,scores:{...advice.scores,IE:{alpha:{score:5,why:'<script>'},beta:{score:5,why:'x'}}}})).toBe(false);
-  expect(validAdvice({...advice,notes:{NO:'x'}})).toBe(false);
+  expect(validAdvice({...advice,notes:{ZZ:'x'}})).toBe(false);
   const entry=Object.fromEntries(codes.map(code=>[code,{status:'conditions',why:'Synthetic route condition'}]));
   expect(validAdvice({...advice,entry})).toBe(true);
   expect(validAdvice({...advice,entry:{IE:entry.IE}})).toBe(false);
-  expect(validAdvice({...advice,entry:{...entry,NO:entry.IE}})).toBe(false);
+  expect(validAdvice({...advice,entry:{...entry,ZZ:entry.IE}})).toBe(false);
   expect(validAdvice({...advice,entry:{...entry,IE:{status:'approved',why:'Synthetic'}}})).toBe(false);
   expect(validAdvice({...advice,entry:{...entry,IE:{status:'offer',why:'<script>'}}})).toBe(false);
  });
@@ -211,7 +211,7 @@ describe('CIT-30 place and safety evidence',()=>{
    for(const f of [c.life.place.sea,c.life.place.urban,c.life.place.air,c.life.integration]){
     expect(f.sources.length).toBeGreaterThan(0);expect(f.sources.every(id=>ids.has(id))).toBe(true);
    }
-   if(['HR','GB','US'].includes(c.code)){
+   if(['HR','GB','US','CH','NO','CA','AU','NZ'].includes(c.code)){
     expect(c.life.place.air.status).toBe('uncertain');expect(c.life.place.air.text).not.toContain('PM2.5 0');
    }else expect(c.life.place.air.text).toMatch(/2024–2025: PM2.5 .* мкг\/м³.*NO₂.*із 761/u);
    expect(c.life.integration.status).toBe('uncertain');expect(c.life.integration.text).toContain('не є показником злочинності');
@@ -260,13 +260,13 @@ describe('CIT-25–27 family benefit evidence',()=>{
 });
 
 describe('CIT-40–42 bounded private scenario and city context',()=>{
- it('accepts eleven complete criteria, rejects twelve and invalid private financial inputs',async()=>{
+ it('accepts thirteen complete criteria, rejects fourteen and invalid private financial inputs',async()=>{
   const {validAdvice,ADVICE_COUNTRIES}=await import('../../scripts/citizenship-advice');
   const make=(count:number):CitizenshipAdvice=>{
    const criteria=Array.from({length:count},(_,i)=>({id:`item-${i}`,title:'Synthetic',short:'Synthetic',basis:'Synthetic',uses:[],weight:1/count}));
    return {version:2,updatedAt:'2026-10-23',profile:[],notes:{},criteria,scores:Object.fromEntries([...ADVICE_COUNTRIES].map(code=>[code,Object.fromEntries(criteria.map(c=>[c.id,{score:5,why:'Synthetic'}]))])),taxScenario:{annualIncomeEur:50000,periodStart:'2025-01-01',periodEnd:'2025-12-31',observedAt:'2026-10-23',source:'Synthetic annual receipts'}};
   };
-  expect(validAdvice(make(11))).toBe(true);expect(validAdvice(make(12))).toBe(false);
+  expect(validAdvice(make(11))).toBe(true);expect(validAdvice(make(13))).toBe(true);expect(validAdvice(make(14))).toBe(false);
   for(const amount of [0,-1,NaN,Infinity,'50000',1e10]){const x=make(11);Object.assign(x.taxScenario!,{annualIncomeEur:amount});expect(validAdvice(x)).toBe(false);}
   for(const field of ['periodStart','periodEnd','observedAt']){const x=make(11);Object.assign(x.taxScenario!,{[field]:'2025-02-30'});expect(validAdvice(x)).toBe(false);}
   const reverse=make(11);reverse.taxScenario!.periodStart='2026-01-01';expect(validAdvice(reverse)).toBe(false);
@@ -275,5 +275,19 @@ describe('CIT-40–42 bounded private scenario and city context',()=>{
   for(const c of catalog.countries){expect(c.life.place.climate.assessment).toBe(true);expect(c.life.place.culture.assessment).toBe(true);expect(c.life.place.culture.text).toContain(c.life.place.city);}
   expect(catalog.countries.find(c=>c.code==='FI')!.life.place.climate.text).toMatch(/холодна.*темна/u);
   expect(catalog.countries.find(c=>c.code==='HR')!.life.place.culture.text).toContain('Gervais');
+ });
+});
+
+describe('CIT-46 geographic mobility context',()=>{
+ it('distinguishes island dependence, fixed links and the selected Croatian city',()=>{
+  const fact=(code:string)=>catalog.countries.find(c=>c.code===code)!.life.mobility;
+  for(const code of ['IE','MT','CY'])expect(fact(code).text).toMatch(/острів/iu);
+  expect(fact('GB').text).toContain('Eurostar');expect(fact('GB').text).toContain('LeShuttle');
+  expect(fact('DK').text).toContain('фіксованими мостами');expect(fact('FI').text).toContain('не острівна держава');
+  expect(fact('HR').text).toContain('Опатія');expect(fact('HR').text).not.toContain('Загреб');
+  for(const code of ['IE','MT','CY','GB','DK','HR']){
+   expect(fact(code).assessment).toBe(true);
+   expect(fact(code).sources.every(id=>catalog.sources.some(s=>s.id===id))).toBe(true);
+  }
  });
 });

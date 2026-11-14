@@ -1,7 +1,7 @@
 /** Public, manually reviewed research. Never accepts workspace/ledger input. */
 export type RuleStatus = 'current' | 'future' | 'proposal' | 'uncertain';
 export type RouteKind = 'employment' | 'self' | 'business' | 'talent' | 'study' | 'nomad';
-export type Region = 'west' | 'north' | 'south' | 'central' | 'baltic' | 'america';
+export type Region = 'west' | 'north' | 'south' | 'central' | 'baltic' | 'america' | 'oceania';
 export type DualPolicy = 'allowed' | 'exception' | 'renounce';
 export interface ResearchSource { id: string; title: string; publisher: string; url: string; checkedAt: string; kind: 'official' | 'statistics' | 'market'; }
 export interface ResearchFact { text: string; sources: string[]; status: RuleStatus; assessment?: boolean; }
@@ -23,7 +23,7 @@ export interface CountryResearch {
  fit: string; tradeoff: string; entryGate: string;
  routes: MigrationRoute[];
  permanent: ResearchFact; residenceClock: ResearchFact; absences: ResearchFact;
- naturalisation: { years: number | null; clock: ResearchFact; conditions: ResearchFact; language: ResearchFact; permanentRequired: ResearchFact; processing: ResearchFact; fees: ResearchFact; accelerated: ResearchFact; };
+ naturalisation: { years: number | null; clockNote?:string; clock: ResearchFact; conditions: ResearchFact; language: ResearchFact; permanentRequired: ResearchFact; processing: ResearchFact; fees: ResearchFact; accelerated: ResearchFact; };
  dual: { policy: DualPolicy; host: ResearchFact; ukraine: ResearchFact; };
  tax: { employment: ResearchFact; self: ResearchFact; residence: ResearchFact; foreignClients: ResearchFact; contributions: ResearchFact; administration: ResearchFact; incentives: ResearchFact; funds: ResearchFact; crypto: ResearchFact; staking: ResearchFact; wealthExit: ResearchFact; };
  summary: Record<SummaryKey, SummaryValue>;

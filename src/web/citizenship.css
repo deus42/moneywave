@@ -7,11 +7,9 @@
 .cit-cond{color:var(--mw-ink-3,#63716e);font-size:10px;margin-left:1px}.cit-yr{color:var(--mw-warn,#8a5600);font-size:12px}.cit-unc{color:var(--mw-warn,#8a5600)}
 .cit-ok{color:var(--mw-brand,#0b7a5f)}.cit-warn{color:var(--mw-warn,#8a5600)}.cit-neg{color:var(--mw-neg,#b4381f)}
 .cit-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin:0 0 12px}
-.cit-bar input[type=search],.cit-bar select,.cit-page-top select{height:34px;border:1px solid var(--mw-hair-2,#d3d9d6);border-radius:8px;padding:0 10px;background:var(--mw-surface,#fff)}
-.cit-bar input[type=search]{width:200px}
+.cit-page-top select{height:34px;border:1px solid var(--mw-hair-2,#d3d9d6);border-radius:8px;padding:0 10px;background:var(--mw-surface,#fff)}
 .cit-chk{display:flex;align-items:center;gap:6px;color:var(--mw-ink-2,#4a5855);font-size:13px;cursor:pointer}.cit-chk input,.cit-cty input{margin:0;accent-color:var(--mw-brand,#0b7a5f)}
 .cit-grow{flex:1}
-.cit-btn{height:34px;padding:0 14px;border-radius:8px;background:var(--mw-brand,#0b7a5f);color:#fff;font-weight:500;white-space:nowrap}.cit-btn:disabled{opacity:.4;cursor:default}
 .cit-link{color:var(--mw-brand,#0b7a5f);font-weight:500}.cit-link:hover{text-decoration:underline;text-underline-offset:3px}
 .cit-card{background:var(--mw-surface,#fff);border:1px solid var(--cit-line);border-radius:var(--mw-r-card,12px);overflow:hidden}
 .cit-scroll{overflow-x:auto}
@@ -28,7 +26,7 @@ body[data-page=citizenship] .workspace:has(.cit-m){max-width:1920px}
 .cit-m .cit-col-power{width:92px}
 .cit-m .cit-col-years{width:58px}.cit-m .cit-col-dual{width:80px}.cit-m .cit-col-lang{width:80px}
 .cit-m .cit-col-free{width:124px}.cit-m .cit-col-pit{width:86px}.cit-m .cit-col-self{width:160px}
-.cit-m .cit-col-etf,.cit-m .cit-col-crypto{width:116px}.cit-m .cit-col-en{width:110px}
+.cit-m .cit-col-etf,.cit-m .cit-col-crypto{width:116px}
 .cit-m th{padding:8px 6px;border-bottom:1px solid var(--cit-line);background:var(--mw-surface,#fff);white-space:normal;vertical-align:middle;line-height:1.3}
 .cit-m th button{color:inherit;font-weight:inherit;text-align:left}.cit-m th button:hover{color:var(--mw-ink,#111a18)}
 .cit-m th[aria-sort] button{color:var(--mw-ink,#111a18);font-weight:600}
@@ -74,7 +72,6 @@ body[data-page=citizenship] .workspace:has(.cit-m){max-width:1920px}
 .cit-tax-self .cit-line{max-width:150px}.cit-tax-etf .cit-line,.cit-tax-crypto .cit-line{max-width:106px}
 .cit-ref .cit-tax-self .cit-line{max-width:124px}.cit-ref :is(.cit-tax-etf,.cit-tax-crypto) .cit-line{max-width:78px}
 .cit-tax .cit-tax-parts{font-size:13px}
-.cit-empty{padding:28px 12px;color:var(--mw-ink-3,#63716e)}
 /* Rating chips: one accent at two intensities, neutral middle, warning and negative tones for low scores. */
 .cit-score{display:inline-grid;place-items:center;min-width:28px;height:24px;padding:0 4px;border-radius:6px;font-weight:650;font-size:12.5px}
 .cit-t4{--cit-tone:var(--mw-brand,#0b7a5f)}.cit-t3{--cit-tone:#2f8f74}.cit-t2{--cit-tone:var(--mw-ink-2,#4a5855)}.cit-t1{--cit-tone:var(--mw-warn,#8a5600)}.cit-t0{--cit-tone:var(--mw-neg,#b4381f)}
@@ -140,7 +137,6 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 @media(max-width:1000px){.cit-ratings{grid-template-columns:repeat(3,minmax(0,1fr))}.cit-rating-total{grid-column:1/-1}}
 @media(max-width:700px){
  .app-header .nav{grid-template-columns:repeat(6,minmax(0,1fr))}
- .cit-bar{gap:10px 14px}.cit-bar input[type=search]{width:100%}.cit-grow{display:none}
  .cit-m tr.cit-grp th:first-child,.cit-m td:first-child{width:118px}
  .cit-hero h2{font-size:24px}.cit-verdict{font-size:15px}
  .cit-ratings{grid-template-columns:repeat(2,minmax(0,1fr))}.cit-rating-total{grid-column:1/-1}
@@ -164,10 +160,6 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 .cit-model-detail p{max-width:880px}.cit-model-detail a{overflow-wrap:anywhere}
 .cit-model-table th,.cit-model-table td{padding:10px 14px;border-bottom:1px solid var(--cit-line);vertical-align:top}
 .cit-model-table th{font-weight:550}.cit-model-table tbody tr:last-child :is(th,td){border-bottom:0}
-.cit-model-table .cit-checks{max-width:680px;padding-left:18px;white-space:normal}
-.cit-checks li{margin:8px 0}.cit-gate{display:block;font-size:11px;margin-top:4px;line-height:1.3}
-.cit-gate-pass{color:var(--mw-brand,#0b7a5f)}.cit-gate-unknown{color:var(--mw-warn,#8a5600)}.cit-gate-fail{color:var(--mw-neg,#b4381f)}
-.cit-model-table .cit-gate{font-size:12px;white-space:nowrap;margin:0}
 .cit-stability{min-width:650px}.cit-stability td{font-variant-numeric:tabular-nums}
 .cit-budget-results,.cit-coverage-scale{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--cit-line);border:1px solid var(--cit-line);border-radius:10px;overflow:hidden;margin:18px 0}
 .cit-budget-results>div,.cit-coverage-scale>div{background:var(--mw-surface,#fff);padding:12px 16px;min-width:0}
@@ -197,15 +189,10 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 .cit-m td{padding:10px 8px;border-bottom:1px solid #eef2f0;vertical-align:middle}
 .cit-m tr.cit-row:hover td{background:#f5f9f7}
 .cit-m tr.cit-row:hover td.cit-total{background:#eef6f2}
-/* Country: rank, name, entry status with a coloured dot. The checkbox replaces the rank on hover or when picked. */
+/* Country: rank, name, entry status with a coloured dot. */
 .cit-m td:first-child{padding-left:12px}
 .cit-cty{align-items:center;gap:8px}
-.cit-pick{position:relative;flex:none;width:18px;height:18px;display:grid;place-items:center}
-.cit-rank{font-size:11.5px;font-weight:600;color:var(--mw-ink-3,#63716e);font-variant-numeric:tabular-nums}
-.cit-pick input{position:absolute;inset:1px;margin:0;opacity:0}
-.cit-m tr.cit-row:hover .cit-pick input,.cit-pick input:checked,.cit-pick input:focus-visible{opacity:1}
-.cit-m tr.cit-row:hover .cit-rank,.cit-pick:has(input:checked) .cit-rank,.cit-pick:has(input:focus-visible) .cit-rank{visibility:hidden}
-@media(hover:none){.cit-pick input{opacity:1}.cit-rank{visibility:hidden}}
+.cit-rank{flex:none;width:18px;text-align:center;font-size:11.5px;font-weight:600;color:var(--mw-ink-3,#63716e);font-variant-numeric:tabular-nums}
 .cit-m .cit-name{font-size:13.5px;font-weight:600;letter-spacing:-.005em}
 .cit-m .cit-entry{display:flex;align-items:center;gap:5px;margin-top:3px;font-size:11px;color:var(--mw-ink-3,#63716e)}
 .cit-entry::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:#b9c3bf}
@@ -222,9 +209,11 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 .cit-t4 .cit-meter>span{background:var(--mw-brand,#0b7a5f)}.cit-t3 .cit-meter>span{background:#6fc39c}.cit-t1 .cit-meter>span{background:#e3a04f}.cit-t0 .cit-meter>span{background:#d9705a}
 .cit-total-top .cit-total-n::after{content:"";display:inline-block;width:5px;height:5px;margin-left:4px;vertical-align:4px;border-radius:50%;background:var(--mw-brand,#0b7a5f)}
 /* Criterion scores: a muted diverging heatmap — brick for weak, amber and sand in the middle, green for strong — in the table and the comparison. No rings. */
-.cit-m td.cit-rc{padding:6px 3px}
+.cit-m td.cit-rc{padding:6px}
 .cit-m .cit-score-trigger{display:block;width:100%;min-height:0}
 .cit-m .cit-score{display:flex;width:100%;max-width:46px;height:30px;margin:0 auto;padding:0;border-radius:7px;font-size:13px;font-weight:600;align-items:center;justify-content:center;outline:none;transition:box-shadow .12s}
+/* One block size in equal columns (owner, 2026-10-30: «чому кнопки різного розміру»; CIT-49). */
+.cit-m td.cit-rc>.cit-score-trigger>.cit-score{width:56px;max-width:none;min-width:0;margin:0 auto}
 .cit-m .cit-score-trigger:hover .cit-score{text-decoration:none;box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--mw-brand,#0b7a5f)}
 .citizenship .cit-score.cit-s1{background:#f6d6cf;color:#8c2b17}
 .citizenship .cit-score.cit-s2{background:#f8dfd2;color:#8f3816}
@@ -275,32 +264,14 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 /* ===== One toolbar, inline filters, pages instead of tabs (owner, 2026-10-22). ===== */
 .cit-tool{display:inline-flex;align-items:center;height:34px;box-sizing:border-box;padding:0 12px;border:1px solid var(--mw-hair-2,#d3d9d6);border-radius:8px;background:var(--mw-surface,#fff);color:var(--mw-ink-2,#4a5855);font-size:13px;white-space:nowrap}
 .cit-tool:hover{border-color:#b9c3bf;color:var(--mw-ink,#111a18)}
-.cit-tool[aria-expanded=true]{border-color:#b9c3bf;color:var(--mw-ink,#111a18);background:#f7f9f8}
-.cit-tool-on{color:var(--mw-brand-ink,#086a52);font-weight:550}
 .cit-bar{gap:10px}.cit-bar .cit-grow+.cit-tool{margin-right:2px}
-.cit-filters{margin:-2px 0 14px;padding:14px 16px;border:1px solid #e3e8e6;border-radius:12px;background:#f9fbfa;display:grid;gap:14px}
-.cit-filters-flags{display:flex;flex-wrap:wrap;gap:8px 22px}
-.cit-filters-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px 14px}
-.cit-filters .cit-model-label{gap:4px}
-.cit-filters .cit-model-label select{height:34px;padding:0 8px;font-size:13px}
-.cit-filters>.cit-link{justify-self:start;font-size:13px}
 .cit-nm{display:flex;align-items:center;white-space:nowrap}
 .cit-m .cit-cty .cit-info{display:inline-flex;width:auto;min-width:0;min-height:0;padding:0 0 0 5px}
-.cit-m.cit-gated .cit-col-name{width:156px}
-.cit-gate-mark{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;font-size:11px;font-weight:700;line-height:1}
-.cit-gate-mark.cit-gate-pass{background:#d7eee2;color:var(--mw-brand-ink,#086a52)}
-.cit-gate-mark.cit-gate-unknown{background:#faedcb;color:#7a540a}
-.cit-gate-mark.cit-gate-fail{background:#f6d6cf;color:#8c2b17}
 .cit-page .cit-hero{margin:0 0 18px}
 .cit-page .cit-page-top .cit-chk{margin-left:auto}
 .cit-model>.cit-model-bar{padding:12px 0 0}
 .cit-model>.cit-sec:first-of-type{margin-top:18px}
 @media(max-width:700px){
- .cit-bar .cit-grow{display:none}
- .cit-bar input[type=search]{flex:1 1 100%}
- .cit-bar select,.cit-bar .cit-tool,.cit-bar .cit-btn{flex:1 1 40%;min-width:0;justify-content:center}
- .cit-filters-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- .cit-m.cit-gated tr.cit-grp th:first-child,.cit-m.cit-gated td:first-child{width:134px}
 }
 /* Narrower table (owner, 2026-10-23): columns at their content width, no stretching; toolbar and table centred as one block. */
 .cit-home{width:fit-content;max-width:100%;margin-inline:auto}
@@ -311,10 +282,13 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 .cit-m .cit-col-r-health{width:69px}.cit-m .cit-col-r-invest{width:66px}.cit-m .cit-col-r-sea{width:60px}
 .cit-m thead th.cit-rh{padding-inline:3px}
 .cit-m .cit-col-years{width:50px}.cit-m .cit-col-dual{width:80px}.cit-m .cit-col-lang{width:74px}.cit-m .cit-col-free{width:128px}
-.cit-m .cit-col-pit{width:72px}.cit-m .cit-col-self{width:96px}.cit-m :is(.cit-col-etf,.cit-col-crypto){width:88px}.cit-m .cit-col-en{width:106px}
+.cit-m .cit-col-pit{width:72px}.cit-m .cit-col-self{width:96px}.cit-m :is(.cit-col-etf,.cit-col-crypto){width:88px}
 .cit-m td.cit-tax-self{font-size:12px}.cit-m td.cit-tax-self>.cit-score-trigger{text-align:left;color:var(--mw-ink,#111a18)}
 .cit-m td:not(.cit-rc){padding-inline:6px}
 .cit-m td:first-child{padding-left:12px}
 
 /* CIT-40: new criteria retain the existing content-width table geometry. */
 .cit-m .cit-col-r-tax{width:66px}.cit-m .cit-col-r-culture{width:72px}
+.cit-m .cit-col-r-english{width:80px}.cit-m .cit-col-r-mobility{width:84px}
+/* CIT-49: every rating column the same width, so blocks and the gaps between them are equal. */
+.cit-m :is([class*=cit-col-r-],.cit-col-power){width:72px}

@@ -1,6 +1,6 @@
 // Waves live on the overview (owner, 2026-09-27); a legacy /waves link opens it.
 const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash',accounts:'/accounts',citizenship:'/citizenship'};
-const citizenshipCodes=new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE GB US'.split(' '));
+const citizenshipCodes=new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE GB US CH NO CA AU NZ'.split(' '));
 const citizenshipSorts=['name','years','dual','lang','free','pit','en','total','power'];
 /** CIT-16–19 state. `view=country` is a country page; legacy CIT-07 `tab` links open it too. */
 export function normalizeCitizenshipState(value={}) {
@@ -11,7 +11,7 @@ export function normalizeCitizenshipState(value={}) {
  const compare=codes(input.compare),country=citizenshipCodes.has(input.country)?input.country:'';
  // A legacy model «Вимоги» link opens the overview filter panel: requirements are filters now (owner, 2026-10-22).
  const legacy=input.view==='model'&&input.modelPart==='requirements',requested=legacy?'overview':one('view',['overview','compare','country','model'],'overview'),view=requested==='country'&&!country?'overview':requested;
- const sort=typeof input.sort==='string'&&(citizenshipSorts.includes(input.sort)||/^r-[a-z][a-z0-9-]{0,23}$/u.test(input.sort))?input.sort:'';
+ const sort=input.sort==='en'?'r-english':typeof input.sort==='string'&&(citizenshipSorts.includes(input.sort)||/^r-[a-z][a-z0-9-]{0,23}$/u.test(input.sort))?input.sort:'';
  const open=Array.isArray(input.open)?[...new Set(input.open.filter(id=>typeof id==='string'&&/^[a-zA-Z.-]{1,40}$/u.test(id)))].slice(0,40):[];
  const bounded=(key,max,fallback=0)=>input[key]!==null&&input[key]!==''&&Number.isInteger(Number(input[key]))&&Number(input[key])>=0&&Number(input[key])<=max?Number(input[key]):fallback;
  // Volatile memory only: these fields are deliberately absent from navigationUrl.

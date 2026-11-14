@@ -2,6 +2,7 @@ import type {CitizenshipCatalog,CountryResearch,ResearchFact,ResearchSource,Rout
 import {legalSeeds} from './legal.js';
 import {taxSeeds} from './tax.js';
 import {lifeSeeds} from './life.js';
+import {mobilityResearch} from './mobility.js';
 import taxSources from './tax-sources.json';
 import migrationSources from './migration-sources.json';
 import routeSources from './route-sources.json';
@@ -16,11 +17,12 @@ import {countrySummary} from './summary.js';
 import {referenceCountry} from './reference.js';
 import {familyBenefits} from './family.js';
 import {citySafety,integrationResearch,placeResearch} from './place.js';
+import {additionalCountries} from './additional-countries.js';
 
 const checkedAt='2026-10-11';
 const sources:ResearchSource[]=[];
 function source(title:string,url:string,kind:ResearchSource['kind']='official',checked=checkedAt):string {
- const found=sources.find(s=>s.url===url);if(found)return found.id;
+ const found=sources.find(s=>s.url===url);if(found){if(checked>found.checkedAt)found.checkedAt=checked;return found.id;}
  const id=`cit-${sources.length+1}`;
  sources.push({id,title,url,kind,checkedAt:checked,publisher:new URL(url).hostname.replace(/^www\./u,'')});return id;
 }
@@ -112,7 +114,7 @@ const drafts:(Omit<CountryResearch,'summary'|'family'|'life'>&{life:Omit<Country
    health:fact((hs.note??`${hs.life===null?'':`OECD Health at a Glance 2025: очікувана тривалість життя ${hs.life} року (рік спостереження див. джерело); `}${hs.unmet===null?'Порівнянне значення unmet needs у цій серії не наведене. ':`незадоволена потреба в допомозі ${hs.unmet}% (OECD середнє 3.4%). `}`)+life.health,[hRef]),
    education:fact(life.education,euCountry?[education,...livingRefs]:[l.code==='US'?usEducation:ukEducation],'current',true),english:fact(life.english,life.english.startsWith('EF ')?[english]:livingRefs,'current',!life.english.startsWith('EF ')),
    safety:euCountry?fact(`Вбивства/100тис., 2024: ${(safety as Record<string,number>)[l.code]}.`,[crime]):l.code==='GB'?fact('Англія та Уельс, рік до березня 2024: 9.5 вбивства на мільйон (0.95 на 100 тис.). Це не окремий індекс Лондона/Манчестера; район і нічний маршрут потребують власної перевірки.',[source('ONS — homicide, year ending March 2024','https://www.ons.gov.uk/peoplepopulationandcommunity/crimeandjustice/articles/homicideinenglandandwales/yearendingmarch2024','statistics')]):fact('FBI: у 2024 оцінена кількість murder/non-negligent manslaughter знизилася на 14.9% проти 2023. Національне поліпшення не гарантує безпеки конкретного району; перевіряти міський police dashboard перед орендою.',[source('FBI — reported crime 2024','https://www.fbi.gov/news/press-releases/fbi-releases-2024-reported-crimes-in-the-nation-statistics','statistics')]),
-   mobility:fact(life.mobility,livingRefs,'current',true),career:fact(life.career,euCountry?[ict,...livingRefs]:livingRefs,'current',true),
+   mobility:mobilityResearch(l.code,fact(life.mobility,livingRefs,'current',true),source),career:fact(life.career,euCountry?[ict,...livingRefs]:livingRefs,'current',true),
    economy:fact(euCountry?`PPS 2025 / ЄС=100: ${life.gdp}.`:'Поза рядом Eurostat EU=100; для порівняння офера потрібні місцеві ціни, податки та immigration eligibility.',euCountry?[gdp]:livingRefs,'current',!euCountry),
   },
  };
@@ -134,14 +136,15 @@ const countries:CountryResearch[]=drafts.map(c=>{
  const base={...c,life,family:familyBenefits({...c,life},source)};
  return {...base,summary:countrySummary(base,source,'2026-10-12')};
 });
+countries.push(...additionalCountries(source));
 const reference=referenceCountry(source,'2026-10-12');
-export const citizenshipCatalog:CitizenshipCatalog={version:'2026-10-23.1',checkedAt:'2026-10-23',countries,sources,reference,
+export const citizenshipCatalog:CitizenshipCatalog={version:'2026-11-14.2',checkedAt:'2026-11-14',countries,sources,reference,
  conclusions:[
   {title:'Англомовний паспортний маршрут',text:'Оцінка: Ірландія — перший кандидат за поєднанням англійської, подвійного громадянства й 5 зараховуваних років. Вхід через реальний qualifying offer; житло та ETF tax — головні компроміси.',countries:['IE','GB']},
   {title:'Континентальна кар’єра',text:'Оцінка: Нідерланди сильні для міжнародного найму, але відмова від попереднього громадянства — принциповий бар’єр. Німеччина, Бельгія та Люксембург заслуговують порівняння, якщо готовий вчити місцеву мову.',countries:['NL','DE','BE','LU']},
   {title:'Низькі податки і паспорт — різні оптимізації',text:'Оцінка: кіпрські режими варто моделювати під конкретну діяльність. Хорватський nomad може бути тимчасовою базою, але його перерви та residence clock погано замінюють довгостроковий settlement route. США мають сенс за сильного immigration case та офера.',countries:['CY','HR','US']},
  ],shared:[
-  {title:'Українське громадянство — обидві сторони',fact:fact('З 16.01.2026 закон визнає визначені випадки множинного громадянства. Офіційний перелік КМУ №589 з актуалізацією №826 охоплює всі 29 країн цього каталогу. Це не скасовує вимогу країни натуралізації вийти з українського громадянства. Україна у відносинах із такою особою визнає її громадянином України; конкретний спосіб набуття й оформлення виходу перевіряються до заяви.',[ua,uaList,uaCurrent])},
+  {title:'Українське громадянство — обидві сторони',fact:fact('З 16.01.2026 закон визнає визначені випадки множинного громадянства. Офіційний перелік КМУ №589 з актуалізацією №826 охоплює початкові 29 країн каталогу (ЄС, Британія, США). Для п’яти доданих країн український бік перевіряється окремо. Це не скасовує вимогу країни натуралізації вийти з українського громадянства. Україна у відносинах із такою особою визнає її громадянином України; конкретний спосіб набуття й оформлення виходу перевіряються до заяви.',[ua,uaList,uaCurrent])},
   {title:'Чинні правила ≠ пропозиції',countries:['GB'],fact:fact('Британська консультація earned settlement пропонує базовий 10-річний строк. Вона не підміняє чинний 5-річний Skilled Worker ILR у каталозі; застосування майбутніх змін і перехідні правила не гарантовані.',[ukProposal],'proposal')},
   {title:'Ухвалено на майбутнє — Washington',countries:['US'],fact:fact('З 01.01.2028 Washington запроваджує 9.9% income tax понад $1m annual adjusted gross income за правилами нового закону. Це окремо від чинного capital gains tax і не застосовано як ставка зарплати 2026.',[wa],'future')},
   {title:'Ухвалено на майбутнє — Фінляндія',countries:['FI'],fact:fact('Новий citizenship test / вимога знання суспільства застосовуватиметься до заяв із 01.03.2027, після набрання законом чинності 01.01.2027. Передбачені альтернативні освітні докази та винятки; це окремо від чинної мовної вимоги.',[source('Migri — citizenship test law 2027','https://migri.fi/en/-/finland-to-introduce-citizenship-test-as-changes-to-citizenship-act-take-effect-on-1-january-2027?languageId=fi_FI')],'future')},

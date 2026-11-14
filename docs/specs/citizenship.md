@@ -12,10 +12,98 @@ pension amounts and sickness/disability eligibility remain explicitly unconfirme
 ## Outcome
 
 One private, read-only «Громадянство» chapter compares all 27 EU member states,
-the United Kingdom and the United States for a Ukrainian professional considering
+the United Kingdom, United States, Switzerland, Norway, Canada, Australia and
+New Zealand for a Ukrainian professional considering
 durable residence and naturalisation. Prioritise a viable entry route and stable
 status, then retention of Ukrainian nationality, taxes, career and everyday life.
 The former monthly-investment target is explicitly out of scope.
+
+## 2026-11-14: five additional destinations (CIT-50)
+
+Owner approved the proposed 29 → 34 expansion («роби»). Add CH, NO, CA, AU and
+NZ to the same offline catalog, overview, country pages and legacy comparison.
+Iceland remains deferred. Preserve CIT-49's compact default view and existing
+private ratings, weights, financial scenario and data boundaries.
+
+- Each new record has country-specific migration/settlement/citizenship clocks,
+  host and Ukrainian nationality treatment, tax bases and contribution caveats,
+  family benefits and a named city: Zurich, Oslo, Toronto, Sydney or Auckland.
+  Facts carry dated official evidence; editorial city assessments are labelled.
+  Unknown rents, processing estimates, costs and personal eligibility stay unknown.
+- All five have `eu:false`. No EU LTR, EU tuition, EU statistics, UK/US fallback
+  rules or blanket Ukrainian country-list assertion may leak into them.
+- Canadian presence credit requires PR and includes bounded half-credit before
+  PR; NZ's five-year clock starts with resident status. Neither number certifies
+  a deadline from first arrival. Swiss permit C is a separate condition; Norway's
+  income-based shorter clock is conditional; Australia's final PR year and
+  absence limits remain explicit. Mark conditional clocks in table/details.
+- Accept existing complete 29-country private advice unchanged. New destinations
+  may be absent from that file; render unknown scores and exclude incomplete
+  rows from total ranking, without zero scores, copying another country's scores
+  or redistributing criterion weights. If an additional row is authored, all its
+  criteria/components must validate. Personal all-in tax models for the five
+  new jurisdictions remain unknown until separately verified; show researched
+  public tax facts in their existing disclosures, never an invented percentage.
+- No runtime external request, new endpoint, database/schema change, ledger read
+  or private-advice rewrite. All existing country codes and URLs remain valid.
+
+Acceptance: 34 unique destinations, exactly 27 EU flags; all new facts and summary
+sources resolve with their actual research date; no misapplied EU/UK/US defaults;
+old advice validates and remains visible, malformed new rows fail closed; all
+five country/compare URLs survive Reload/Back. Test clock markers and gates,
+unknown rent/tax/ratings, and all 34 rows with old advice. Run focused checks,
+`pnpm verify`, diff review, authorized stage deployment, asset/API/browser readback
+at desktop/mobile sizes and container restart recovery. No Git commit or push.
+
+### Owner correction: populated comparison, not empty destinations (CIT-51)
+
+The owner rejected the unscored five-country delivery on 2026-11-14. The earlier
+decision to defer all scores and personal tax models did not satisfy the request.
+CIT-51 supersedes that deferral: complete CH/NO/CA/AU/NZ in the existing comparison.
+
+- Research the thirteen existing dimensions and populate all five private score
+  rows using the current editorial anchors, weights and component formulae.
+  Keep every original country score/profile/scenario unchanged. Explain each new
+  score; do not present editorial scores as measured statistics or legal approval.
+- Add deterministic 2026 national/selected-city sole-trader models, using the
+  existing private annual-income scenario without new ledger reads. Include PIT
+  and applicable mandatory social/medical costs; publish jurisdiction, fiscal
+  period, FX snapshot, deductions, coverage assumptions and any supported range.
+  Standardized single-adult modelling is comparative, not a personal tax return.
+  Do not substitute a top marginal rate or a copied country model for effective
+  deductions. Keep the existing tax-score formula and all old model outputs.
+- Use Zurich, Oslo, Toronto/Ontario, Sydney and Auckland as explicit city anchors.
+  Fill the public headline PIT facts where verified; retain factual exceptions
+  and local conditions in disclosures. Individual entry approval is never inferred.
+- Update private advice only through an owner-only, verified non-empty backup,
+  atomic replacement, schema validation and readback. Prove all original profile,
+  weights, scores, notes and monetary scenario fields remain unchanged. No public
+  financial data, API transmission, DB mutation, migration, Git commit or push.
+
+Acceptance: all 65 criterion cells, all five totals/ranks and five FOP cells are
+populated on the real private stage with explanations and source evidence.
+Independent synthetic cases test each tax band, deductions/contributions and
+relevant caps/thresholds; previous 29 model results remain unchanged. Verify
+component means/weights, private-file preservation, data-flow boundaries, the
+actual default table and each disclosure at desktop/mobile sizes, full checks,
+immutable source/image equality and restart recovery. Row count alone, hidden
+blank cards or a passing transport test are insufficient completion evidence.
+
+CIT-51 implemented model bounds (reviewed 2026-11-14): calendar 2026 for Zurich,
+Oslo and Ontario; fiscal 2026/27 for Sydney/Auckland. All use the existing common
+ECB 2026-10-12 observation. Zurich includes SVA contributions and an explicitly
+modelled regional adult OKP premium; no church/wealth tax or optional pillar2/3a.
+Ontario includes both CPP parts, applicable deductions/credits, surtax and Health
+Premium. Sydney assumes Medicare eligibility and no private hospital policy,
+includes MLS and LITO, and stops below AUD 40k until the new low-income Medicare
+thresholds are verified. Auckland assumes ongoing full-time computer consultancy
+CU 78340 with steady deductible ACC expense, statutory earning bounds and GST
+registration at its threshold. Household relief, actual medical use, investment
+income, relocation fees and individual permission are outside these sole-trader
+models. Correct only the private tax-basis catalog-count text 29→34; all existing
+numeric weights, ratings, profile facts, notes and monetary inputs are preserved.
+Country cards format component means to one decimal, retaining raw precision for
+calculation; passport/career explanations include their public evidence.
 
 ## 2026-10-22: decision model (CIT-32–36)
 
@@ -633,3 +721,78 @@ country/comparison details. FOP is 96px, ETF/crypto 88px at the unscaled desktop
 table. Personal FOP ranges must fit without clipping. Verify actual cell geometry
 and visible text, not just the stylesheet, and retain all-country calculations
 in the deployed image. No tax-rule changes.
+
+## 2026-10-24: language, mobility and balanced priorities (CIT-45–47)
+
+- **CIT-45 — English.** Show everyday English as a 1–10 rating criterion,
+  with a sortable numeric cell and the existing fact/source in its disclosure.
+  Remove the rightmost textual English column from the overview. Preserve full
+  prose on country/comparison pages; legacy `sort=en` resolves to `r-english`.
+  Native 10, official 9, very high 8, high 7, work-only 5 are editorial anchors
+  derived from the dated catalog categories, not a population measurement or a
+  language requirement for naturalisation. Unknown evidence stays unknown.
+- **CIT-46 — Mobility.** Rate travel from the selected city to continental
+  Europe: 70% practical overland access, 30% alternative travel connections.
+  Dependence on flights/ferries lowers the first component; a large airport
+  cannot erase it. UK tunnel access is better than an unconnected island;
+  Copenhagen's fixed links are not treated as island isolation. Opatija's road
+  access is assessed separately from its smaller rail/air choice. Existing and
+  dated public evidence stays behind the score. Future infrastructure, live fares,
+  timetables and personal border permissions are not assumed.
+- **CIT-47 — Balanced formula.** Use an explicit 100% allocation: tax 25%;
+  family services 30% (pension/social protection 12%, health 10%, education 8%);
+  passport 10%; career 8%; investments 5%; English 5%; mobility 5%; climate 4%;
+  safety 4%; city scale 2%; culture 2%. No extra parent family score is added.
+  Work tax excludes investments; English covers everyday communication, education
+  covers access/quality/cost, and mobility covers intercity/international travel
+  rather than awarding city size twice. Existing scores are not tuned to promote
+  a preferred country. Keep absolute 1–10 anchors, full precision until display,
+  hard eligibility gates and ±20% weights/±1 score sensitivity.
+
+Acceptance: thirteen complete criteria for all 29 countries; exact 100% weights,
+family subtotal 30%, no duplicate overview English column; correct English and
+mobility sorts, native click/keyboard disclosures, country/comparison consistency,
+bounded influence and stress tests including island/fixed-link cases. Verify the
+actual desktop/mobile geometry, deployed assets, advice readback and restart.
+Private scenario/ledger remain unchanged; no new financial access or transmission.
+
+## 2026-10-24: even overview gutters (CIT-48)
+
+Keep content-sized columns, but give every rating cell the same 6px horizontal
+inset. Heatmap blocks fill that available width, producing a consistent 12px
+gap between adjacent criteria instead of gaps determined by a fixed block cap.
+Reserve enough width for English/mobility headings to stay inside their cells.
+Keep compact tax columns, scores, sorting and disclosures unchanged. Verify
+actual block gaps and heading bounds at 1818/1440/390px, then stage/restart
+readback; no financial data or model changes.
+
+## 2026-10-30: equal score blocks, no filters or compare entry (CIT-49)
+
+Owner, on the overview table: «чому кнопки різного розміру вирівняй і також
+прибери зверху фільтра і кнопки порівняння». Presentation only; no criterion,
+weight, score, fact or tax change. Supersedes the block rule of CIT-48 and the
+toolbar, filter panel and picks of CIT-37.
+
+- Score blocks were different sizes because CIT-48 stretched them to columns
+  sized by their headings. Every rating column now has one width (72px) and
+  every block one size (56px wide, centred), so gaps stay equal too.
+  «Мобільність» may wrap at a soft hyphen so it stays inside its column.
+- The toolbar above the table holds only «Налаштування рейтингу». Search,
+  region, «Фільтри» with its requirements panel, and «Порівняти» are removed.
+  Rows lose the compare checkbox and always show their rank.
+- The table always lists every country. Filter or requirement values in an old
+  link are ignored on every page: they hide nothing and fail no gate, because
+  no control is left to clear them.
+- The comparison page stays reachable only by an old `view=compare` link.
+- Verify one block size and equal rating columns, headings inside their cells
+  and no card overflow at 1818/1440/390px, an old filtered link, then
+  stage/restart readback.
+
+## 2026-11-14: remove the overview settings entry (CIT-52)
+
+Remove the standalone «Налаштування рейтингу» button and its empty toolbar from
+the overview. The table starts directly in its existing card; add no replacement
+control or explanatory block. Keep the rating-method disclosure, populated rows,
+weights and calculations. Existing model/comparison links still open; their Back
+action focuses the country-sort header instead of the removed button. Verify the
+existing renderer/navigation checks and actual desktop/mobile stage after restart.

@@ -80,8 +80,8 @@ These are logical contracts, not a request for new database tables. Current work
 
 ### CIT — Citizenship and relocation research
 
-[Citizenship research](specs/citizenship.md) defines CIT-01–42: the authorized
-29-country public research catalog and protected read-only chapter with a
+[Citizenship research](specs/citizenship.md) defines CIT-01–52: the authorized
+34-country public research catalog and protected read-only chapter with a
 short-value matrix, country pages, comparison preserving full conditions, source
 status and restorable navigation, plus private local ratings and separate entry
 conditions (CIT-15–23, MW-053). Tax bases and contributions remain explicit. It is
@@ -101,6 +101,18 @@ self-employment estimate for all 29 countries with explicit assumptions and
 percentage-only cells (details on hover/click), and the broader climate
 criterion. This is a bounded private-scenario exception to financial independence;
 page reads still do not query the ledger.
+CIT-45–47 adds numeric everyday-English and mobility factors, removes the
+rightmost textual English column, and rebalances thirteen criteria to 100% with
+25% tax and a non-duplicated 30% family-services subtotal. Mobility distinguishes
+island dependence from fixed-link access; criteria and sensitivity remain explicit.
+CIT-48 gives the overview heatmap equal gutters while retaining content-sized
+columns and compact tax cells.
+CIT-49 preserves the compact all-country table. CIT-50 adds Switzerland, Norway,
+Canada, Australia and New Zealand with national clocks and sourced profiles;
+existing private advice remains valid. Owner correction CIT-51 completes the
+five added countries' thirteen scores and national/city effective tax models,
+preserving all previous ratings, weights, financial inputs and privacy boundaries.
+CIT-52 removes the standalone rating-settings button and toolbar from the overview.
 
 ### ING — Acquire and normalize evidence
 
@@ -244,7 +256,7 @@ The [HTTP adapter](../src/server/workspace/http.ts) is a private website transpo
 | Method / path | Contract |
 | --- | --- |
 | `GET /healthz` | Serving status and release identifier. Not evidence of complete data coverage or browser acceptance. |
-| `GET /api/citizenship` | Session-protected, versioned public research catalog for 29 countries; offline, no financial-store access or writes. |
+| `GET /api/citizenship` | Session-protected, versioned public research catalog for 34 countries; offline, no financial-store access or writes. |
 | `GET /api/citizenship/advice` | Session-protected private recommendations from the ignored local advice file (host command `citizenshipAdviceRead` on the stage); `{advice:null}` when absent or invalid. |
 | `GET /api/workspace` | Current revision, report/statement coverage, calendar, overlay, effective rows, collection totals/link audit, cash context, CSRF token and source-current indicator. |
 | `GET /api/period?period=…` | Period summary/comparison, revision, capital at cutoff and separately labelled current capital; cached informational `marketRates` and refresh availability. Accepted periods include `all`, `last12`, `YYYY`, `YYYY-MM`, `YYYY-MM..YYYY-MM`. |
