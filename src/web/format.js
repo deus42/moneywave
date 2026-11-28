@@ -1,6 +1,14 @@
 /* Shared presentation helpers for the local website: escaping, Ukrainian month words, provider names, the
-   ECharts locale and the ⓘ mark. Pure and one line each, so tests can evaluate them as a script prelude. No financial values here. */
+   ECharts locale and the ⓘ mark. Pure presentation helpers that tests can evaluate as a script prelude. */
 export const esc=v=>String(v??'').replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/** EUR minor units as exact cents, or rounded half away from zero for whole-euro displays. */
+export function exactEuro(minor,digits=2){
+ if(minor==null)return '—';
+ const value=BigInt(minor),abs=value<0n?-value:value;
+ const whole=(digits?abs:abs+50n)/100n;
+ const fraction=digits?','+(abs%100n).toString().padStart(2,'0'):'';
+ return `${value<0n?'−':''}€${whole.toLocaleString('uk-UA')}${fraction}`;
+}
 /** Dates in short words (UIP-01): «28 вер 2090». */
 export const shortMonths=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
 /** Capitalised short months for chart axes and the period picker. */

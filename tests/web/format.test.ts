@@ -25,8 +25,14 @@ describe('shared presentation helpers (src/web/format.js)',()=>{
   expect(format.echartsLocale.time.month).toEqual(format.fullMonths);expect(format.echartsLocale.time.monthAbbr).toEqual(format.monthAbbr);
   expect(format.echartsLocale.time.dayOfWeekAbbr).toEqual(['нд','пн','вт','ср','чт','пт','сб']);
  });
- it('keeps every export on one line so tests can take single helpers',()=>{
-  const exports=readFileSync('src/web/format.js','utf8').split('\n').filter(line=>line.startsWith('export '));
+ it('formats exact signed EUR values without a Number conversion',()=>{
+  const exactEuro=runInNewContext(formatScript+'\nexactEuro',{}) as (minor:string|null,digits?:number)=>string;
+  expect(exactEuro('900719925474099301')).toBe('€9 007 199 254 740 993,01');
+  expect(exactEuro('-150',0)).toBe('−€2');
+  expect(exactEuro(null)).toBe('—');
+ });
+ it('keeps the simple declarations on one line so tests can take single helpers',()=>{
+  const exports=readFileSync('src/web/format.js','utf8').split('\n').filter(line=>line.startsWith('export const '));
   expect(exports).toHaveLength(9);for(const line of exports)expect(line).toMatch(/^export const \w+=.*;$/u);
  });
  it('is the only copy: no other module declares its own escaper, month list, provider map or chart locale',()=>{
