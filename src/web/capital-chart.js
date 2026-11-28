@@ -10,6 +10,13 @@ export const capitalComponents=[
 ];
 export const capitalNetWorth={field:'knownMinor',label:'Капітал',tone:'net-worth',count:'valuedCount'};
 export const capitalInvestmentTotal={field:'knownMinor',label:'Усього',tone:'net-worth',count:'valuedCount'};
+/** Капітал change over the selected period (UIP-12): the exact BigInt difference between the last and the first valued point.
+    It includes deposits, withdrawals and revaluation, so it is never shown as a return. Null with fewer than two valued points. */
+export function capitalPeriodDelta(points){
+ const valued=(points??[]).filter(p=>p.valuedCount>0&&p.knownMinor!=null);
+ if(valued.length<2)return null;
+ return {diffMinor:(BigInt(valued.at(-1).knownMinor)-BigInt(valued[0].knownMinor)).toString(),from:valued[0].asOf};
+}
 export const capitalInvestments=[...capitalComponents,capitalInvestmentTotal];
 // Investments only: the same external flows (for cash, the same stored euros) in the S&P 500 (CSPX), one dashed twin per
 // evidenced source scope in its component's colour (IPF-11). One chip shows or hides all; a twin also follows its component's chip.

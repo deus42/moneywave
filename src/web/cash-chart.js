@@ -14,6 +14,15 @@ export function cashAmount(minor,currency,{digits=2,signed=false}={}){
  return `${value<0n?'−':signed&&value>0n?'+':''}${text} ${signs[currency]??currency}`;
 }
 
+/** Monthly run-rate of the regular cash expenses active on `today` (UIP-12): started on or before it and not ended before its
+    month. Regular cash expenses are EUR only (CSH-02); an active one in another currency has no exact EUR sum, so the total is
+    then unknown (null), as it is without any active one. */
+export function cashRunRate(recurring,today){
+ const month=String(today).slice(0,7),active=(recurring??[]).filter(r=>r.startDate<=today&&(!r.endMonth||r.endMonth>=month));
+ if(!active.length||active.some(r=>r.currency!=='EUR'))return null;
+ return active.reduce((sum,r)=>sum+BigInt(r.amountMinor),0n).toString();
+}
+
 /** Flow parts in drawing order: up from zero, then down from zero. */
 export const cashFlowParts=[
  {key:'in',label:'З рахунків',color:'#3d8fb8'},{key:'unrecordedIn',label:'Без запису',color:'#9fd3c0'},

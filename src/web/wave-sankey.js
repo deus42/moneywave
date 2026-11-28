@@ -542,7 +542,8 @@ export function renderSpendingFlow(model){
  return `<section class="wv-flow wv-spending${empty?' is-empty':''}" data-spending-flow aria-labelledby="wave-title-spending"><div class="wv-flow-head"><h3 id="wave-title-spending" class="wv-flow-title">Витрати за категоріями</h3>${figures}</div><div class="wv-canvas"><div class="wv-keys" role="group" aria-label="Джерела й категорії витрат">${keys}</div><div class="wv-stage"><div class="wave-sankey spending-sankey" role="img" aria-label="Витрати за категоріями: з яких банків і готівки на які категорії. Клік відкриває операції."></div></div><p class="wave-chart-empty"${empty?'':' hidden'}>За цей період витрат немає.</p></div><section class="wv-detail" data-spend-part="detail" aria-live="polite" hidden></section></section>`;
 }
 const spendSelection=(model,selection)=>selection?model.links.filter(l=>selection.kind==='link'?l.key===selection.id:selection.kind==='source'?l.source===selection.id:selection.kind==='category'&&l.category===selection.id):[];
-/** Details of a ribbon, source or category: count and total, then its operations newest first; each opens the standard operation detail. */
+/** Details of a ribbon, source or category: count and total, then its operations newest first; each opens the standard operation detail.
+    `categoryKey` names the one category a category or ribbon selection covers, for the jump to Операції. */
 export function renderSpendingDetail(model,selection,{limit=50}={}){
  const links=spendSelection(model,selection);if(!links.length)return null;
  const sources=new Map(model.sources.map(s=>[s.id,s])),categories=new Map(model.categories.map(c=>[c.id,c]));
@@ -555,7 +556,9 @@ export function renderSpendingDetail(model,selection,{limit=50}={}){
  const folded=id=>model.folded?.get(id)?.label;
  const tag=r=>selection.kind==='source'?categories.get(r.group)?.label??folded(r.group)??'':selection.kind==='category'?(selection.id==='__more'?folded(r.group)??'':sourceLabel(r.provider)):'';
  const line=r=>`<button type="button" class="wv-spend-op" data-row="${esc(r.id)}"><time>${day(r.date)}</time><span>${esc(r.description||'Без опису')}${tag(r)?`<em>${esc(tag(r))}</em>`:''}</span><b data-private${r.eur<0?' class="green"':''}>${euroCents(r.eur)}</b></button>`;
- return {title,html:`<p class="wv-spend-total">${spendCount(rows.length)} · <b data-private>${euroCents(total)}</b>${returned>0n?` · повернення <b data-private class="green">${euroCents(-returned)}</b>`:''}</p><div class="wv-spend-ops">${rows.slice(0,limit).map(line).join('')}</div>${rows.length>limit?`<button type="button" class="chip wv-spend-more" data-spend-more>Ще · ${rows.length-limit}</button>`:''}`};
+ // UIP-12: one concrete category (a category or a ribbon into it) also opens Операції filtered by it; «Ще N» and a source span many.
+ const category=selection.kind==='category'?selection.id:selection.kind==='link'?first.category:null,categoryKey=category&&category!=='__more'?category:null;
+ return {title,categoryKey,html:`<p class="wv-spend-total">${spendCount(rows.length)} · <b data-private>${euroCents(total)}</b>${returned>0n?` · повернення <b data-private class="green">${euroCents(-returned)}</b>`:''}</p><div class="wv-spend-ops">${rows.slice(0,limit).map(line).join('')}</div>${rows.length>limit?`<button type="button" class="chip wv-spend-more" data-spend-more>Ще · ${rows.length-limit}</button>`:''}`};
 }
 let spendMemory={key:'',selection:null,limit:50,drawn:false};
 /** Draws the spending Sankey; a click lights its ribbons and opens the details. The selection survives the card's redraws for the same period and revision. */
@@ -577,7 +580,7 @@ export function mountSpendingSankey(model){
  const show=({reveal=false}={})=>{
   const detail=renderSpendingDetail(model,spendMemory.selection,{limit:spendMemory.limit});
   if(!detail){panel.hidden=true;panel.innerHTML='';return;}
-  panel.innerHTML=`<div class="wv-detail-head"><h4 tabindex="-1">${esc(detail.title)}</h4><button type="button" class="wv-close" data-spend-close aria-label="Закрити деталі">✕</button></div>${detail.html}`;panel.hidden=false;
+  panel.innerHTML=`<div class="wv-detail-head"><h4 tabindex="-1">${esc(detail.title)}</h4>${detail.categoryKey?`<button type="button" class="link wv-spend-open" data-category="${esc(detail.categoryKey)}">В Операції →</button>`:''}<button type="button" class="wv-close" data-spend-close aria-label="Закрити деталі">✕</button></div>${detail.html}`;panel.hidden=false;
   if(reveal&&panel.getBoundingClientRect().top>window.innerHeight-96)panel.scrollIntoView({block:'nearest',behavior:still()?'auto':'smooth'});
  };
  // Choosing the same ribbon, source or category again closes its details.
