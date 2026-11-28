@@ -1,4 +1,4 @@
-# MoneyWave Pro — calm, professional presentation (UIP-01–09)
+# MoneyWave Pro — calm, professional presentation (UIP-01–12)
 
 Owner-approved on 2026-10-06 («роби, 1–3 так») after the professional-UI analysis and the clickable mockup on invented data. The owner chose «Капітал» for Net Worth, «Гроші» for the bank-and-cash total, and clean operation names with the bank text kept in the record panel. This pass supersedes the decorative parts of [UIN-01 and UIN-02](ui-next.md) and amends UIN-04–07, the OVR-01/OVR-05 presentation, the header pill of UX-02 and the token reference of UX-05.
 
@@ -310,3 +310,97 @@ Site audit, wave 4 (2026-11-28), under the owner's minimal-design rule of 2026-1
 **Boundaries:** presentation only. No calculation, API, schema, stored value or financial mutation changes; diagrams, details, privacy and figures are unchanged.
 
 **Acceptance:** synthetic tests for the overview order and grid CSS, the holdings grid, the removed accounts chart, one rendered and mounted diagram per tab, disposal on switch, the grouped tabs with remembered bank and direction, the Investments jump buttons and the absent tile strip; a synthetic headless check at 1440 and 390 px (no overflow, one Waves diagram in the page, no console error).
+
+## UIP-10 — Frontend modules and one design-token layer
+
+Road to 10/10, Wave A (2026-11-28), under the owner's minimal-design rule of 2026-11-17. Maintainability and visual craft only; every surface, word and figure stays as it is.
+
+**Modules (native ES modules, no bundler, served under the strict CSP):**
+- `src/web/dom-patch.js` — `graftKeeping(container, fresh, keep)`, `fillScreen(screen, html, selector)` and `keepSearchFocus(field, selector, caret)`. A re-render keeps a focused field matching `selector` (`#search`, `#collection-search`) as the same live element, so typing, the caret and an IME composition survive while the markup around it is replaced; otherwise the screen is replaced whole.
+- `src/web/modal.js` — the centered record-modal shell (`openModalShell`, `closeModalShell`, `syncModalInert`, `lockPageScroll`, `bindModalBackdrop`) and the shared ⓘ popover runtime (`bindInfoPopovers` with its `showTip` / `hideTip` / `positionTip`, `tipPosition`). The UIP-08 behaviour is unchanged: an inert page that keeps its layout and scroll gutter, `role="dialog"` with `aria-modal`, backdrop close through the guarded close, Escape closing the popover before a modal or picker, one viewport-clamped popover.
+- `src/web/period-picker.js` — `titlePeriod`, `periodNeighbours`, `periodCalendarHtml`, `renderPeriodToolbar`, `previewRange`, `openPeriodPopover`, `closePeriodPopover`, `shiftMonthKey`, `monthCount`, `monthRange` and `periodIcon`. Each receives the state it reads (period, calendar months, selected range, today, `validPeriod`, the range anchor), so the picker renders and is tested without the rest of the site.
+- `app.js` keeps the state, navigation and side effects and calls these modules; it holds no copy of them. Every frontend module and stylesheet is served by the workspace server and checked by the stage acceptance; a test fails when one is missing from either list.
+
+**Stylesheets:**
+- Declarations in `style.css` that a later rule with the identical selector always overrides (same or unconditional context, same property or its shorthand, equal or higher importance) are removed, including the first green-paper palette. Removal is verified as neutral: computed styles of every element and pseudo-element match before and after on every chapter at 1440 and 390 px, on screen, in print, with a record modal and with the period picker open. Rules that existing tests assert stay.
+- Near-duplicate literal colours in `style.css` use the theme tokens: secondary text `--mw-ink-3`, hairlines `--mw-hair`, quiet surfaces `--mw-surface-2`, brand tints `--mw-brand-soft` and dark brand `--mw-brand-ink`.
+- `theme.css` defines one scale in `:root`: `--mw-space-1…6` (4, 8, 12, 16, 24, 32 px), `--mw-ctl-h` 36 px, `--mw-field-h` 38 px, `--mw-r-modal` 16 px, `--mw-fs-label` 12 px, `--mw-fs-meta` 12.5 px, `--mw-fs-body` 14 px, `--mw-fs-title` 20 px, `--mw-focus-halo` (3 px brand at 14 %) and `--mw-shadow-toast`.
+
+**Shared details on that scale (all chapters):**
+- Record modal: 24 px padding (16 px on phones, plus the safe area), a hairline under the heading row, a 20 px title, borderless 36 px panel buttons, a 0.18 s fade-and-rise entrance (none with reduced motion) and a backdrop fade; the sticky actions follow the padding.
+- Forms: field labels 12 px, medium weight, `--mw-ink-2`; single-line inputs and selects directly inside a field are at least 38 px high; text fields, selects and searches show a brand border with the soft focus halo instead of an offset outline; primary, secondary and destructive actions keep an 8 × 12 px gap.
+- Tables (`table.data`): header cells 12 px, medium weight, `--mw-ink-3`, no capitals; hairline dividers in `--mw-hair`; a `--mw-surface-2` row hover; numeric columns stay right-aligned with tabular figures.
+- Rows, cards and switches: clickable rows and trip cards ease their hover background or hairline; segmented switches ease their state change; the toast is a pill (22 px radius) with a soft shadow and a light-brand «Скасувати» underlined on hover and focus.
+- Nothing is added: no prose, panels, gradients, glass, extra cards or figures; the citizenship matrix keeps its column geometry (CIT-49, CIT-52, CIT-53).
+
+**Boundaries:** presentation and code structure only. No calculation, API, schema, stored value, import or financial mutation changes.
+
+**Acceptance:** direct unit tests for `dom-patch.js`, `modal.js` and `period-picker.js`; the existing record-modal, ⓘ, search-graft and period tests run against the modules; an asset-registration test for the server and stage lists; `pnpm verify`; a synthetic headless check of Огляд, Інвестиції, Бюджет, Операції, Готівка, Виписки and Громадянство at 1440 and 390 px (new modules load, no console or page error, no horizontal overflow, the equal-height overview row, a centered modal opening and closing, the period picker opening and selecting a range, ⓘ popovers inside the viewport, the desktop «Громадянство» tab and the five-column phone bar).
+
+## UIP-11 — Power tools without visible clutter: inline category, bulk edit and quick search
+
+Road to 10/10, Wave B (2026-11-28), under the owner's minimal-design rule of 2026-11-17 and the 2026-10-07 UI restraint rule. Status: implemented 2026-11-28 (synthetic tests and a synthetic headless check; not yet on the private stage).
+
+**At rest nothing new shows.** The default views keep their content; the only visible addition is one magnifier icon in the header tools. No helper text, hint row, summary or explanation accompanies any of the tools below.
+
+**Inline category on Операції (`src/web/inline-category.js`):**
+- A click on the category (`.tx-cat`) of a bank expense opens a small list beside that button instead of the record modal. Eligible: a row the report holds, operation type `expense`, not a split parent or part, not recorded cash and not linked to a trip (a trip-linked row shows the trip's category, so it keeps the modal with its trip field).
+- The list: a search field («Категорія…», focused) and the categories, each with its identity dot; the row's current category is marked. Typing filters by every word, names that start with the query first. ArrowDown/ArrowUp move the highlight (wrapping), Enter chooses, Escape, Tab or a press outside closes without saving; focus returns to the category button unless the press lands on another control.
+- Geometry: under the button and aligned to its left edge, above it when there is no room, always inside the viewport; it follows the page on scroll and on a phone keyboard resize and closes when its button scrolls away. Position is set through the style object (no inline `style` attribute, strict CSP).
+- Choosing a different category saves at once with the single-row `row` change: the stored name, note, exclusion and operation type are sent unchanged and no trip field is sent, so the trip link stays. The page keeps its scroll, the list, budget and summary refresh, focus returns to the row's category and the toast reads «Збережено · Скасувати». The row's main area, every other row type and the filtered category view (no category column) open the record modal as before.
+
+**Bulk edit on Операції:**
+- Every list row the report holds that is not a split or recorded cash has a checkbox (`.tx-select`, «Обрати: <name>») lying over its icon. It is invisible until the row is hovered (pointer screens only) or focused, or until something is chosen; then the checkboxes replace the icons. On touch screens a tap on a row's icon chooses it. A chosen row has the brand tint.
+- While at least one operation is chosen, a compact bar (`role="region"`, «Масові дії») floats at the bottom centre, above the phone tab bar: «Обрано N», a category choice («Категорія…»), a trip choice («Поїздка…», trips and events newest first, then «Прибрати з поїздки») and «×» (`data-action="clearTxSelection"`, «Скасувати вибір»). It holds nothing else. The page gains bottom room so the last rows stay reachable; the toast rises above the bar.
+- A category or trip choice submits one `bulkRow` change at once for every chosen operation (up to 200; a 201st is refused with a short notice). Success clears the choice, keeps the scroll and shows «Оновлено N операцій · Скасувати»; one undo restores every row. A rejected edit changes nothing and keeps the choice.
+- The choice is forgotten on a chapter or period change, by «×» and by Escape (when no modal or list is open); opening a record keeps it.
+
+**Atomic `bulkRow` change (server):** `{action:'bulkRow', revision, ids (1–200, unique, no prototype keys), category?, tripId? (null unlinks), excluded?}` with at least one of the three. Each id runs the exact single-row rules on one working copy (category with linked reimbursements following the purchase, trip linking with its locks and eligibility, exclusion with a consistent operation type) while every field not named keeps its stored value; the first `ROW_NOT_FOUND`, `COLLECTION_NOT_FOUND`, `PAYMENT_LINK_LOCKED`, `LINK_INELIGIBLE` or `CASH_FX_REQUIRES_DEBIT` aborts the whole edit before anything is stored. The store commits it as one revision with one history entry («Масова правка операцій»), so the existing undo reverts it whole.
+
+**Quick search (`src/web/command-palette.js`):**
+- On phones (≤700 px) the five header icons are 30 px wide side by side (28 px from 380 px) and the period trigger is tighter, so the period label keeps its words from 360 px beside the brand mark.
+- ⌘K or Ctrl+K anywhere (also on a Cyrillic layout), or the header magnifier («Швидкий пошук (⌘K)»), opens a centered dialog (`role="dialog"`, `aria-modal`, backdrop, inert page, Escape or the shortcut closes, focus returns to the opener). Over a form with unsaved edits the shortcut does nothing.
+- It searches the page state already loaded and makes no request: Розділи (Огляд, Інвестиції, Бюджет, Поїздки, Покупки, Операції, Готівка, Виписки, Громадянство); Дії (+ Витрата готівкою, + Щомісячна витрата, Оновити залишок готівки, + Поїздка, + Покупка, Оновити курси та індекси, Приховати/Показати суми, Історія правок, Скасувати останню правку); Категорії (to Операції filtered by the category); Поїздки й покупки (to their page); Операції from two typed characters (top 8 by clean name, bank text, provider and date; clean name, date, account and the amount marked `data-private`; opens the record); Країни when the citizenship catalog is loaded (to the country page).
+- Before typing only Розділи and Дії show. Every typed word must match; a name that starts with the query ranks first, then a name word that starts with it. ArrowDown/ArrowUp cycle the highlight through `aria-activedescendant`, Enter runs it; a miss shows «Нічого не знайдено».
+
+**Boundaries:** presentation plus one new mutation action that composes the existing single-row rules. No calculation, schema, migration, import, external request or new dependency; strict CSP and native ES modules served by the workspace server and checked by the stage acceptance.
+
+**Acceptance:** server tests for `bulkRow` (category, trip link and unlink, linked reimbursements, exclusion types, atomic rollback on one invalid row, one revision and one undo, the 200 / duplicate / prototype bounds); unit tests for the inline list (eligibility, filtering, keyboard, geometry, the preserved fields), the quick search (grouping, ranking, limits, private amounts, keyboard, shortcut, no requests) and the bulk bar (absent at rest, shown on selection, submission, clearing); `pnpm verify`; a synthetic headless check at 1440 and 390 px ([AC-36](../specification.md)).
+
+## UIP-12 — Financial clarity without clutter: action inbox, period change, monthly chart, cash run-rate and Waves drill-down
+
+Road to 10/10, Wave C (2026-11-28), under the owner's minimal-design rule of 2026-11-17 and the 2026-10-07 UI restraint rule. Status: implemented 2026-11-28 (synthetic tests and a synthetic headless check; not yet on the private stage).
+
+**At rest nothing new shows when nothing needs attention.** Each addition below is one quiet element where its figure belongs; no helper text, summary block, banner or explanation accompanies it.
+
+**Action inbox (`src/web/action-inbox.js`):**
+- `buildActionInbox({reportStale, reviewRowsCount, missingCashBalances, purchaseReviewCount, unmatchedRetailerCount})` returns only deterministic items, in this order, each with `id`, `kind`, `title`, `count` (null where a count says nothing), `meta` and the navigation patch it opens:
+  1. `reportStale === true` (the RRF-07 state route): «Звіт потребує перерахунку» → Виписки.
+  2. Operations without an assignment in the selected period (the Операції filter «Без призначення», same predicate): «Операції без призначення» with the count → Операції filtered to them.
+  3. Each wallet whose last ended month has no balance (the exact Готівка list, CSH-05): «Залишок готівки за <місяць>», with the currency when several wallets are behind → Готівка with the balance form for that wallet and month.
+  4. Purchases whose link needs reconciling in the selected period (the Покупки filter «Потребує звірки») plus Amazon payments without a linked purchase: one item «Покупки потребують звірки» with the combined count and its split («N покупок · M оплат без покупки») → Покупки filtered to «Потребує звірки», or the full list when only payments remain. Without the purchase link audit nothing is counted (every purchase would otherwise read «потребує звірки»).
+- Counts are non-negative integers; anything else is no item. The counts come from the loaded page state; the inbox makes no request.
+- The header holds one button (`#action-inbox`, `type="button"`) that is `hidden` with no item, so it takes no pixel; with items it shows a small amber count badge and is named «Потребує уваги · N» (N = number of items). It is hidden on Громадянство with the period, privacy and history controls. A click opens a centered modal «Потребує уваги» (the record-modal shell, on every chapter) with one flat list of jump buttons; a jump closes it and opens the place. With no item left the modal says only «Нічого не потребує уваги.» While items exist, «Потребує уваги · N» leads the quick search actions (UIP-11).
+- Phones: the inbox icon is 30 px wide (28 px from 380 px); with it visible at ≤380 px all six header icons are 26 px, so the period label keeps its words at 360 px.
+
+**Капітал period change (Огляд):** beside the hero amount, the exact BigInt difference between the last and first valued capital history points of the selected period (`capitalPeriodDelta` in `capital-chart.js`), signed («+€12 450,00», «−€3 200,00», «€0,00») in muted brand green, red or ink and marked `data-private`, followed by «з <дата>» and an ⓘ «Зміна капіталу за період з урахуванням рухів і переоцінки». It includes deposits, withdrawals and revaluation, so no percentage return is shown (investments-dashboard rule). It is absent with fewer than two valued points and while the history loads.
+
+**«За місяцями» chart (`src/web/monthly-chart.js`):**
+- `monthlySeries(months, spending)` gives per month, oldest first, exact BigInt strings: income (null for manual-only months), spending with taxes and fees (spending as in the table; taxes and fees only when income is known; an unestimated FX difference counts as zero, as in the table), the unspent remainder and its share of income in tenths of a percent rounded half away from zero. The share exists only when the month is not manual-only and its income is positive; otherwise it is null — never a division by zero, NaN, Infinity or an invented 0 %.
+- With at least two months the page shows above the table one ECharts chart: grouped bars Дохід (green) and Витрати й податки (coral) on the amount axis, and the dashed line «Не витрачено, % доходу» on a quiet right percentage axis with gaps where the share is null; a small legend names the three series. The tooltip shows the month's figures; the chart is focusable and ArrowLeft/ArrowRight/Home/End step through months with an `aria-live` announcement of the same figures; Escape hides the tooltip.
+- Hidden amounts hide the bars and the line and print **** on both axes, in the tooltip and in the announcement; the page redraws when the privacy control changes.
+- The table's «Не витрачено» cell gains the share as a subline where it exists. The chart, its observers and listeners are disposed when the page closes or another detail opens.
+
+**Cash run-rate (Готівка):** beside the «Щомісяця» heading of «Витрати готівкою», the exact BigInt monthly sum of the regular cash expenses active today (started on or before today and not ended before this month), «€N / міс.» marked `data-private`. Regular cash expenses are EUR only (CSH-02); an active one in another currency or no active one shows no figure. Ended items stay listed for their period but are not counted.
+
+**Waves → Операції:** in the spending Sankey's details, a selected concrete category or a ribbon into one adds «В Операції →» (`type="button"`, `data-category`) beside ✕; it opens Операції filtered by that category in the selected period through the existing category jump. «Ще N» (folded categories) and a source span many categories and get no button.
+
+**Boundaries:** presentation only. No calculation of record, schema, API, stored value, import, external request, financial mutation or dependency changes; strict CSP (no inline `style` attributes) and native ES modules served by the workspace server and checked by the stage acceptance.
+
+**Acceptance:** unit tests for the inbox (empty state, each kind, combined counts, order, modal markup without `<details>` and with explicit button types), the monthly series and chart (exact sums, null shares, masking, structure), the capital change (exact, omitted with fewer than two points, private with its ⓘ), the cash run-rate (active total, ended and non-EUR cases) and the Waves jump (category and ribbon, none for «Ще N» or a source); `pnpm verify`; a synthetic headless check at 1440, 390 and 360 px ([AC-37](../specification.md)).
+
+## UIP-13 — Permanent synthetic browser verification
+
+Run `pnpm verify:ui` under Node 24. The gate starts the real loopback workspace server with a fixed synthetic report and ephemeral SQLCipher storage. Its Waves reader returns synthetic flows. It serves the normal local assets under the application CSP and blocks off-origin browser requests. It uses installed Chrome or Playwright Chromium and closes the browser, server and database before removing the temporary workspace.
+
+At 1440×900, 390×844 and 360×844, load all seven chapters and verify navigation, header fit, page and console health, horizontal fit, explicit button types and the absence of accordions. Exercise Overview layout, capital delta and privacy, lazy Waves tabs and category navigation, the monthly chart and disposal, Operations search and inline/bulk changes with Undo, quick search, Action Inbox visibility and jumps, Cash run-rate and editors, Investments component links and record overlay focus restoration. Check that browser mutations persist only in the synthetic database. The command reports named checks and exits nonzero on failure. See [AC-38](../specification.md).

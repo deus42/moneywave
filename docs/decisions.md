@@ -479,3 +479,28 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Authorization:** the 2026-11-28 site audit (wave 4) under the owner's minimal-design rule of 2026-11-17 (no repeated figures, the fewest elements that do the job).
 - **Decision:** [UIP-09](specs/ui-pro.md#uip-09--balanced-overview-and-one-mounted-wave). The overview puts Капітал and Дохід side by side at equal height, Рахунки across the row below with multi-column holdings, and Хвилі last; the accounts page drops its legacy line chart. The Waves card renders and mounts only the shown diagram behind five tabs (Витрати, Зарплата, Готівка, Банки, Крипто), Банки and Крипто with an inline second tab list and a remembered choice; a switch disposes the previous diagram. Інвестиції drop the tile strip that repeated the component figures; each component header scrolls to its card. This amends UIN-04, UIP-03 and the [investments dashboard](specs/investments-dashboard.md#simplification-2026-11-28).
 - **Boundary:** presentation only. No calculation, API, schema, stored value, import or financial mutation changes.
+
+## MW-061: Frontend modules and one design-token layer
+
+- **Authorization:** the 2026-11-28 «Road to 10/10» upgrade (Wave A) under the owner's minimal-design rule of 2026-11-17 and the 2026-10-07 UI restraint rule (nothing visible is added).
+- **Decision:** [UIP-10](specs/ui-pro.md#uip-10--frontend-modules-and-one-design-token-layer). The DOM patching, the record-modal shell with the ⓘ popover runtime and the period picker leave `app.js` for the native ES modules `dom-patch.js`, `modal.js` and `period-picker.js`, which receive their state and are unit-tested directly; every module is served and stage-checked. `style.css` drops the declarations that later identical selectors always override (verified neutral in computed styles) and uses theme tokens for near-duplicate colours; `theme.css` adds one spacing, control, type and focus scale and applies it to modals, forms, tables, rows, switches and the toast.
+- **Boundary:** presentation and code structure only. Strict CSP, no bundler and no new dependency; no calculation, API, schema, stored value, import or financial mutation changes.
+
+## MW-062: Inline category, atomic bulk edit and quick search
+
+- **Authorization:** the 2026-11-28 «Road to 10/10» upgrade (Wave B) under the owner's minimal-design rule of 2026-11-17 and the 2026-10-07 UI restraint rule (nothing visible is added at rest).
+- **Decision:** [UIP-11](specs/ui-pro.md#uip-11--power-tools-without-visible-clutter-inline-category-bulk-edit-and-quick-search). A bank expense's category changes from a small list beside it with the single-row change, keeping the stored name, note, type and trip link. Operations can be chosen through checkboxes hidden over their icons; a bottom bar appears only while something is chosen and submits a new `bulkRow` mutation that runs the existing `row` rules for up to 200 operations on one working copy, so any invalid row aborts everything and one history entry makes one undo revert it. ⌘K/Ctrl+K and one header icon open a centered quick search over the loaded state (chapters, actions, categories, trips and purchases, operations with private amounts, loaded countries) without requests.
+- **Boundary:** no calculation, schema, migration, import, external request or dependency change; the new action only composes validated single-row corrections, which stay auditable in the workspace history. Strict CSP and native ES modules; both new modules are served and stage-checked.
+
+## MW-063: Quiet action inbox and financial clarity figures
+
+- **Authorization:** the 2026-11-28 «Road to 10/10» upgrade (Wave C) under the owner's minimal-design rule of 2026-11-17 and the 2026-10-07 UI restraint rule (nothing visible is added when nothing needs attention).
+- **Decision:** [UIP-12](specs/ui-pro.md#uip-12--financial-clarity-without-clutter-action-inbox-period-change-monthly-chart-cash-run-rate-and-waves-drill-down). A header inbox icon exists only while deterministic facts need attention (stale report, operations without an assignment, missing month-end cash balances, purchases or Amazon payments to reconcile) and opens a centered list of jumps; it also leads the quick search. Огляд shows the exact Капітал change over the period beside its amount (never a return), «За місяцями» adds an ECharts income/outflow chart with the unspent share where income is positive, Готівка shows the exact monthly run-rate of the active regular cash expenses, and a concrete category in the Waves spending details jumps to Операції.
+- **Boundary:** presentation only. Every figure is read from the loaded page state with exact BigInt arithmetic; missing values stay absent rather than zero. No calculation of record, API, schema, stored value, import, financial mutation, external request or dependency changes; both new modules are served and stage-checked.
+
+
+## MW-064: Permanent synthetic browser verification
+
+- **Date:** 2026-11-28
+- **Decision:** [UIP-13](specs/ui-pro.md#uip-13--permanent-synthetic-browser-verification). Run `pnpm verify:ui` as a separate acceptance gate for the seven chapters at desktop and narrow phone widths. Use the existing Playwright dependency, the real workspace server and a temporary synthetic SQLCipher database.
+- **Consequence:** Actual browser behavior, layout, privacy, CSP and write/undo flows have a repeatable local verification command. The gate requires installed Chrome or Playwright Chromium and exits nonzero on failure.
