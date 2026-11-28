@@ -10,8 +10,8 @@ async function run({from,to,revision=7,probe=7,investment=''}:{from:{page:string
  const calls:Calls={render:0,select:[],probes:0,enter:0,capital:0};
  const el={focus(){},getClientRects:()=>[1],removeAttribute(){},classList:{remove(){}}};
  const context:Record<string,unknown>={
-  navigationRender:0,generation:0,page:from.page,period:from.period,view:{},workspace:{revision},investmentPeriod:investment,activePanel:null,waveState:'ready',waveScroll:null,
-  recordModal:()=>false,clearDetail(){},render(){calls.render++;},async selectPeriod(p:string){calls.select.push(p);},enterScreen(){calls.enter++;},loadCapitalHistory(){calls.capital++;},
+  navigationRender:0,generation:0,page:from.page,period:from.period,view:{},workspace:{revision},investmentPeriod:investment,activePanel:null,palette:null,waveState:'ready',waveScroll:null,
+  recordModal:()=>false,clearDetail(){},resetPowerTools(){},render(){calls.render++;},async selectPeriod(p:string){calls.select.push(p);},enterScreen(){calls.enter++;},loadCapitalHistory(){calls.capital++;},
   async showActivePanel(){},recordTrigger:()=>null,renderNavigation(){},$:()=>el,document:{querySelector:()=>el},window:{scrollY:0,scrollTo(){}},
   async api(path:string){calls.probes++;expect(path).toBe('/api/revision');if(probe==='fail')throw new Error('offline');return {revision:probe};},
  };
@@ -47,8 +47,8 @@ it.each(['overview','budget','citizenship'].flatMap(destination=>['period','inve
   const el={focus(){},getClientRects:()=>[1],setAttribute:(key:string)=>attributes.add(key),removeAttribute:(key:string)=>attributes.delete(key),classList:{add:(key:string)=>classes.add(key),remove:(key:string)=>classes.delete(key)}};
   let resolve:(value:unknown)=>void=()=>{},reject:(error:Error)=>void=()=>{};
   const pending=new Promise((yes,no)=>{resolve=yes;reject=no;});
-  const context:Record<string,unknown>={navigationRender:0,generation:0,page:phase==='investment'?'investments':'overview',period:'last12',view:{marker:'SYNTHETIC loaded'},workspace:{revision:7},investmentPeriod:'last12|7',investmentData:{marker:'SYNTHETIC loaded investment'},capitalHistoryState:'ready',activePanel:null,waveState:'ready',waveScroll:null,
-   recordModal:()=>false,clearDetail(){},validPeriod:()=>true,enterScreen(){},renderNavigation(){},showActivePanel:async()=>{},recordTrigger:()=>null,$:()=>el,document:{querySelector:()=>el},window:{scrollY:0,scrollTo(){}},
+  const context:Record<string,unknown>={navigationRender:0,generation:0,page:phase==='investment'?'investments':'overview',period:'last12',view:{marker:'SYNTHETIC loaded'},workspace:{revision:7},investmentPeriod:'last12|7',investmentData:{marker:'SYNTHETIC loaded investment'},capitalHistoryState:'ready',activePanel:null,palette:null,waveState:'ready',waveScroll:null,
+   recordModal:()=>false,clearDetail(){},resetPowerTools(){},validPeriod:()=>true,enterScreen(){},renderNavigation(){},showActivePanel:async()=>{},recordTrigger:()=>null,$:()=>el,document:{querySelector:()=>el},window:{scrollY:0,scrollTo(){}},
    normalizeCitizenshipState:(state:unknown)=>state,loadCitizenship:async()=>{},failure:(error:unknown)=>errors.push(error),
    api:(path:string)=>path.startsWith('/api/period?')?(phase==='period'?pending:Promise.resolve({revision:7,comparison:{}})):path.startsWith('/api/investments?')?pending:Promise.resolve({revision:7}),
    render:()=>renders.push({page:context.page,period:context.period,view:context.view}),

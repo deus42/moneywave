@@ -96,19 +96,21 @@ describe('one cash chart: inflation, the same euros in the S&P 500 and the proje
 
 describe('investment dashboard mount (UIP-09)',()=>{
  it('fills only the capital period change, draws no sparklines and scrolls a component header to its card',()=>{
-  const inits:unknown[]=[],handlers:Array<()=>void>=[],scrolled:unknown[]=[];
+  const inits:unknown[]=[],handlers:Array<()=>void>=[],scrolled:unknown[]=[],focused:unknown[]=[];
   const change={dataset:{investChange:'knownMinor'},hidden:true,innerHTML:'',title:''};
   const jump={dataset:{investJump:'invest-broker-title'},addEventListener:(_type:string,handler:()=>void)=>{handlers.push(handler);}};
   const root={querySelectorAll:(selector:string)=>selector==='[data-invest-change]'?[change]:selector==='[data-invest-jump]'?[jump]:[],querySelector:()=>null};
   const Observer=class{observe(){}disconnect(){}};
+  const target={tabIndex:0,focus:(options:unknown)=>focused.push(options),scrollIntoView:(options:unknown)=>{scrolled.push(options);}};
   const context={window:{echarts:{init:(...args:unknown[])=>{inits.push(args);return {};}},ResizeObserver:Observer,MutationObserver:Observer,matchMedia:()=>({matches:false})},
-   document:{body:{classList:{contains:()=>false}},getElementById:(id:string)=>id==='invest-broker-title'?{closest:()=>({scrollIntoView:(options:unknown)=>{scrolled.push(options);}})}:null}};
+   document:{body:{classList:{contains:()=>false}},getElementById:(id:string)=>id==='invest-broker-title'?target:null}};
   const mount=runInNewContext(src+'\nmountInvestmentAnalytics',context) as (...args:unknown[])=>void;
   const history=[{asOf:'2090-01-31',valuedCount:1,knownMinor:'10000'},{asOf:'2090-02-28',valuedCount:1,knownMinor:'12500'}];
   mount(root,{broker:null,comparisons:null},history,{range:{from:'2090-01-01',to:'2090-02-28'},money,date});
   expect(change.hidden).toBe(false);expect(change.innerHTML).toContain('+€25');expect(change.innerHTML).toContain('з 2090-01-31');
   expect(inits).toHaveLength(0);
   expect(handlers).toHaveLength(1);handlers[0]!();expect(scrolled).toEqual([{behavior:'smooth',block:'start'}]);
+  expect(target.tabIndex).toBe(-1);expect(focused).toEqual([{preventScroll:true}]);
   expect(src).not.toMatch(/invest-spark|investSpark|hexAlpha/u);
  });
 });

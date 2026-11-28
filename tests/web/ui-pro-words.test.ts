@@ -1,11 +1,11 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
-import {formatDeclarations} from './support/web-script';
+import {formatDeclarations,webExports} from './support/web-script';
 
 // UIP-01 (owner, 2026-10-06): one word per concept, no negative definitions, explanations in ⓘ tooltips, dates in words.
 const source=readFileSync('src/web/app.js','utf8'),privacy=readFileSync('src/web/privacy.js','utf8'),theme=readFileSync('src/web/theme.css','utf8');
-const charts=readFileSync('src/web/capital-chart.js','utf8'),analytics=readFileSync('src/web/investment-analytics.js','utf8'),html=readFileSync('src/web/index.html','utf8');
+const modal=readFileSync('src/web/modal.js','utf8'),charts=readFileSync('src/web/capital-chart.js','utf8'),analytics=readFileSync('src/web/investment-analytics.js','utf8'),html=readFileSync('src/web/index.html','utf8');
 const slice=(from:string,to:string)=>source.slice(source.indexOf(from),source.indexOf(to));
 const declarations=formatDeclarations('esc','shortMonths','infoIcon','infoTip')+'\n'+['date','dateRange'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name} =`))).join('\n');
 const helpers=runInNewContext(declarations+'\n({date,dateRange,infoTip})',{}) as {date:(v?:string|null)=>string;dateRange:(from:string,to:string)=>string;infoTip:(text:string)=>string};
@@ -44,15 +44,17 @@ describe('UIP-01 words',()=>{
   expect(source).toContain('${tip?`${infoIcon}<span class="mw-sr">. ${esc(tip)}</span>`:\'\'}');
  });
  it('opens ⓘ on click or tap and keeps the popover inside the viewport (UIP-08)',()=>{
-  const position=runInNewContext(source.slice(source.indexOf('function tipPosition('),source.indexOf('/** One shared popover'))+'\ntipPosition',{}) as (a:object,s:object,v:object)=>{left:number;top:number;below:boolean};
+  const {tipPosition:position}=webExports<{tipPosition:(a:object,s:object,v:object)=>{left:number;top:number;below:boolean}}>('modal.js',['tipPosition']);
   const size={width:200,height:40},viewport={width:390,height:800};
   // Near the left edge it shifts right, near the right edge it shifts left, at the top it flips below.
   expect(position({left:2,width:14,top:300,bottom:314},size,viewport)).toEqual({left:8,top:252,below:false});
   expect(position({left:380,width:14,top:300,bottom:314},size,viewport)).toEqual({left:182,top:252,below:false});
   expect(position({left:180,width:14,top:10,bottom:24},size,viewport)).toEqual({left:87,top:32,below:true});
-  const mount=source.slice(source.indexOf('function mountInfoTips('),source.indexOf('mountInfoTips();'));
-  expect(mount).toContain("document.addEventListener('click',event=>{const tip=event.target.closest?.('.mw-tip[data-tip]');");
-  expect(mount).toContain("pop.textContent=tip.dataset.tip??''");expect(mount).toContain("document.body.append(pop)");
+  // The site binds the one shared popover from modal.js (UIP-10) instead of loose globals in app.js.
+  expect(source).toContain('\nconst infoPopovers=bindInfoPopovers();\n');expect(source).not.toMatch(/function (?:mountInfoTips|tipPosition)\(/u);
+  const mount=modal.slice(modal.indexOf('export function bindInfoPopovers('));
+  expect(mount).toContain("doc.addEventListener('click',event=>{const tip=event.target.closest?.('.mw-tip[data-tip]');");
+  expect(mount).toContain("pop.textContent=tip.dataset.tip??''");expect(mount).toContain("doc.body.append(pop)");
  });
  it('masks amounts and shares in tooltips while amounts are hidden',()=>{
   expect(privacy).toContain("attributeFilter:['title','aria-label','data-tip']");

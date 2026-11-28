@@ -58,7 +58,7 @@ describe('save toast with «Скасувати» (UIP-08)',()=>{
  it('offers undo after every change except an undo, and closes only an open form',async()=>{
   const calls:unknown[]=[],close=vi.fn();
   const context:Record<string,unknown>={detailPage:{hidden:true,querySelectorAll:()=>[]},workspace:{revision:7},api:async()=>({}),reload:async()=>{},close,formError:vi.fn(),notice:(...args:unknown[])=>{calls.push(args);}};
-  runInNewContext(slice('async function mutate(change) {','function titlePeriod()')+';globalThis.mutate=mutate;',context);
+  runInNewContext(slice('async function mutate(change) {','const titlePeriod=()=>')+';globalThis.mutate=mutate;',context);
   const mutate=context.mutate as (change:object)=>Promise<void>;
   await mutate({action:'row'});await mutate({action:'undo'});
   expect(calls).toEqual([['Збережено',{undo:true}],['Збережено',{undo:false}]]);expect(close).not.toHaveBeenCalled();

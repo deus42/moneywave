@@ -1,6 +1,7 @@
 import {readFileSync,readdirSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it,vi} from 'vitest';
+import {webExports} from './support/web-script';
 
 // Site audit, wave 1 (2026-11-28): live functional and visual defects.
 const source=readFileSync('src/web/app.js','utf8');
@@ -66,9 +67,7 @@ describe('wave 1 live fixes',()=>{
  });
 
  it('keeps the search field being typed in while the rest of the screen is replaced',()=>{
-  const context:Record<string,unknown>={};
-  runInNewContext(slice('function graftKeeping(','function fillScreen(')+';globalThis.graftKeeping=graftKeeping;',context);
-  const graft=context.graftKeeping as (container:Node,fresh:Node,keep:Node)=>boolean;
+  const graft=webExports<{graftKeeping:(container:Node,fresh:Node,keep:Node)=>boolean}>('dom-patch.js',['graftKeeping']).graftKeeping;
   const field=el('INPUT',{id:'search',value:'ol','aria-label':'Пошук операцій'}),label=el('LABEL',{class:'tx-search'},[el('SVG'),field]);
   const toolbar=el('DIV',{class:'toolbar transaction-toolbar'},[label,el('SPAN',{class:'count'})]);
   const screen=el('DIV',{id:'screen'},[el('DIV',{class:'head'}),text(),toolbar,el('TABLE',{class:'old'})]);
@@ -88,17 +87,17 @@ describe('wave 1 live fixes',()=>{
  });
 
  it('renders the screen through the graft and refocuses only a replaced search field',()=>{
-  expect(source).toContain(' fillScreen({overview,investments:');
+  expect(source).toContain(" fillScreen($('#screen'),{overview,investments:");expect(source).toContain("[page](),'#search,#collection-search');");
+  expect(source).toContain("import {fillScreen,keepSearchFocus} from './dom-patch.js';");expect(source).not.toMatch(/function (?:graftKeeping|fillScreen|keepSearchFocus)\(/u);
   expect(source).not.toMatch(/\$\('#screen'\)\.innerHTML=\{overview/u);
   expect(source).not.toMatch(/\$\('#(?:collection-)?search'\)\.setSelectionRange/u);
   expect(source).toContain("render();keepSearchFocus(field,'#search',caret);navigation.remember();");
   expect(source).toContain("render();keepSearchFocus(field,'#collection-search',caret);navigation.remember();");
   const focus=vi.fn(),select=vi.fn(),replacement={focus,setSelectionRange:select},kept={isConnected:true};
-  const context:Record<string,unknown>={document:{activeElement:kept},$:()=>replacement};
-  runInNewContext(slice('function keepSearchFocus(','function render() {')+';globalThis.keepSearchFocus=keepSearchFocus;',context);
-  const keep=context.keepSearchFocus as (field:object,selector:string,caret:number)=>void;
-  keep(kept,'#search',2);expect(focus).not.toHaveBeenCalled();
-  keep({isConnected:false},'#search',2);expect(focus).toHaveBeenCalledTimes(1);expect(select).toHaveBeenCalledWith(2,2);
+  const root={activeElement:kept,querySelector:()=>replacement};
+  const keep=webExports<{keepSearchFocus:(field:object,selector:string,caret:number,root:object)=>void}>('dom-patch.js',['keepSearchFocus']).keepSearchFocus;
+  keep(kept,'#search',2,root);expect(focus).not.toHaveBeenCalled();
+  keep({isConnected:false},'#search',2,root);expect(focus).toHaveBeenCalledTimes(1);expect(select).toHaveBeenCalledWith(2,2);
  });
 
  it('restarts the notice timer so a quick second notice keeps its full time',()=>{
@@ -116,11 +115,13 @@ describe('wave 1 live fixes',()=>{
  it('rereads the workspace, period and capital history after a report recalculation (RRF-07)',async()=>{
   expect(source).toContain("onReportRefreshed:refreshAfterReport,onReportState:markReportState});");
   const run=async(periodRevision:number)=>{
-   const capital=vi.fn(),context:Record<string,unknown>={generation:3,period:'last12',workspace:{revision:1},view:{marker:'old'},previous:null,investmentPeriod:'last12|1',categoryInsightKey:'SYNTHETIC',waveKey:'last12|1',waveState:'ready',loadCapitalHistory:capital,probeReportRefresh:vi.fn(),
+   const capital=vi.fn(),inbox=vi.fn(()=>[context.workspace,context.view,context.previous]),context:Record<string,unknown>={syncInbox:inbox,reportRefreshRequest:0,generation:3,period:'last12',workspace:{revision:1},view:{marker:'old'},previous:null,investmentPeriod:'last12|1',categoryInsightKey:'SYNTHETIC',waveKey:'last12|1',waveState:'ready',loadCapitalHistory:capital,probeReportRefresh:vi.fn(),
     api:async(path:string)=>path==='/api/workspace'?{revision:2}:{revision:periodRevision,comparison:{marker:'comparison'},marker:path}};
    runInNewContext(slice('async function refreshAfterReport(){','// Capital history feeds')+';globalThis.refreshAfterReport=refreshAfterReport;',context);
    await (context.refreshAfterReport as ()=>Promise<void>)();
    expect(capital).toHaveBeenCalledTimes(1);
+   if(periodRevision===2)expect(inbox.mock.results.map(result=>result.value)).toEqual([[context.workspace,context.view,context.previous]]);
+   else expect(inbox).not.toHaveBeenCalled();
    expect([context.investmentPeriod,context.categoryInsightKey,context.waveKey,context.waveState]).toEqual(['','','','idle']);
    return context;
   };
@@ -129,6 +130,24 @@ describe('wave 1 live fixes',()=>{
   // A period read from another revision leaves the old workspace, so the next chapter switch probes and reads again.
   const raced=await run(3);
   expect(raced.workspace).toEqual({revision:1});expect(raced.view).toEqual({marker:'old'});
+ });
+
+ it('discards an older report reread even when both reads resolve within the same navigation',async()=>{
+  let finishOld:(value:unknown)=>void=()=>{};
+  let workspaceReads=0,periodReads=0;
+  const oldPeriod=new Promise(resolve=>{finishOld=resolve;});
+  const inbox=vi.fn();
+  const context={syncInbox:inbox,reportRefreshRequest:0,generation:3,period:'last12',workspace:{revision:1},view:{},previous:null,
+   investmentPeriod:'',categoryInsightKey:'',waveKey:'',waveState:'idle',loadCapitalHistory:vi.fn(),probeReportRefresh:vi.fn(),
+   api:async(path:string)=>path==='/api/workspace'?{revision:1+ ++workspaceReads}:++periodReads===1?oldPeriod:{revision:3,comparison:null}};
+  const refresh=runInNewContext(slice('async function refreshAfterReport(){','// Capital history feeds')+'\nrefreshAfterReport',context);
+  const first=refresh();
+  await vi.waitFor(()=>expect(periodReads).toBe(1));
+  await refresh();
+  finishOld({revision:2,comparison:null});
+  await first;
+  expect(context.workspace.revision).toBe(3);
+  expect(inbox).toHaveBeenCalledTimes(1);
  });
 
  it('prints the open page from Cmd+P without the removed print preview',()=>{

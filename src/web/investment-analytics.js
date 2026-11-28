@@ -44,7 +44,12 @@ function mountDashboard(root,data,history,{range,money,date}){
  const charts=[],redraw=[];
  const years=data.broker?.annualReturns??[],yearsHost=root.querySelector('[data-ibkr-years]');
  if(yearsHost&&years.length){const chart=window.echarts.init(yearsHost,null,{renderer:'canvas'});charts.push(chart);const draw=()=>chart.setOption(ibkrYearsOption(years,{masked:document.body.classList.contains('amounts-hidden')}),{notMerge:true});draw();redraw.push(draw);}
- for(const button of root.querySelectorAll('[data-invest-jump]'))button.addEventListener('click',()=>document.getElementById(button.dataset.investJump)?.closest('section')?.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}));
+ for(const button of root.querySelectorAll('[data-invest-jump]'))button.addEventListener('click',()=>{
+  const heading=document.getElementById(button.dataset.investJump);
+  if(!heading)return;
+  heading.tabIndex=-1;heading.focus({preventScroll:true});
+  heading.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+ });
  return {charts,redraw};
 }
 /** Period balances from the first valued cash balance, so the cash chart shares its range with the inflation estimate. */

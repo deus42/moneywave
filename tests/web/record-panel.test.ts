@@ -94,15 +94,17 @@ describe('record modal presentation (UIP-08, owner 2026-11-17)',()=>{
   expect(css).not.toMatch(/record-modal::before|border-radius:16px 16px 0 0|border-left:1px solid var\(--line\);background:#fff;z-index:60/u);
  });
  it('marks the page behind inert, labels the dialog and closes from the backdrop through the guarded close',()=>{
-  const sync=source.slice(source.indexOf('function syncModalInert('),source.indexOf('function goBack('));
-  expect(sync).toContain("[$('#market-ticker'),$('.app-header'),$('.masthead'),$('#screen'),$('#page-aside')])if(el)el.inert=modal");
-  expect(sync).toContain("detailPage.setAttribute('role','dialog');detailPage.setAttribute('aria-modal','true')");
-  expect(sync).toContain("$('#record-backdrop').addEventListener('click',()=>{if(recordModal()&&!detailPage.hidden)close();});");
+  const modal=readFileSync('src/web/modal.js','utf8'),sync=modal.slice(modal.indexOf('export function syncModalInert('),modal.indexOf('/** Shows `html`'));
+  expect(modal).toContain("export const MODAL_BACKGROUND=['#market-ticker','.app-header','.masthead','#screen','#page-aside'];");
+  expect(sync).toContain('for(const selector of MODAL_BACKGROUND){const el=doc.querySelector(selector);if(el)el.inert=modal;}');
+  expect(sync).toContain("dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true')");
+  expect(source).toContain("bindModalBackdrop($('#record-backdrop'),()=>{if(recordModal()&&!detailPage.hidden)close();});");
   expect(source).toContain("if(event.key==='Escape'&&recordModal()&&!detailPage.hidden)");
   // Scrolling locks under the modal; only a page that had a scrollbar keeps its gutter, so nothing behind reflows.
   expect(style).toContain('html:has(>body.has-record-modal){overflow:hidden}');
-  expect(source).toContain("function lockPageScroll(on){const root=document.documentElement;root.style.scrollbarGutter=on&&window.innerWidth>root.clientWidth?'stable':'';}");
-  expect(source).toContain(" lockPageScroll(side);detailPage.classList.toggle('record-modal',side);");
+  expect(modal).toContain("export function lockPageScroll(on,doc=document,win=window){const root=doc.documentElement;root.style.scrollbarGutter=on&&win.innerWidth>root.clientWidth?'stable':'';}");
+  expect(modal).toContain(" lockPageScroll(modal,doc,win);dialog.classList.toggle('record-modal',modal);");
+  expect(source).toContain(' openModalShell(detailPage,`<header class="detail-heading">');expect(source).toContain('function clearDetail(){disposeMonthlyChart();infoPopovers.hideTip();closeModalShell(detailPage);');
   // close() goes through navigation, whose dirty check asks before leaving an edited form.
   expect(source).toContain('dirty:()=>statementDraft()||!detailPage.hidden&&formBaseline!==formFingerprint(),confirm:requestLeave');
  });

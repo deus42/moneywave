@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {describe,expect,it} from 'vitest';
+import {webExports} from './support/web-script';
 
 // UIP-09 (2026-11-28): a balanced overview — Капітал and Дохід side by side, Рахунки across the row below, Хвилі last.
 const source=readFileSync('src/web/app.js','utf8'),theme=readFileSync('src/web/theme.css','utf8');
@@ -30,5 +31,31 @@ describe('overview landing layout (UIP-09)',()=>{
  it('keeps the Waves card free of stacked hidden diagrams',()=>{
   expect(theme).not.toMatch(/#overview-waves:not\(\[data-show=|visibility:hidden;pointer-events:none/u);
   expect(theme).toContain('.ov-wave-tabs{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;min-width:0;max-width:100%}');
+ });
+});
+
+// UIP-12 (MW-063): the Капітал change over the selected period, exact and never a return. Synthetic values only.
+describe('capital period change (UIP-12)',()=>{
+ type Point={asOf:string;knownMinor:string|null;valuedCount:number};
+ const {capitalPeriodDelta}=webExports<{capitalPeriodDelta:(points:Point[])=>{diffMinor:string;from:string}|null}>('capital-chart.js',['capitalPeriodDelta'],{Intl,BigInt});
+ const p=(asOf:string,knownMinor:string|null,valuedCount=1):Point=>({asOf,knownMinor,valuedCount});
+ it('subtracts the first valued point from the last one exactly',()=>{
+  expect(capitalPeriodDelta([p('2090-01-01','1000000'),p('2090-02-01','1200000'),p('2090-03-01','2245000')])).toEqual({diffMinor:'1245000',from:'2090-01-01'});
+  expect(capitalPeriodDelta([p('2090-01-01','500000'),p('2090-03-01','180000')])).toEqual({diffMinor:'-320000',from:'2090-01-01'});
+  expect(capitalPeriodDelta([p('2090-01-01','9007199254740993'),p('2090-03-01','9007199254740995')])!.diffMinor).toBe('2');
+  // Unvalued points are skipped at either end.
+  expect(capitalPeriodDelta([p('2089-12-31',null,0),p('2090-01-01','100',0),p('2090-01-02','300'),p('2090-02-01','700'),p('2090-02-02',null)])).toEqual({diffMinor:'400',from:'2090-01-02'});
+ });
+ it('is omitted with fewer than two valued points',()=>{
+  expect(capitalPeriodDelta([])).toBeNull();expect(capitalPeriodDelta([p('2090-01-01','100')])).toBeNull();
+  expect(capitalPeriodDelta([p('2090-01-01','100'),p('2090-02-01',null)])).toBeNull();
+ });
+ it('shows one private signed figure with its start date and an ⓘ beside the hero, only with history',()=>{
+  const overview=slice('function overview() {','/* Waves (owner, 2026-09-27)'),change=slice('function capitalChange(points){','\nfunction overview() {');
+  expect(overview).toContain('<div class="ov-capital-hero"><div class="capital-amount ov-hero-amount" data-private>${hero(total)}</div>${history?capitalChange(capitalTrendPoints(c)):\'\'}</div>');
+  expect(change).toContain('<span class="${tone}" data-private>${diff>0n?\'+\':\'\'}${exactEuro(change.diffMinor)}</span><span class="ov-capital-from">з ${date(change.from)}</span>${infoTip(capitalChangeTip)}');
+  expect(source).toContain("const capitalChangeTip='Зміна капіталу за період з урахуванням рухів і переоцінки';");
+  expect(change).not.toMatch(/%|percent/u);
+  expect(theme).toContain('.ov-capital-change .is-up{color:var(--mw-brand)}');expect(theme).toContain('.ov-capital-change .is-down{color:var(--mw-neg)}');
  });
 });

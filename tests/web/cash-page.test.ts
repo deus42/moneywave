@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
-import {formatDeclarations,webScript} from './support/web-script';
+import {formatScript,webScript} from './support/web-script';
 
 // CSH-05 (owner, 2026-10-05): Готівка — month-end balances as the truth, regular and one-off cash expenses outside the
 // budget, and each month's flow under the balance line. Synthetic values only.
@@ -95,7 +95,7 @@ describe('cash page',()=>{
  const declaration=(name:string)=>app.split('\n').find(line=>line.startsWith(`const ${name} =`)||line.startsWith(`const ${name}=`))!;
  const section=app.slice(app.indexOf('function cashMonth('),app.indexOf('function categoryKeys('));
  // The chart module keeps its own helpers; only the functions the page uses are shared with it.
- const code=`const {cashAmount,cashPoints,presentParts}=(()=>{${chartSource}\nreturn {cashAmount,cashPoints,presentParts};})();\n`+formatDeclarations('esc','shortMonths','fullMonths','infoIcon','infoTip')+'\n'+['euro','date','rowOperationType','recordedCash'].map(declaration).join('\n')+'\n'+section+'\ncash()';
+ const code=`const {cashAmount,cashPoints,presentParts,cashRunRate}=(()=>{${chartSource}\nreturn {cashAmount,cashPoints,presentParts,cashRunRate};})();\n`+formatScript+'\n'+['euro','date','rowOperationType','recordedCash'].map(declaration).join('\n')+'\n'+section+'\ncash()';
  type Position={type:string;accountId:string;currency:string;nativeMinor:string|null;reportMinor:string|null;precision:string;observedAt:string|null;status:string;manualEvidence?:{amountMinor:string|null;origin?:string}|null};
  const position=(currency:string,nativeMinor:string|null,reportMinor:string|null,extra:Partial<Position>={}):Position=>({type:'cash',accountId:`synthetic-${currency.toLowerCase()}`,currency,nativeMinor,reportMinor,precision:'month',observedAt:'2090-08',status:'known',manualEvidence:{amountMinor:nativeMinor},...extra});
  const expense=(n:number,date:string,currency='EUR')=>({id:`cash:synthetic-${n}`,date,eur:1000+n,nativeMinor:String(-(1000+n)*(currency==='EUR'?1:40)),currency,group:'SYNTHETIC група',description:n%2?`SYNTHETIC витрата ${n}`:'SYNTHETIC група',
@@ -108,7 +108,7 @@ describe('cash page',()=>{
   return plain(runInNewContext(code.replace("let cashCurrency='';",`let cashCurrency=${JSON.stringify(cashCurrency)};`),{Intl,BigInt,period:'2090',
    view:{currentCapital:{asOf,positions},range:{from:'2090-01-01',to:'2090-12-31'}},workspace:{cashHistory:history,state:{cashRecurring:recurring}},
    allRows:()=>rows,inPeriod:(value:string)=>value.startsWith('2090'),rowCategoryLabel:(r:{group:string})=>r.group,categoryName:(c:string)=>c,
-   rowTile:()=>'<span class="mw-cat tx-tile is-small" aria-hidden="true"></span>',heading:(title:string)=>`<h1>${title}</h1>`}) as string);
+   rowTile:()=>'<span class="mw-cat tx-tile is-small" aria-hidden="true"></span>',heading:(title:string)=>`<h1>${title}</h1>`,cashToday:()=>asOf}) as string);
  }
  it('shows current cash by currency with its month basis, parts for several currencies and no cumulative gap',()=>{
   const html=render();
@@ -157,9 +157,13 @@ describe('cash page',()=>{
   // CSH-07: recorded cash counts in the budget, so the card no longer says «поза бюджетом».
   expect(html).toContain('<h2 id="cash-spent-title">Витрати готівкою</h2></div>');expect(html).not.toContain('поза бюджетом');
   expect(html).toContain('<strong data-private><span class="ov-currency">€</span>150</strong>');
-  expect(html).toContain('<div class="cash-regular"><h3>Щомісяця</h3><button type="button" class="cash-regular-row" data-cash-recurring="synthetic-gym">');
+  // UIP-12: the regular expenses active today add up beside «Щомісяця»; the one that ended in 2089 does not count.
+  expect(html).toContain('<div class="cash-regular"><div class="cash-regular-head"><h3>Щомісяця</h3><strong data-private>€40,00 / міс.</strong></div><button type="button" class="cash-regular-row" data-cash-recurring="synthetic-gym">');
   expect(html).toContain('SYNTHETIC зал<small><span data-private>40,00 €</span> щомісяця з сер 2090</small></span><span class="cash-recent-value"><strong>€80,00</strong>');
   expect(html).not.toContain('synthetic-old');
+  // A regular expense listed for the period but ended before today adds no run-rate.
+  const ended=render({rows:[occurrence('2090-08')],recurring:[{...gym,endMonth:'2090-08'}]});
+  expect(ended).toContain('<div class="cash-regular"><div class="cash-regular-head"><h3>Щомісяця</h3></div><button type="button" class="cash-regular-row" data-cash-recurring="synthetic-gym">');expect(ended).not.toContain('/ міс.');
   expect([...html.matchAll(/class="cash-recent-row" data-row="cash:synthetic-(\d)"/gu)].map(m=>m[1])).toEqual(['7','6','5','4','3']);
   expect(html).toContain('<span class="cash-recent-date">7 вер</span>');
   expect(html).toContain('<strong>€10,07</strong><small data-private>402,80 ₴</small>');
@@ -201,5 +205,23 @@ describe('cash amount messages (QA, 2026-10-07)',()=>{
   // One-off and regular expenses need a positive amount; a balance may be zero (an empty wallet at month end).
   expect(app.split("if(!Number.isSafeInteger(amountMinor)||amountMinor>1e12)throw new Error('AMOUNT_INVALID');if(amountMinor<=0)throw new Error('AMOUNT_NOT_POSITIVE');")).toHaveLength(3);
   expect(app).toContain("const minor=toCents(text);if(!Number.isSafeInteger(minor)||minor<0||minor>1e12)throw new Error('AMOUNT_INVALID');");
+ });
+});
+
+// UIP-12 (MW-063): one quiet monthly run-rate of the regular cash expenses active today. Synthetic values only.
+describe('cash run-rate (UIP-12)',()=>{
+ const {cashRunRate}=runInNewContext(chartSource+'\n({cashRunRate})',{Intl,BigInt}) as {cashRunRate:(recurring:object[],today:string)=>string|null};
+ const item=(id:string,amountMinor:number,startDate:string,endMonth:string|null=null,currency='EUR')=>({id,accountId:'synthetic-eur',currency,amountMinor,category:'SYNTHETIC',description:'',startDate,endMonth});
+ it('adds the active regular expenses exactly and leaves out ended and future ones',()=>{
+  expect(cashRunRate([item('a',4000,'2090-08-03'),item('b',1999,'2090-01-01','2090-09'),item('ended',5000,'2089-01-01','2090-08'),item('future',7000,'2090-10-01')],'2090-09-28')).toBe('5999');
+  // Exact beyond the double range.
+  expect(cashRunRate([item('a',9007199254740991,'2090-01-01'),item('b',2,'2090-01-01')],'2090-09-28')).toBe('9007199254740993');
+  // A start later in the same month is not active yet; the last paid month still is.
+  expect(cashRunRate([item('a',100,'2090-09-29'),item('b',300,'2090-01-01','2090-09')],'2090-09-28')).toBe('300');
+ });
+ it('is unknown without an active expense or with an active one outside EUR',()=>{
+  expect(cashRunRate([],'2090-09-28')).toBeNull();
+  expect(cashRunRate([item('ended',5000,'2089-01-01','2090-08')],'2090-09-28')).toBeNull();
+  expect(cashRunRate([item('a',4000,'2090-08-03'),item('usd',100,'2090-01-01',null,'USD')],'2090-09-28')).toBeNull();
  });
 });

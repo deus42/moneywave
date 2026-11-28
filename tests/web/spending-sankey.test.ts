@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
 import {webScript} from './support/web-script';
@@ -16,7 +17,7 @@ interface Edge {source:string;target:string;value:number;key:string;lineStyle:{c
 interface Option {spendLayout:{width:number;height:number;narrow:boolean};tooltip:{formatter:(p:unknown)=>string};series:Array<{type:string;orient:string;layoutIterations:number;roam:boolean;draggable:boolean;left:number;right:number;data:Node[];links:Edge[]}>}
 const flow=(rows:unknown[],options:Record<string,unknown>={})=>invoke('spendingFlow(rows,options)',{rows,options}) as Model;
 const option=(model:Model,options:Record<string,unknown>={})=>invoke('spendingSankeyOption(model,options)',{model,options}) as Option;
-const detail=(model:Model,selection:unknown,options:Record<string,unknown>={})=>invoke('renderSpendingDetail(model,selection,options)',{model,selection,options}) as {title:string;html:string}|null;
+const detail=(model:Model,selection:unknown,options:Record<string,unknown>={})=>invoke('renderSpendingDetail(model,selection,options)',{model,selection,options}) as {title:string;html:string;categoryKey:string|null}|null;
 
 const names:Record<string,string>={'Кафе':'Кафе та ресторани'};
 const row=(id:string,provider:string,group:string,eur:number,date='2090-03-10',extra:Record<string,unknown>={})=>({id,date,eur,group,description:`SYNTHETIC ${id}`,provider,source:'ledger',sourceRefs:[],excluded:false,unresolved:false,...extra});
@@ -218,5 +219,26 @@ describe('folded small categories (design pass, 2026-10-23)',()=>{
   const o=option(folded);
   expect(o.series[0].data.filter(n=>n.kind==='category').map(n=>n.ref)).toEqual(['Житло','Кафе','__more']);
   expect(o.spendLayout.height).toBeLessThan(option(flow(rows)).spendLayout.height);
+ });
+});
+
+// UIP-12 (MW-063): a concrete category in the spending Sankey jumps to Операції filtered by it; «Ще N» and sources do not.
+describe('spending detail jump to Операції (UIP-12)',()=>{
+ const fold=(model:Model)=>invoke('foldSpending(model)',{model}) as Model;
+ const rows=[row('a','wise','Житло',90000),row('b','revolut','Кафе',6000),row('c','wise','Кава',1500),row('d','revolut','Кава',500),row('e','wise','Книги',1200),row('f','wise','Квіти',800,'2090-03-11')];
+ it('names the category of a category or ribbon selection, and none for «Ще N» or a source',()=>{
+  const m=fold(flow(rows,{key:'2090|r1'}));
+  expect(detail(m,{kind:'category',id:'Житло'})!.categoryKey).toBe('Житло');
+  expect(detail(m,{kind:'link',id:m.links.find(l=>l.source==='revolut'&&l.category==='Кафе')!.key})!.categoryKey).toBe('Кафе');
+  expect(detail(m,{kind:'category',id:'__more'})!.categoryKey).toBeNull();
+  expect(detail(m,{kind:'link',id:m.links.find(l=>l.category==='__more')!.key})!.categoryKey).toBeNull();
+  expect(detail(m,{kind:'source',id:'wise'})!.categoryKey).toBeNull();
+ });
+ it('renders one explicit «В Операції →» button with the category beside the close button',()=>{
+  const module=readFileSync('src/web/wave-sankey.js','utf8');
+  expect(module).toContain('<h4 tabindex="-1">${esc(detail.title)}</h4>${detail.categoryKey?`<button type="button" class="link wv-spend-open" data-category="${esc(detail.categoryKey)}">В Операції →</button>`:\'\'}<button type="button" class="wv-close" data-spend-close aria-label="Закрити деталі">✕</button>');
+  // The page's click delegation opens Операції filtered by data-category in the selected period.
+  const app=readFileSync('src/web/app.js','utf8');
+  expect(app).toContain("if(b.dataset.category){await navigate({page:'transactions',category:b.dataset.category,");
  });
 });

@@ -1,10 +1,12 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
-import {formatDeclarations} from './support/web-script';
+import {formatDeclarations,webExports,formatScript} from './support/web-script';
 
 // UIN-07 (owner, 2026-09-30): the purchase page in the trip page's grammar, reports in words. Synthetic values only.
 const source=readFileSync('src/web/app.js','utf8');
+// UIP-12: showMonthly draws its chart through monthly-chart.js; without a page element the chart is skipped.
+const monthlyChart=webExports<Record<string,unknown>>('monthly-chart.js',['monthlySeries','rateText','mountMonthlyChart'],{Intl,BigInt});
 const declaration=(name:string)=>source.split('\n').find(line=>line.startsWith(`const ${name} =`)||line.startsWith(`const ${name}=`))!;
 const slice=(from:string,to:string)=>{const a=source.indexOf(from),b=source.indexOf(to);if(a<0||b<0)throw new Error(`missing ${from} or ${to}`);return source.slice(a,b);};
 const plain=(value:string)=>value.replace(/[  ]/gu,' ');
@@ -58,7 +60,7 @@ describe('purchase page (UIN-07)',()=>{
 describe('reports in words (UIN-07)',()=>{
  function monthly(months:Record<string,unknown>[]){
   const html:string[]=[];
-  runInNewContext(formatDeclarations('esc','fullMonths','shortMonths','infoIcon','infoTip')+'\n'+['euro','paymentDate','date','dateRange'].map(declaration).join('\n')+'\n'+slice('function showMonthly(','function showCosts(')+'\nshowMonthly()',{Intl,view:{months},monthSpending:()=>100,open:(_t:string,body:string)=>html.push(body)});
+  runInNewContext(formatScript+'\n'+['euro','paymentDate','date','dateRange'].map(declaration).join('\n')+'\n'+slice('function showMonthly(','function showCosts(')+'\nshowMonthly()',{Intl,BigInt,view:{months},monthSpending:()=>100,open:(_t:string,body:string)=>html.push(body),...monthlyChart,detailPage:null});
   return plain(html[0]);
  }
  it('names months in words and prints a note shared by every month once, in its column heading',()=>{

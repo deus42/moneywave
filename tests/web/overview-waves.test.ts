@@ -31,7 +31,7 @@ function loader(responses:Array<()=>Promise<unknown>>){
  const context:Record<string,unknown>={period:'2090',workspace:{revision:'r1'},waveData:null,waveKey:'',waveState:'idle',waveRequest:0,waveScroll:null,waveRoot:'',page:'overview',detailPage:{hidden:true},capitalHistoryState:'ready',
   api:(path:string)=>{requests.push(path);return responses.shift()!();},
   $:(selector:string)=>selector==='#overview-waves'?{set outerHTML(html:string){written.push(html);}}:null,
-  window:view,amountPrivacy:{refresh:()=>{}},disposeWaveSankey:()=>{},
+  document:{activeElement:null},window:view,amountPrivacy:{refresh:()=>{}},disposeWaveSankey:()=>{},
   mountWaveSankey:(data:unknown,options:unknown)=>{mounted.push({data,options});},
   renderFlowWaves:(_data:unknown,flow:string)=>`<div class="wv">synthetic flows ${flow}</div>`,reload:()=>Promise.resolve(),failure:()=>{},...spendingStubs(spending),
   mountBankWaves:(data:unknown,options:unknown)=>{mounted.push({bank:true,data,options});}};
@@ -43,7 +43,7 @@ const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 describe('overview Waves card',()=>{
  it('follows the overview dashboard and replaces the separate chapter',()=>{
   expect(source).toContain('<div class="ov-dashboard mw-overview">${capital}<section class="ov-card ov-summary ov-income period-flow">${head}${income}</section>${accounts}</div>${overviewWaves()}`;');
-  expect(source).toContain("if(page==='overview')showOverviewWaves(wavesHeight);");
+  expect(source).toContain("if(page==='overview'){showOverviewWaves(wavesHeight);");
   const pages=source.split('\n').find(line=>line.startsWith('const pages ='))!;
   expect(pages).not.toContain('waves');expect(source).not.toContain("page==='waves'");
  });

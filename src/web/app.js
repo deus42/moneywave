@@ -5,14 +5,21 @@ import {renderFlowWaves,mountWaveSankey,disposeWaveSankey,spendingFlow,foldSpend
 import {chapterCurrent,createNavigation,navigationUrl,readNavigationUrl,shouldNavigateInPlace,normalizeCitizenshipState} from './navigation.js';
 import {renderCitizenship,mountCitizenship} from './citizenship.js';
 import {createAmountPrivacy} from './privacy.js';
-import {capitalOverviewCard,mountCapitalCharts} from './capital-chart.js';
+import {capitalOverviewCard,mountCapitalCharts,capitalPeriodDelta} from './capital-chart.js';
 import {renderInvestments,investmentPoints,withBenchmarks} from './investments.js';
 import {mountNearPerformance} from './near-performance.js';
-import {cashAmount,cashPoints,presentParts,mountCashChart} from './cash-chart.js';
+import {cashAmount,cashPoints,presentParts,mountCashChart,cashRunRate} from './cash-chart.js';
 import {categoryIdentity,categoryTile,iconSvg,monogram} from './identity.js';
 import {merchantName} from './merchant-name.js';
-import {esc,shortMonths,monthAbbr,fullMonths,prettyProvider,infoIcon,infoTip} from './format.js';
+import {esc,exactEuro,shortMonths,monthAbbr,fullMonths,prettyProvider,infoIcon,infoTip} from './format.js';
 import {renderCategoryInsights,renderCategoryComparison,mountCategoryInsights} from './category-insights.js';
+import {fillScreen,keepSearchFocus} from './dom-patch.js';
+import {bindInfoPopovers,bindModalBackdrop,openModalShell,closeModalShell,MODAL_BACKGROUND} from './modal.js';
+import {inlineCategoryEligible,inlineRowChange,openInlineCategory} from './inline-category.js';
+import {isPaletteShortcut,openCommandPalette} from './command-palette.js';
+import {buildActionInbox,renderActionInboxModal,inboxLabel} from './action-inbox.js';
+import {monthlySeries,rateText,mountMonthlyChart,disposeMonthlyChart} from './monthly-chart.js';
+import {titlePeriod as periodTitle,periodIcon,monthRange,periodCalendarHtml,renderPeriodToolbar,previewRange,openPeriodPopover,closePeriodPopover} from './period-picker.js';
 const amountPrivacy=createAmountPrivacy({root:document.body,button:document.querySelector('#amount-privacy'),storage:{getItem:key=>window.localStorage.getItem(key),setItem:(key,value)=>window.localStorage.setItem(key,value)},window});
 /* Local presentation only. Financial aggregates come from the protected server. */
 const $ = (s) => document.querySelector(s);
@@ -22,40 +29,14 @@ const signedEuro=v=>`${v>0?'+':''}${euro(v,v!==0&&Math.abs(v)<100?2:0)}`;
 const categoryName=c=>Object.hasOwn(workspace.state.categoryNames??{},c)?workspace.state.categoryNames[c]:c;
 const operationLabels={expense:'Витрата / повернення',cash_fx:'Купівля валюти готівкою',fx:'Купівля валюти',excluded:'Інший переказ / поза витратами'};
 const rowOperationType=r=>r.operationType??(r.excluded?'excluded':'expense');
+/** An operation without an assignment: the Операції filter «Без призначення» and the action inbox (UIP-12). */
+const reviewRow=r=>r.unresolved&&r.excluded&&rowOperationType(r)==='excluded';
 const rowCategoryLabel=r=>rowOperationType(r)==='expense'?categoryName(r.group):operationLabels[rowOperationType(r)];
 /** Dates in short words (UIP-01): «28 вер 2090»; a month alone reads «вер 2090». */
 const date = v => {const [y,m,d]=String(v??'').slice(0,10).split('-');return y&&m?`${d?`${Number(d)} `:''}${shortMonths[Number(m)-1]} ${y}`:y||'—';};
 const dateRange = (from,to) => `${date(from)} – ${date(to)}`;
-/** Popover geometry: above the mark, below when there is no room, always inside the viewport (UIP-08). */
-function tipPosition(anchor,size,viewport,gap=8,margin=8){
- const left=Math.max(margin,Math.min(anchor.left+anchor.width/2-size.width/2,viewport.width-margin-size.width));
- const above=anchor.top-gap-size.height,below=above<margin;
- return {left,top:Math.max(margin,Math.min(below?anchor.bottom+gap:above,viewport.height-margin-size.height)),below};
-}
-/** One shared popover for every ⓘ mark (`.mw-tip[data-tip]`), so touch screens can read it and it never clips at the edges.
-    The text is read from `data-tip` when it opens, so amount privacy masks it like the attribute. */
-function mountInfoTips(){
- const pop=document.createElement('div'),hover=window.matchMedia('(hover:hover) and (pointer:fine)');
- pop.className='mw-tip-pop';pop.setAttribute('aria-hidden','true');pop.hidden=true;document.body.append(pop);
- let owner=null,pinned=false;
- const hide=()=>{owner?.setAttribute('aria-expanded','false');owner=null;pinned=false;pop.hidden=true;};
- const show=(tip,pin)=>{
-  if(owner&&owner!==tip)owner.setAttribute('aria-expanded','false');
-  owner=tip;pinned=pin;tip.setAttribute('aria-expanded','true');pop.textContent=tip.dataset.tip??'';pop.hidden=false;
-  const {left,top,below}=tipPosition(tip.getBoundingClientRect(),pop.getBoundingClientRect(),{width:document.documentElement.clientWidth,height:window.innerHeight});
-  pop.style.left=`${left}px`;pop.style.top=`${top}px`;pop.dataset.side=below?'below':'above';
- };
- document.addEventListener('click',event=>{const tip=event.target.closest?.('.mw-tip[data-tip]');if(tip){event.preventDefault();if(owner===tip&&pinned)hide();else show(tip,true);}else if(owner)hide();});
- document.addEventListener('mouseover',event=>{const tip=hover.matches&&!pinned?event.target.closest?.('.mw-tip[data-tip]'):null;if(tip&&tip!==owner)show(tip,false);});
- document.addEventListener('mouseout',event=>{if(owner&&!pinned&&event.target.closest?.('.mw-tip')===owner&&!owner.contains(event.relatedTarget))hide();});
- document.addEventListener('focusin',event=>{const tip=event.target.closest?.('.mw-tip[data-tip]');if(tip&&tip.matches(':focus-visible'))show(tip,false);else if(owner&&!pinned)hide();});
- document.addEventListener('focusout',event=>{if(event.target===owner&&!pinned)hide();});
- // Escape closes only the popover, before a modal or picker sees the key.
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&owner){event.stopPropagation();event.preventDefault();hide();}},true);
- window.addEventListener('scroll',()=>{if(owner)hide();},{passive:true,capture:true});
- window.addEventListener('resize',()=>{if(owner)hide();});
-}
-mountInfoTips();
+// One shared ⓘ popover for the whole site (UIP-08); its runtime lives in modal.js.
+const infoPopovers=bindInfoPopovers();
 let waveData=null,waveKey='',waveState='idle',waveRequest=0,waveScroll=null,waveRoot='';
 const pages = {overview:'Огляд',investments:'Інвестиції',budget:'Бюджет',cash:'Готівка',events:'Поїздки',purchases:'Покупки',transactions:'Операції',accounts:'Виписки',citizenship:'Громадянство'};
 let citizenshipRates=null,citizenshipState=normalizeCitizenshipState(),citizenshipData=null,citizenshipAdvice=null,citizenshipError=false,citizenshipRequest=null,disposeCitizenship=null;
@@ -69,11 +50,12 @@ async function loadCitizenship(){
 }
 let investmentData=null,investmentPeriod='';
 let workspace, view, previous, capitalHistory=[], page='overview', period='', category='', query='', allCollections=false, seasonOnly=false, generation=0, selectedRowIds=new Set();
+// UIP-11: operations chosen for one bulk edit, the open inline category list and the open quick search.
+let selectedTxIds=new Set(),bulkSaving=false,inlinePicker=null,inlineClosed=null,palette=null;
 let transactionFiltersOpen=false, transactionLimit=80, budgetSort='spent', budgetSortDirection='desc', budgetOutliersExpanded=false, collectionQuery='', collectionKind='all', transactionStatus='all', transactionProvider='', formBaseline='';
 const selectedCapital=()=>view.capital;
 const inPeriod=value=>value.slice(0,7)>=view.range.from.slice(0,7)&&value.slice(0,7)<=view.range.to.slice(0,7);
 const calendarMonths=()=>workspace.calendar?.months??workspace.report.months.map(m=>m.month);
-const monthRange=value=>{const match=/^(\d{4}-(?:0[1-9]|1[0-2]))\.\.(\d{4}-(?:0[1-9]|1[0-2]))$/u.exec(value??'');return match&&match[1]<=match[2]?{from:match[1],to:match[2]}:null;};
 const validPeriod=value=>{if(value==='all'||value==='last12')return true;const range=monthRange(value);return range?calendarMonths().some(m=>m>=range.from&&m<=range.to):calendarMonths().some(m=>m===value||m.slice(0,4)===value);};
 const nativeAmount=r=>r.nativeMinor!=null&&r.currency?`${new Intl.NumberFormat('uk-UA',{maximumFractionDigits:2}).format(Math.abs(Number(r.nativeMinor))/100)} ${r.currency}`:null;
 const usd=minor=>minor===null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(minor/100);
@@ -92,9 +74,10 @@ function locationNavigation(){
 }
 // Records open in a centered modal over their page (owner, 2026-11-17, UIP-08; replaces the UIV-02 side panel and phone sheet);
 // reports, trips and purchases keep the full page, and so do records opened from them (`stack`).
-const recordPanels=new Set(['row','operationSplit','cashExpense','cashBalance','cashRecurring','payment','categoryName','categories','budget','budgetOutlier']);
+const recordPanels=new Set(['row','operationSplit','cashExpense','cashBalance','cashRecurring','payment','categoryName','categories','budget','budgetOutlier','inbox']);
 const cashFocus={cashExpense:'#cash-amount',cashBalance:'#balance-amount',cashRecurring:'#recurring-amount'};
-const recordModal=()=>recordPanels.has(activePanel?.type)&&!activePanel.stack&&!['overview','investments'].includes(page);
+// The action inbox (UIP-12) opens from the header, so it stays a centered modal on every chapter.
+const recordModal=()=>recordPanels.has(activePanel?.type)&&!activePanel.stack&&(activePanel.type==='inbox'||!['overview','investments'].includes(page));
 function renderNavigation(){
  const button=$('#navigation-back');if(!button)return;
  const previous=navigation?.previous(),labels={citizenship:'До громадянства',overview:'До огляду',investments:'До інвестицій',budget:'До бюджету',cash:'До готівки',transactions:'До операцій',events:'До поїздок',purchases:'До покупок'};
@@ -110,16 +93,16 @@ function requestLeave(resume){
  pendingLeave=resume;
  const el=$('#discard-changes');el.hidden=false;el.innerHTML='<p>Є незбережені зміни. Залишити цю форму?</p><button type="button" class="chip" data-action="keepEditing">Продовжити редагування</button><button type="button" class="link red" data-action="discard">Відкинути зміни й повернутися</button>';el.querySelector('button').focus();
 }
-function clearDetail(){detailPage.hidden=true;detailPage.innerHTML='';detailPage.classList.remove('record-modal');document.body.classList.remove('has-record-modal');lockPageScroll(false);syncModalInert();$('#screen').hidden=false;$('#periods').hidden=false;$('#page-heading').hidden=false;formBaseline='';pendingLeave=null;}
+function clearDetail(){disposeMonthlyChart();infoPopovers.hideTip();closeModalShell(detailPage);formBaseline='';pendingLeave=null;}
 async function showActivePanel(){
- const p=activePanel,panels={cashExpense:()=>cashExpenseEdit(p.id),cashBalance:()=>cashBalanceEdit(p),cashRecurring:()=>cashRecurringEdit(p.id),row:()=>rowEdit(p.id),operationSplit:()=>operationSplitEdit(p.id),categoryName:()=>categoryEdit(p.category),categories:categoriesEdit,budgetYears:showBudgetYears,budget:()=>budgetEdit(p.category??''),budgetOutlier:()=>showBudgetOutlier(p.id),collection:()=>collectionEdit(p.id??null,p.kind??'trip'),collectionSettings:()=>collectionEdit(p.id,'trip',true),collectionLinks:()=>collectionLinkEdit(p.id),payment:()=>paymentEdit(p.collectionId,p.id),accounts:()=>showAccounts(p.provider),crypto:()=>open('Крипто',cryptoBox()),monthly:showMonthly,costs:showCosts,savings:showSavings,history:showHistory};
+ const p=activePanel,panels={cashExpense:()=>cashExpenseEdit(p.id),cashBalance:()=>cashBalanceEdit(p),cashRecurring:()=>cashRecurringEdit(p.id),row:()=>rowEdit(p.id),operationSplit:()=>operationSplitEdit(p.id),categoryName:()=>categoryEdit(p.category),categories:categoriesEdit,budgetYears:showBudgetYears,budget:()=>budgetEdit(p.category??''),budgetOutlier:()=>showBudgetOutlier(p.id),collection:()=>collectionEdit(p.id??null,p.kind??'trip'),collectionSettings:()=>collectionEdit(p.id,'trip',true),collectionLinks:()=>collectionLinkEdit(p.id),payment:()=>paymentEdit(p.collectionId,p.id),accounts:()=>showAccounts(p.provider),crypto:()=>open('Крипто',cryptoBox()),monthly:showMonthly,costs:showCosts,savings:showSavings,history:showHistory,inbox:showInbox};
  try{await panels[p.type]?.();}catch(error){failure(error);}
 }
 async function restoreNavigation(state){
  const token=++navigationRender,from=recordModal()?activePanel:null,sameChapter=state.page===page,samePeriod=Boolean(view)&&state.period===period,samePage=samePeriod&&sameChapter,y=window.scrollY;
  // Even a cached chapter switch supersedes an in-flight period/investment read.
  ++generation;$('#screen').removeAttribute('aria-busy');$('#periods').classList.remove('loading');
- clearDetail();waveScroll=null;
+ palette?.close(false);clearDetail();waveScroll=null;resetPowerTools(samePage);
  ({page,category,query,transactionLimit,transactionStatus,transactionProvider,budgetSort,budgetSortDirection,budgetOutliersExpanded=false,collectionQuery,collectionKind,allCollections,seasonOnly,openCollection='',waveRoot}=state);
  activePanel=state.panel;
  if(page==='citizenship'){
@@ -158,7 +141,7 @@ function showPanel(panel,fromPage=false){
  if(fromPage&&recordModal()&&activePanel.type===panel.type&&activePanel.id===panel.id&&activePanel.category===panel.category&&activePanel.collectionId===panel.collectionId)return;
  // Another record opened from the page replaces the open one, so Back and × still return to the page.
  if(fromPage&&recordModal()&&recordPanels.has(panel.type))return switchRecord(panel);
- const stack=recordPanels.has(panel.type)&&Boolean(activePanel)&&!recordModal(),side=recordPanels.has(panel.type)&&!stack;
+ const stack=panel.type!=='inbox'&&recordPanels.has(panel.type)&&Boolean(activePanel)&&!recordModal(),side=recordPanels.has(panel.type)&&!stack;
  return navigation.visit({...captureNavigation(),panel:stack?{...panel,stack:true}:panel,scroll:side?window.scrollY:0,focus:null});
 }
 function switchRecord(panel,focus='#detail-title'){
@@ -179,11 +162,8 @@ function panelBar(){
  const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
  return `<div class="panel-bar"><button type="button" class="panel-button" data-action="close" aria-label="Закрити" title="Закрити">${icon('M6 6l12 12M18 6 6 18')}</button>${activePanel.type==='row'?`<div class="panel-steps"><button type="button" class="panel-button" data-step="-1" aria-label="Попередній запис" title="Попередній запис" ${i>0?'':'disabled'}>${icon('m6 15 6-6 6 6')}</button><button type="button" class="panel-button" data-step="1" aria-label="Наступний запис" title="Наступний запис" ${i>=0&&i<ids.length-1?'':'disabled'}>${icon('m6 9 6 6 6-6')}</button></div>`:''}</div>`;
 }
-// The modal makes everything behind it inert; the page keeps its layout and scroll under the backdrop.
-// A page that had a scrollbar keeps its gutter while scrolling is locked, so nothing behind the modal reflows.
-function lockPageScroll(on){const root=document.documentElement;root.style.scrollbarGutter=on&&window.innerWidth>root.clientWidth?'stable':'';}
-function syncModalInert(){const modal=document.body.classList.contains('has-record-modal');for(const el of [$('#market-ticker'),$('.app-header'),$('.masthead'),$('#screen'),$('#page-aside')])if(el)el.inert=modal;$('#record-backdrop').hidden=!modal;if(modal){detailPage.setAttribute('role','dialog');detailPage.setAttribute('aria-modal','true');}else{detailPage.removeAttribute('role');detailPage.removeAttribute('aria-modal');}}
-$('#record-backdrop').addEventListener('click',()=>{if(recordModal()&&!detailPage.hidden)close();});
+// The modal shell (modal.js) makes everything behind it inert; the page keeps its layout and scroll under the backdrop.
+bindModalBackdrop($('#record-backdrop'),()=>{if(recordModal()&&!detailPage.hidden)close();});
 function goBack(){if(navigation.canBack())navigation.back();else if(activePanel?.type==='row')close();else navigate({page:page==='transactions'?'budget':'overview',category:'',query:''});}
 
 async function api(path,body,options={}) {
@@ -213,14 +193,16 @@ let noticeTimer=null;
 /** A short status toast; a reversible save carries «Скасувати» right in it and stays a little longer (UIP-08). */
 function notice(message,{undo=false}={}) { const n=$('#notice');n.textContent=message;if(undo)n.insertAdjacentHTML('beforeend',' <button type="button" class="toast-undo" data-action="undo">Скасувати</button>');n.hidden=false;n.className='toast';window.clearTimeout(noticeTimer);noticeTimer=window.setTimeout(()=>{n.hidden=true;noticeTimer=null;},undo?6000:4500); }
 function failure(error) {
-  const messages={DATA_CHANGED:'Дані оновлюються в іншому вікні. Повтори вибір періоду.',FUTURE_MANUAL_PAYMENT:'Майбутню оплату додай як бюджет покупки. Ручна витрата має вже бути сплачена.',REVISION_CONFLICT:'Дані вже змінилися в іншому вікні. Оновлюю; повтори правку.',MANUAL_PAYMENT_WITH_BANK_DEBIT:'Уже обрано банківську оплату. Прибери ручну суму, щоб не врахувати витрату двічі.',LINK_ALREADY_ASSIGNED:'Ця оплата вже належить іншій події або покупці. Спочатку відв’яжи її там.',NOTHING_TO_UNDO:'Останню правку вже скасовано.',SESSION_REQUIRED:'Сесію завершено. Онови сторінку.',WORKSPACE_NOT_INITIALIZED:'Фінансовий звіт ще не підключено.'};
+  const messages={DATA_CHANGED:'Дані оновлюються в іншому вікні. Повтори вибір періоду.',FUTURE_MANUAL_PAYMENT:'Майбутню оплату додай як бюджет покупки. Ручна витрата має вже бути сплачена.',REVISION_CONFLICT:'Дані вже змінилися в іншому вікні. Оновлюю; повтори правку.',MANUAL_PAYMENT_WITH_BANK_DEBIT:'Уже обрано банківську оплату. Прибери ручну суму, щоб не врахувати витрату двічі.',LINK_ALREADY_ASSIGNED:'Ця оплата вже належить іншій події або покупці. Спочатку відв’яжи її там.',NOTHING_TO_UNDO:'Останню правку вже скасовано.',LINK_INELIGIBLE:'Не всі вибрані операції можна прив’язати до поїздки. Нічого не змінено.',PAYMENT_LINK_LOCKED:'Одна з операцій пов’язана з оплатою поїздки. Нічого не змінено.',ROW_NOT_FOUND:'Операцію більше не знайдено. Онови сторінку.',COLLECTION_NOT_FOUND:'Поїздку не знайдено. Онови сторінку.',SESSION_REQUIRED:'Сесію завершено. Онови сторінку.',WORKSPACE_NOT_INITIALIZED:'Фінансовий звіт ще не підключено.'};
   notice(messages[error.message] ?? 'Не вдалося зберегти або завантажити дані. Спробуй ще раз.');
   if(error.message === 'REVISION_CONFLICT') reload().catch(()=>{});
 }
 async function reload() { workspace=await api('/api/workspace');loadCapitalHistory();await selectPeriod(period); }
 /** UIP-08: a quiet dot on the header's Виписки icon while the report waits for «Перерахувати звіт» (RRF-07). It reads the
  * existing state route once per load, import or recalculation and stays silent when the route is unavailable. */
+let reportStale=false,reportRefreshRequest=0;
 function markReportState(stale){
+ reportStale=Boolean(stale);syncInbox();
  const link=$('.app-header a[data-page="accounts"]');if(!link)return;
  const label=stale?'Виписки · звіт потребує перерахунку':'Виписки';
  if(stale)link.dataset.stale='true';else delete link.dataset.stale;
@@ -229,17 +211,41 @@ function markReportState(stale){
 async function probeReportRefresh(){
  try{const response=await fetch('/api/report-refresh');if(!response.ok)return;const data=await response.json();markReportState(Boolean(data?.required));}catch{/* The mark stays as it was. */}
 }
+/** UIP-12 (MW-063): the quiet action inbox. Its items are facts the loaded page already holds for the selected period — the
+ stale report mark, operations without an assignment, ended months without a cash balance (the same list as Готівка) and
+ purchases or Amazon payments that need reconciling — so each count equals the list its jump opens. */
+function inboxItems(){
+ if(!workspace||!view)return [];
+ const audit=workspace.purchaseLinkAudit;
+ return buildActionInbox({reportStale,
+  reviewRowsCount:allRows().filter(r=>!r.splitParent&&r.reportingScope!=='trip_only'&&inPeriod(r.date)&&reviewRow(r)).length,
+  missingCashBalances:cashBehind(),
+  // Without the link audit every purchase would read «потребує звірки», so nothing is counted then.
+  purchaseReviewCount:audit?selectedCollections('purchase','review',{search:'',all:false}).length:0,
+  unmatchedRetailerCount:audit?audit.unmatchedRetailerRows.filter(id=>{const r=reportRow(id);return Boolean(r)&&inPeriod(r.date);}).length:0});
+}
+/** The header control exists only while something needs attention: no item, no pixel. */
+function syncInbox(){
+ const button=$('#action-inbox');if(!button)return;
+ const items=page==='citizenship'?[]:inboxItems();
+ button.hidden=!items.length;
+ if(!items.length){button.removeAttribute('aria-label');button.removeAttribute('title');return;}
+ const label=inboxLabel(items.length);button.setAttribute('aria-label',label);button.title=label;
+ const badge=button.querySelector('.inbox-badge');if(badge)badge.textContent=String(items.length);
+}
+function showInbox(){open('Потребує уваги',renderActionInboxModal(inboxItems()));}
 /** RRF-07: a recalculated report or an import on Виписки changed the data. Reread the workspace, the selected period and capital
  * history in place (Виписки itself is not redrawn), so Огляд and Інвестиції open with the new report. */
 async function refreshAfterReport(){
+ const request=++reportRefreshRequest;
  void probeReportRefresh();
  investmentPeriod='';categoryInsightKey='';waveKey='';waveState='idle';
  loadCapitalHistory();
  const token=generation;
  try{
   const next=await api('/api/workspace'),result=await api(`/api/period?period=${encodeURIComponent(period)}`);
-  if(token!==generation||result.revision!==next.revision)return;
-  workspace=next;view=result;previous=result.comparison;
+  if(request!==reportRefreshRequest||token!==generation||result.revision!==next.revision)return;
+  workspace=next;view=result;previous=result.comparison;syncInbox();
  }catch{/* The next chapter switch probes the revision and reads again. */}
 }
 // Capital history feeds overview and investments; load it independently of the first render.
@@ -281,57 +287,21 @@ async function mutate(change) {
   try { await api('/api/change',{...change,revision:workspace.revision});await reload();if(!detailPage.hidden)close(true);notice('Збережено',{undo:change.action!=='undo'}); }
   catch(error){formError(error);}finally{buttons.forEach(b=>b.disabled=false);}
 }
-function titlePeriod() { const range=monthRange(period);if(range)return `${monthAbbr[Number(range.from.slice(5))-1]} ${range.from.slice(0,4)} — ${monthAbbr[Number(range.to.slice(5))-1]} ${range.to.slice(0,4)}`;return period==='all'?'Весь період':period==='last12'?'Останні 12 місяців':period.length===4 ? period : `${fullMonths[Number(period.slice(5))-1]} ${period.slice(0,4)}`; }
-const periodIcons={prev:'<path d="m15 18-6-6 6-6"/>',next:'<path d="m9 18 6-6-6-6"/>',down:'<path d="m6 9 6 6 6-6"/>',check:'<path d="M20 6 9 17l-5-5"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 11h18"/>'};
-const periodIcon=(name,cls='')=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${periodIcons[name]}</svg>`;
+const titlePeriod=()=>periodTitle(period);
+// The period selector (period-picker.js) renders from this state; `rangeAnchor` is the first month of a range being chosen.
 let rangeAnchor=null;
-const shiftMonthKey=(month,n)=>new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7))-1+n,1)).toISOString().slice(0,7);
-const monthCount=(from,to)=>(Number(to.slice(0,4))-Number(from.slice(0,4)))*12+Number(to.slice(5,7))-Number(from.slice(5,7))+1;
-function periodNeighbours(years){
- const range=monthRange(period);
- if(range){const n=monthCount(range.from,range.to),prev=`${shiftMonthKey(range.from,-n)}..${shiftMonthKey(range.to,-n)}`,next=`${shiftMonthKey(range.from,n)}..${shiftMonthKey(range.to,n)}`;return [validPeriod(prev)?prev:null,validPeriod(next)?next:null];}
- const adjacent=period.length===4?years:calendarMonths(),index=adjacent.indexOf(period);
- return [adjacent[index-1]??null,index>=0?adjacent[index+1]??null:null];
-}
-function periodCalendar(year) {
- const years=[...new Set(calendarMonths().map(m=>m.slice(0,4)))],right=years.includes(year)?year:years.at(-1),index=years.indexOf(right),left=years[index-1]??null,today=view.currentCapital.asOf.slice(0,7),available=new Set(calendarMonths());
- const selected=rangeAnchor?{from:rangeAnchor,to:rangeAnchor}:period==='all'?null:{from:view.range.from.slice(0,7),to:view.range.to.slice(0,7)};
- const grid=y=>`<div class="period-year-block"><div class="period-year-head"><strong>${y}</strong><button type="button" class="period-option period-year-option" data-period="${y}" aria-pressed="${period===y}" ${validPeriod(y)?'':'disabled'}>Весь рік</button></div><div class="period-month-grid" role="group" aria-label="Місяці ${y}">${monthAbbr.map((label,i)=>{
-  const p=`${y}-${String(i+1).padStart(2,'0')}`,inside=!!selected&&p>=selected.from&&p<=selected.to;
-  const cls=[p===today?'is-current':'',selected&&p===selected.from?'is-start':'',selected&&p===selected.to?'is-end':'',inside&&p!==selected.from&&p!==selected.to?'in-range':''].filter(Boolean).join(' ');
-  return `<button type="button" class="period-option period-month ${cls}" data-range-month="${p}" aria-label="${fullMonths[i]} ${y}" aria-pressed="${inside}" ${available.has(p)?'':'disabled'}>${label}</button>`;
- }).join('')}</div></div>`;
- const hint=rangeAnchor?`З ${monthAbbr[Number(rangeAnchor.slice(5))-1]} ${rangeAnchor.slice(0,4)} — обери кінець`:'Обери початок і кінець діапазону';
- return `<div class="period-range-picker" data-right="${right}"><div class="period-calendar-heading"><button type="button" class="period-year-step" data-calendar-year="${years[index-1]??''}" aria-label="Попередній рік" ${index>0?'':'disabled'}>${periodIcon('prev')}</button><span class="period-range-hint" aria-live="polite">${hint}</span><button type="button" class="period-year-step" data-calendar-year="${years[index+1]??''}" aria-label="Наступний рік" ${index>=0&&index<years.length-1?'':'disabled'}>${periodIcon('next')}</button></div><div class="period-years">${left?grid(left):''}${grid(right)}</div></div>`;
-}
-function previewRange(target){
- const month=target?.closest?.('[data-range-month]')?.dataset.rangeMonth;
- if(!rangeAnchor||!month)return;
- const [from,to]=[rangeAnchor,month].sort();
- document.querySelectorAll('#period-calendar [data-range-month]').forEach(el=>{const m=el.dataset.rangeMonth;el.classList.toggle('in-preview',m>from&&m<to);el.classList.toggle('is-preview-end',m===month&&m!==rangeAnchor);});
-}
-document.addEventListener('mouseover',event=>previewRange(event.target));
-document.addEventListener('focusin',event=>previewRange(event.target));
-function renderPeriods() {
- const years=[...new Set(calendarMonths().map(m=>m.slice(0,4)))],today=view.currentCapital.asOf,currentMonth=today.slice(0,7),currentYear=today.slice(0,4);
- const priorMonth=new Date(Date.UTC(Number(currentYear),Number(today.slice(5,7))-2,1)).toISOString().slice(0,7);
- const year=monthRange(period)?.to.slice(0,4)??(/^\d{4}/.test(period)?period.slice(0,4):years.includes(currentYear)?currentYear:years.at(-1));
- const short=m=>`${monthAbbr[Number(m.slice(5))-1]} ${m.slice(0,4)}`;
- const choices=[['Цей місяць',currentMonth,short(currentMonth)],['Минулий місяць',priorMonth,short(priorMonth)],['Цей рік',currentYear,currentYear],['Останні 12 місяців','last12','12 міс.'],['Весь період','all',`з ${years[0]}`]];
- const [prev,next]=periodNeighbours(years);
- $('#periods').innerHTML=`<div class="period-toolbar"><div class="period-control"><div class="period-bar"><button type="button" id="period-previous" class="period-step" data-period="${prev??''}" aria-label="Попередній період" ${prev?'':'disabled'}>${periodIcon('prev')}</button><button type="button" id="period-trigger" class="period-trigger" data-action="periodPicker" aria-haspopup="dialog" aria-expanded="false" aria-controls="period-popover">${periodIcon('calendar','period-icon')}<span class="period-trigger-text"><strong>${esc(titlePeriod())}</strong><small>${dateRange(view.range.from,view.range.to)}</small></span>${periodIcon('down','period-chevron')}</button><button type="button" id="period-next" class="period-step" data-period="${next??''}" aria-label="Наступний період" ${next?'':'disabled'}>${periodIcon('next')}</button></div><div id="period-popover" class="period-popover" role="dialog" aria-label="Вибрати період" hidden><div class="period-presets" role="group" aria-label="Швидкий вибір"><span class="period-label">Швидкий вибір</span>${choices.map(([label,value,hint])=>`<button type="button" class="period-option period-preset" data-period="${value}" aria-pressed="${period===value}" ${validPeriod(value)?'':'disabled'}><span>${label}</span><small>${esc(hint)}</small>${periodIcon('check','period-check')}</button>`).join('')}</div><div id="period-calendar" class="period-calendar">${periodCalendar(year)}</div></div></div></div>`;
-}
-function closePeriodPicker(focus=false) {
- const popover=$('#period-popover');if(!popover||popover.hidden)return;
- rangeAnchor=null;popover.hidden=true;$('#period-trigger').setAttribute('aria-expanded','false');
+const periodState=()=>({period,months:calendarMonths(),range:view.range,today:view.currentCapital.asOf,validPeriod,rangeAnchor});
+const periodCalendar=year=>periodCalendarHtml({...periodState(),year});
+document.addEventListener('mouseover',event=>previewRange(document,rangeAnchor,event.target));
+document.addEventListener('focusin',event=>previewRange(document,rangeAnchor,event.target));
+function renderPeriods(){$('#periods').innerHTML=renderPeriodToolbar(periodState());}
+function closePeriodPicker(focus=false){
+ if(!closePeriodPopover(document))return;
+ rangeAnchor=null;
  if(capitalHistoryRenderPending){capitalHistoryRenderPending=false;renderCapitalHistory();}
  if(focus)$('#period-trigger').focus({preventScroll:true});
 }
-function togglePeriodPicker() {
- const popover=$('#period-popover');if(!popover.hidden){closePeriodPicker(true);return;}
- popover.hidden=false;$('#period-trigger').setAttribute('aria-expanded','true');
- (popover.querySelector('[aria-pressed=true]')??popover.querySelector('button:not(:disabled)'))?.focus({preventScroll:true});
-}
+function togglePeriodPicker(){if(!openPeriodPopover(document))closePeriodPicker(true);}
 async function selectPeriod(next) {
  if(!validPeriod(next))next='all';
  const token=++generation;$('#screen').setAttribute('aria-busy','true');$('#periods').classList.add('loading');
@@ -391,7 +361,7 @@ function capitalHoldings(c) {
 }
 // The history charts follow the period selected at the top.
 const capitalTrendPoints=c=>capitalHistory.filter(p=>p.asOf<=c.asOf&&inPeriod(p.asOf));
-function monthSpending(m){return allRows().filter(r=>cashflowRow(r)&&r.date.startsWith(m.month)).reduce((a,r)=>a+r.eur,0)-(m.grossSpending-m.netSpending);}
+function monthSpending(m){return allRows().filter(r=>cashflowRow(r)&&r.date.startsWith(m.month)).reduce((sum,r)=>sum+BigInt(r.eur),0n)-BigInt(m.grossSpending)+BigInt(m.netSpending);}
 function flowBar() {
  if(view.manualOnly||!(view.income>0))return '';
  const rest=view.remainder-(view.fx??0);
@@ -444,6 +414,14 @@ function marketTickerKey(event){
  window.scrollLeft=event.key==='Home'?0:event.key==='End'?window.scrollWidth:window.scrollLeft+(event.key==='ArrowRight'?1:-1)*Math.max(120,window.clientWidth*.8);
 }
 
+/** UIP-12: the Капітал change over the selected period beside the hero amount — the exact difference of the first and last
+    valued history points, deposits and withdrawals included, so never a percentage return. Absent with fewer than two points. */
+const capitalChangeTip='Зміна капіталу за період з урахуванням рухів і переоцінки';
+function capitalChange(points){
+ const change=capitalPeriodDelta(points);if(!change)return '';
+ const diff=BigInt(change.diffMinor),tone=diff>0n?'is-up':diff<0n?'is-down':'is-flat';
+ return `<p class="ov-capital-change"><span class="${tone}" data-private>${diff>0n?'+':''}${exactEuro(change.diffMinor)}</span><span class="ov-capital-from">з ${date(change.from)}</span>${infoTip(capitalChangeTip)}</p>`;
+}
 
 function overview() {
  const c=selectedCapital(),flow=flowBar(),rest=view.remainder-(view.fx??0),costsAll=view.tax+view.bank+(view.fx??0);
@@ -454,7 +432,7 @@ function overview() {
  const hero=value=>`<span class="ov-currency">${value.startsWith('−')?'−€':value.startsWith('€')?'€':''}</span>${esc(value.replace(/^−?€/u,''))}`;
  // UIN-04: Капітал and its history form one block, with the history's view switch in the block's head; the holdings get their own card.
  const loading=!history&&capitalHistoryState==='loading',chart=history?capitalOverviewCard():historyPlaceholder(capitalHistoryState);
- const capital=`<section class="ov-card mw-networth${loading?' is-loading':''}" aria-labelledby="ov-networth-title"${loading?' aria-busy="true"':''}><div class="ov-card-head"><div class="ov-card-title"><h2 id="ov-networth-title">${c.asOf===view.currentCapital.asOf?'Капітал':'Капітал на кінець періоду'}</h2><span>на ${date(c.asOf)}</span></div></div><div class="mw-networth-row"><div class="capital-amount ov-hero-amount" data-private>${hero(total)}</div>${summary.groups}</div>${chart}</section>`;
+ const capital=`<section class="ov-card mw-networth${loading?' is-loading':''}" aria-labelledby="ov-networth-title"${loading?' aria-busy="true"':''}><div class="ov-card-head"><div class="ov-card-title"><h2 id="ov-networth-title">${c.asOf===view.currentCapital.asOf?'Капітал':'Капітал на кінець періоду'}</h2><span>на ${date(c.asOf)}</span></div></div><div class="mw-networth-row"><div class="ov-capital-hero"><div class="capital-amount ov-hero-amount" data-private>${hero(total)}</div>${history?capitalChange(capitalTrendPoints(c)):''}</div>${summary.groups}</div>${chart}</section>`;
  const accounts=`<section class="ov-card mw-accounts" aria-labelledby="ov-accounts-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="ov-accounts-title">Рахунки</h2></div></div>${summary.bar}${summary.list}</section>`;
  const head=`<div class="ov-row ov-row-a ov-card-head"><div class="ov-card-title"><h2>Дохід</h2></div><button type="button" class="link" data-action="monthly">Деталі</button></div>`;
  const income=view.months.length?`<div class="ov-row ov-row-b"><button type="button" class="ov-hero-link" data-action="monthly"><span class="ov-hero-amount" data-private>${hero(euro(view.manualOnly?null:view.income))}</span></button></div><div class="ov-row ov-row-d">${flow}</div><div class="ov-row ov-row-e month-lines">${flowLine('Витрати',view.net,'','spending',{dot:dot('k-spend'),sub:spendComparison(),share:share(view.net)})}${flowLine('Податки й комісії',view.manualOnly?null:costsAll,'','costs',{dot:dot('k-cost'),tip:costsNote(),share:share(costsAll)})}${flowLine('Не витрачено',view.manualOnly?null:rest,'ov-remainder'+(rest<0?' red':''),'monthly',{dot:dot('k-rest'),tip:'Дохід мінус витрати, податки й комісії',share:share(rest)})}${view.manualOnly?'<p class="quiet">Лише ручні оплати</p>':savingsLine()}</div>`:`<div class="ov-row ov-row-b">${periodEmpty()}</div>`;
@@ -523,12 +501,20 @@ function loadOverviewWaves(){
   waveState=error.message==='WAVES_UNAVAILABLE'?'unavailable':'failed';fillOverviewWaves();
  });
 }
+function focusedWaveTab(){
+ const tab=document.activeElement?.closest('#overview-waves [role=tab]');
+ if(!tab)return null;
+ return tab.dataset.waveGroup?`#overview-waves [data-wave-group="${CSS.escape(tab.dataset.waveGroup)}"]`:
+  `#overview-waves .ov-wave-sub [data-wave-show="${CSS.escape(tab.dataset.waveShow)}"]`;
+}
 /** Redraws only the Waves card and keeps the reader's place; the Sankey just used stays where it was on screen. */
 function fillOverviewWaves(anchor=''){
  const card=$('#overview-waves');if(!card||page!=='overview'||!detailPage.hidden)return;
+ const tabSelector=focusedWaveTab();
  const flow=()=>anchor?$(`#overview-waves .wv-flow[data-wave-flow="${CSS.escape(anchor)}"]`):null,y=window.scrollY,top=flow()?.getBoundingClientRect().top;
  disposeWaveSankey();disposeBankWaves();card.outerHTML=overviewWaves();amountPrivacy.refresh();
  mountOverviewWave();
+ if(tabSelector)$(tabSelector)?.focus({preventScroll:true});
  const next=top===undefined?null:flow();
  window.scrollTo(0,next?window.scrollY+next.getBoundingClientRect().top-top:y);
  // A pending history position applies once, unless the reader has scrolled since.
@@ -752,9 +738,9 @@ function budget() {
  // UIN-05: the table sits in a card; every column, sort and action stays.
  return heading('Бюджет',budgetTabs()+`<div class="budget-heading-actions" role="group" aria-label="Дії бюджету"><button type="button" class="budget-heading-action" data-action="budgetYears" aria-label="Бюджети за роками">${periodIcon('calendar')}<span>За роками</span></button><button type="button" class="budget-heading-action" data-action="categories" aria-label="Налаштування бюджету"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h8m6 0h4M3 17h4m6 0h8"/><circle cx="14" cy="7" r="3"/><circle cx="10" cy="17" r="3"/></svg><span>Налаштування</span></button></div>`)+budgetSummary()+`<section class="ov-card bg-categories">${toolbar}${table}</section>`+(view.budgetOutliers?budgetOutlierList():'');
 }
-function selectedCollections(kind,filter=seasonOnly?'season':collectionKind) {
+function selectedCollections(kind,filter=seasonOnly?'season':collectionKind,{search=collectionQuery,all=allCollections}={}) {
  const {from,to}=view.range,season=filter==='season',status=season?'all':filter;
- return workspace.state.collections.filter(c=>(kind==='purchase'?c.kind==='purchase'&&(status==='archived'?c.archived:!c.archived):c.kind!=='purchase')&&(!season||c.season)&&(status==='all'||c.kind===status||(kind==='purchase'&&(status==='archived'||purchaseLinkInfo(c).status===status)))&&`${c.name} ${c.note} ${c.start} ${c.purchaseDetails?.category??''} ${(c.purchaseDetails?.items??[]).map(i=>`${i.name} ${i.sourceTitle} ${i.category} ${i.asin??''}`).join(' ')}`.toLocaleLowerCase('uk-UA').includes(collectionQuery.toLocaleLowerCase('uk-UA'))&&(period==='all'||allCollections||(kind==='purchase'&&status==='archived')||(c.datePrecision==='year'?c.start>=from&&c.end<=to:c.start<=to&&c.end>=from)||(c.kind!=='trip'&&totals(c).rows.some(r=>inPeriod(r.date))))).sort((a,b)=>kind==='purchase'?b.start.localeCompare(a.start):b.end.localeCompare(a.end)||b.start.localeCompare(a.start)||a.name.localeCompare(b.name,'uk-UA')||a.id.localeCompare(b.id));
+ return workspace.state.collections.filter(c=>(kind==='purchase'?c.kind==='purchase'&&(status==='archived'?c.archived:!c.archived):c.kind!=='purchase')&&(!season||c.season)&&(status==='all'||c.kind===status||(kind==='purchase'&&(status==='archived'||purchaseLinkInfo(c).status===status)))&&`${c.name} ${c.note} ${c.start} ${c.purchaseDetails?.category??''} ${(c.purchaseDetails?.items??[]).map(i=>`${i.name} ${i.sourceTitle} ${i.category} ${i.asin??''}`).join(' ')}`.toLocaleLowerCase('uk-UA').includes(search.toLocaleLowerCase('uk-UA'))&&(period==='all'||all||(kind==='purchase'&&status==='archived')||(c.datePrecision==='year'?c.start>=from&&c.end<=to:c.start<=to&&c.end>=from)||(c.kind!=='trip'&&totals(c).rows.some(r=>inPeriod(r.date))))).sort((a,b)=>kind==='purchase'?b.start.localeCompare(a.start):b.end.localeCompare(a.end)||b.start.localeCompare(a.start)||a.name.localeCompare(b.name,'uk-UA')||a.id.localeCompare(b.id));
 }
 const tripDates=c=>c.dateLabel??(c.end!==c.start?dateRange(c.start,c.end):date(c.start));
 // Поїздки й Покупки (owner, 2026-09-29, UIV-04): budget-style summaries, filters that list only what exists, trip cards
@@ -883,6 +869,11 @@ function bankText(r){
  if(bankTextsReport!==workspace.report){bankTextsReport=workspace.report;bankTexts=new Map(workspace.report.rows.map(row=>[row.id,row.description]));}
  return bankTexts.get(r.splitParentId??r.id)??null;
 }
+/** Rows as the report stores them, by id; operations it does not hold (cash, trip payments, split parts) are absent. */
+let reportRows=new Map(),reportRowsReport=null;
+function reportRow(id){if(reportRowsReport!==workspace.report){reportRowsReport=workspace.report;reportRows=new Map(workspace.report.rows.map(row=>[row.id,row]));}return reportRows.get(id);}
+/** UIP-11: a report row that is not split joins a bulk edit. */
+const bulkSelectable=r=>!r.splitParent&&!r.splitParentId&&!recordedCash(r)&&Boolean(reportRow(r.id));
 function displayName(r){const raw=bankText(r);return raw&&r.description===raw?merchantName(raw):r.description;}
 /** The account of a row as the rest of the site names it; cash wallets read «Готівка ₴». */
 const accountLabel=r=>{const cash=/^Готівка ([A-Z]{3})$/u.exec(r.provider??'');return cash?`Готівка ${cashSigns[cash[1]]??cash[1]}`:prettyProvider(r.provider);};
@@ -904,7 +895,8 @@ function transactionList(rows,outliers=[]){
   const native=r.currency&&r.currency!=='EUR'?nativeAmount(r):'',name=displayName(r),tags=rowTags(r,flagged),account=accountLabel(r);
   // UIP-05: one line — icon, name with its notes, account, tags, category and the amount with the native one before it.
   const notes=[r.trip?`<span class="mw-tag" title="Поїздка: ${esc(r.trip)}">${esc(r.trip)}</span>`:'',r.splitParentId?'<span class="mw-tag">частина переказу</span>':'',r.excluded?'<span class="mw-tag">поза витратами</span>':'',r.reportingScope==='purchase_only'?'<span class="mw-tag" title="Історична оплата, поза звітом">історична</span>':''].join('');
-  return `<li class="tx-row${counted(r)?'':' is-excluded'}">${rowTile(r)}<button type="button" class="tx-main" data-row="${esc(r.id)}"><span class="tx-name">${esc(name)}</span>${notes}<span class="tx-meta">${esc(account)}</span></button>${tags?`<div class="tx-links">${tags}</div>`:''}${category?'':`<button type="button" class="tx-cat mw-tone-${rowTone(r)}" data-row="${esc(r.id)}" aria-label="Змінити категорію: ${esc(name)}"><span class="tx-cat-acc">${esc(account)} · </span><i aria-hidden="true"></i><span class="tx-cat-label" title="${esc(rowCategoryLabel(r))}">${esc(rowCategoryLabel(r))}</span></button>`}<span class="tx-amount${r.eur<0?' green':''}">${native?`<small>${esc(native)}</small>`:''}<b>${euro(r.eur,2)}</b></span></li>`;
+  const select=bulkSelectable(r)?`<input type="checkbox" class="tx-select" data-tx-select="${esc(r.id)}" aria-label="Обрати: ${esc(name)}"${selectedTxIds.has(r.id)?' checked':''}>`:'';
+  return `<li class="tx-row${counted(r)?'':' is-excluded'}${selectedTxIds.has(r.id)?' is-selected':''}">${select}${rowTile(r)}<button type="button" class="tx-main" data-row="${esc(r.id)}"><span class="tx-name">${esc(name)}</span>${notes}<span class="tx-meta">${esc(account)}</span></button>${tags?`<div class="tx-links">${tags}</div>`:''}${category?'':`<button type="button" class="tx-cat mw-tone-${rowTone(r)}" data-row="${esc(r.id)}" aria-label="Змінити категорію: ${esc(name)}"><span class="tx-cat-acc">${esc(account)} · </span><i aria-hidden="true"></i><span class="tx-cat-label" title="${esc(rowCategoryLabel(r))}">${esc(rowCategoryLabel(r))}</span></button>`}<span class="tx-amount${r.eur<0?' green':''}">${native?`<small>${esc(native)}</small>`:''}<b>${euro(r.eur,2)}</b></span></li>`;
  };
  // A day's total shows only when the day has two or more counted rows; one row would repeat its own amount.
  return `<div class="tx-list${category?' no-cat':''}">${days.map(day=>{const shown=day.rows.filter(counted);return `<section class="tx-day"><div class="tx-day-head"><span>${esc(transactionDayLabel(day.key))}</span><span>${shown.length>1?euro(shown.reduce((sum,r)=>sum+r.eur,0),2):''}</span></div><ul>${day.rows.map(row).join('')}</ul></section>`;}).join('')}</div>`;
@@ -949,7 +941,7 @@ function transactionAside(){
 }
 function transactions() {
  const providers=[...new Set(allRows().filter(r=>!r.splitParent&&r.reportingScope!=='trip_only').map(r=>r.provider))].sort((a,b)=>prettyProvider(a).localeCompare(prettyProvider(b),'uk-UA'));
- const rows=allRows().filter(r=>!r.splitParent&&r.reportingScope!=='trip_only'&&inPeriod(r.date)&&(!transactionProvider||r.provider===transactionProvider)&&(!category||r.group===category)&&(transactionStatus==='all'||(transactionStatus==='expenses'?!r.excluded:transactionStatus==='review'?r.unresolved&&r.excluded&&rowOperationType(r)==='excluded':transactionStatus==='spending'?!r.excluded&&r.eur>=0:transactionStatus==='cash'?recordedCash(r):transactionStatus==='refunds'?!r.excluded&&r.eur<0:transactionStatus==='cash_fx'?rowOperationType(r)==='cash_fx':r.excluded))&&`${r.description} ${displayName(r)} ${bankText(r)??''} ${r.splitParentId?workspace.report.rows.find(p=>p.id===r.splitParentId)?.description??'':''} ${r.provider} ${prettyProvider(r.provider)} ${r.date}`.toLocaleLowerCase('uk-UA').includes(query.toLocaleLowerCase('uk-UA'))).sort((a,b)=>b.date.localeCompare(a.date));
+ const rows=allRows().filter(r=>!r.splitParent&&r.reportingScope!=='trip_only'&&inPeriod(r.date)&&(!transactionProvider||r.provider===transactionProvider)&&(!category||r.group===category)&&(transactionStatus==='all'||(transactionStatus==='expenses'?!r.excluded:transactionStatus==='review'?reviewRow(r):transactionStatus==='spending'?!r.excluded&&r.eur>=0:transactionStatus==='cash'?recordedCash(r):transactionStatus==='refunds'?!r.excluded&&r.eur<0:transactionStatus==='cash_fx'?rowOperationType(r)==='cash_fx':r.excluded))&&`${r.description} ${displayName(r)} ${bankText(r)??''} ${r.splitParentId?workspace.report.rows.find(p=>p.id===r.splitParentId)?.description??'':''} ${r.provider} ${prettyProvider(r.provider)} ${r.date}`.toLocaleLowerCase('uk-UA').includes(query.toLocaleLowerCase('uk-UA'))).sort((a,b)=>b.date.localeCompare(a.date));
  const filtered=category||query||transactionProvider||transactionStatus!=='all';
  const refunds=!category&&!query&&!transactionProvider&&['all','expenses'].includes(transactionStatus)?view.refunds:0;
  // The cash filter totals exactly its own rows (CSH-07).
@@ -983,9 +975,17 @@ function cashTrend(){
  const current=currencies.find(c=>c.currency===cashCurrency)??[...currencies].sort((a,b)=>b.points.length-a.points.length)[0]??{currency:'',points:[]};
  return {observations,currencies,currency:current.currency,points:current.points};
 }
+const cashPositions=()=>view.currentCapital.positions.filter(p=>p.type==='cash').sort((a,b)=>Number(b.reportMinor??-1)-Number(a.reportMinor??-1));
+/** The monthly habit: wallets with month history whose last ended month is still missing. Готівка and the action inbox
+    (UIP-12) both read this list. */
+function cashBehind(){
+ const closed=lastClosedMonth(view.currentCapital.asOf);
+ return cashPositions().filter(p=>p.precision==='month'&&p.observedAt&&p.observedAt<closed&&p.status!=='conflict'&&p.accountId)
+  .map(p=>({accountId:p.accountId,currency:p.currency,period:closed,monthLabel:cashMonthLower(closed)}));
+}
 function cash(){
- const today=view.currentCapital.asOf,closed=lastClosedMonth(today);
- const positions=view.currentCapital.positions.filter(p=>p.type==='cash').sort((a,b)=>Number(b.reportMinor??-1)-Number(a.reportMinor??-1));
+ const today=view.currentCapital.asOf;
+ const positions=cashPositions();
  const known=positions.filter(p=>p.reportMinor!==null),total=known.reduce((sum,p)=>sum+Number(p.reportMinor),0),base=known.reduce((sum,p)=>sum+Math.max(0,Number(p.reportMinor)),0);
  const share=v=>v/base<0.01?'<1%':`${Math.round(v/base*100)}%`,valued=p=>base>0&&Number(p.reportMinor??0)>0,several=positions.filter(valued).length>1;
  const hero=value=>`<span class="ov-currency">${value.startsWith('−')?'−€':value.startsWith('€')?'€':''}</span>${esc(value.replace(/^−?€/u,''))}`;
@@ -1003,9 +1003,8 @@ function cash(){
   if(idle(p)&&!positions.every(idle))return '';
   return `<div class="cash-wallet" title="${esc(`Залишок ${basis(p)}${source(p)}`)}"><span class="mw-mono ${cashTones[Math.min(i,5)]}" aria-hidden="true">${cashSigns[p.currency]??esc(String(p.currency).slice(0,1))}</span><span class="cash-wallet-name">${esc(currencyNames[p.currency]??p.currency)}${p.status==='conflict'?'<small class="cash-amber">потребує звірки</small>':p.precision!=='month'&&!p.observedAt?'<small>немає залишку</small>':''}</span><span class="cash-native" data-private>${p.nativeMinor===null?'—':esc(cashAmount(p.nativeMinor,p.currency))}</span><strong>${euro(p.reportMinor)}</strong><span class="cash-share">${several&&valued(p)?share(Number(p.reportMinor)):''}</span></div>`;
  }).join('');
- // The monthly habit: a wallet with month history whose last ended month is still missing.
- const behind=positions.filter(p=>p.precision==='month'&&p.observedAt&&p.observedAt<closed&&p.status!=='conflict'&&p.accountId);
- const missing=behind.map(p=>`<button type="button" class="link cash-missing" data-action="cashBalance" data-cash-account="${esc(p.accountId)}" data-cash-period="${closed}">Залишок за ${esc(cashMonthLower(closed))}${behind.length>1?` · ${esc(p.currency)}`:''} не внесено</button>`).join('');
+ const behind=cashBehind();
+ const missing=behind.map(p=>`<button type="button" class="link cash-missing" data-action="cashBalance" data-cash-account="${esc(p.accountId)}" data-cash-period="${p.period}">Залишок за ${esc(p.monthLabel)}${behind.length>1?` · ${esc(p.currency)}`:''} не внесено</button>`).join('');
  const wallet=`<section class="ov-card cash-card" aria-labelledby="cash-now-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="cash-now-title">Готівка</h2><span>на ${date(today)}</span></div>${positions.length?'<button type="button" class="button outline cash-new" data-action="cashBalance">Оновити залишок</button>':''}</div><div class="cash-hero"><strong data-private>${hero(known.length?euro(total):'—')}</strong>${known.length&&positions.some(p=>p.reportMinor===null&&p.nativeMinor!=='0')?'<small>частина без оцінки</small>':''}</div>${positions.length?`${stack}<div class="cash-wallets">${wallets}</div>${missing?`<div class="cash-missing-list">${missing}</div>`:''}`:'<p class="empty-inline">Готівкових рахунків ще немає.</p>'}</section>`;
  const outflows=allRows().filter(r=>recordedCash(r)&&inPeriod(r.date));
  const oneOff=outflows.filter(r=>r.source==='manual_cash_expense').sort((a,b)=>b.date.localeCompare(a.date));
@@ -1015,8 +1014,10 @@ function cash(){
   const sum=outflows.filter(o=>o.id.startsWith(`cash-recurring:${r.id}:`)).reduce((n,o)=>n+o.eur,0);
   return `<button type="button" class="cash-regular-row" data-cash-recurring="${esc(r.id)}">${rowTile({group:r.category,operationType:'expense'})}<span class="cash-recent-name">${esc(r.description||categoryName(r.category))}<small><span data-private>${esc(cashAmount(String(r.amountMinor),r.currency))}</span> щомісяця з ${date(r.startDate.slice(0,7))}${r.endMonth?` до ${date(r.endMonth)}`:''}</small></span><span class="cash-recent-value"><strong>${euro(sum,2)}</strong></span></button>`;
  }).join('');
+ // UIP-12: what the regular cash expenses active today add up to each month (exact; EUR only, CSH-02).
+ const runRate=cashRunRate(workspace.state.cashRecurring,cashToday());
  const recent=oneOff.slice(0,5).map(r=>`<button type="button" class="cash-recent-row" data-row="${esc(r.id)}"><span class="cash-recent-date">${day(r.date)}</span>${rowTile(r)}<span class="cash-recent-name">${esc(r.description)}${r.description===rowCategoryLabel(r)?'':`<small>${esc(rowCategoryLabel(r))}</small>`}</span><span class="cash-recent-value"><strong>${euro(r.eur,2)}</strong>${r.currency&&r.currency!=='EUR'&&r.nativeMinor!=null?`<small data-private>${esc(cashAmount(String(r.nativeMinor).replace(/^-/u,''),r.currency))}</small>`:''}</span></button>`).join('');
- const spending=`<section class="ov-card cash-card" aria-labelledby="cash-spent-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="cash-spent-title">Витрати готівкою</h2></div><button type="button" class="button cash-new" data-action="newExpense">+ Витрата</button></div><div class="cash-hero"><strong data-private>${hero(euro(outflows.reduce((sum,r)=>sum+r.eur,0)))}</strong></div>${regular?`<div class="cash-regular"><h3>Щомісяця</h3>${regular}</div>`:''}${recent?`<div class="cash-recent">${recent}</div>`:''}${!outflows.length&&!regular?'<p class="empty-inline">За цей період витрат готівкою немає.</p>':''}<div class="cash-foot"><span>${outflows.length?`${outflows.length} ${recordsWord(outflows.length)}`:''}</span><button type="button" class="link" data-action="newRecurring">+ Щомісячна</button>${outflows.length?'<button type="button" class="link" data-action="cashOperations">Усі</button>':''}</div></section>`;
+ const spending=`<section class="ov-card cash-card" aria-labelledby="cash-spent-title"><div class="ov-card-head"><div class="ov-card-title"><h2 id="cash-spent-title">Витрати готівкою</h2></div><button type="button" class="button cash-new" data-action="newExpense">+ Витрата</button></div><div class="cash-hero"><strong data-private>${hero(euro(outflows.reduce((sum,r)=>sum+r.eur,0)))}</strong></div>${regular?`<div class="cash-regular"><div class="cash-regular-head"><h3>Щомісяця</h3>${runRate===null?'':`<strong data-private>${exactEuro(runRate)} / міс.</strong>`}</div>${regular}</div>`:''}${recent?`<div class="cash-recent">${recent}</div>`:''}${!outflows.length&&!regular?'<p class="empty-inline">За цей період витрат готівкою немає.</p>':''}<div class="cash-foot"><span>${outflows.length?`${outflows.length} ${recordsWord(outflows.length)}`:''}</span><button type="button" class="link" data-action="newRecurring">+ Щомісячна</button>${outflows.length?'<button type="button" class="link" data-action="cashOperations">Усі</button>':''}</div></section>`;
  const trend=cashTrend(),conflicts=[...new Set(trend.observations.filter(r=>r.currency===trend.currency&&r.conflicting).map(r=>r.period))].sort();
  const purchases=allRows().filter(r=>rowOperationType(r)==='cash_fx'&&inPeriod(r.date)).length;
  const switcher=trend.currencies.length>1?`<div class="capital-modes cash-switch" role="tablist" aria-label="Валюта графіка">${trend.currencies.map(c=>`<button type="button" role="tab" data-cash-currency="${esc(c.currency)}" aria-selected="${c.currency===trend.currency}" tabindex="${c.currency===trend.currency?0:-1}">${esc(c.currency)}</button>`).join('')}</div>`:'';
@@ -1033,33 +1034,8 @@ function categoryEdit(cat){open('Категорія',`<form id="category-form" d
 /** Puts freshly rendered markup into a container but keeps one live element (the search field being typed in) in place, so a
  * re-render never blurs it, moves its caret or breaks IME composition. False when the new markup has no field with the same id
  * at the same nesting; the caller then replaces everything. */
-function graftKeeping(container,fresh,keep){
- if(!keep?.id)return false;
- const find=node=>{for(const child of node.children??[]){if(child.id===keep.id)return child;const hit=find(child);if(hit)return hit;}return null;};
- const chain=(node,root)=>{const path=[];for(let n=node;n;n=n.parentNode){if(n===root)return path;path.unshift(n);}return null;};
- const twin=find(fresh),live=chain(keep,container),next=twin&&chain(twin,fresh);
- if(!live||!next||live.length!==next.length||live.some((n,i)=>n.nodeName!==next[i].nodeName))return false;
- live.forEach((node,i)=>{
-  const model=next[i],before=[],after=[];
-  for(let n=model.previousSibling;n;n=n.previousSibling)before.unshift(n);
-  for(let n=model.nextSibling;n;n=n.nextSibling)after.push(n);
-  while(node.previousSibling)node.previousSibling.remove();
-  while(node.nextSibling)node.nextSibling.remove();
-  node.before(...before);node.after(...after);
-  // The typed value stays live; every other attribute follows the new markup.
-  for(const {name} of [...node.attributes])if(name!=='value'&&!model.hasAttribute(name))node.removeAttribute(name);
-  for(const {name,value} of [...model.attributes])if(name!=='value'&&node.getAttribute(name)!==value)node.setAttribute(name,value);
- });
- return true;
-}
-function fillScreen(html){
- const screen=$('#screen'),field=document.activeElement?.matches?.('#search,#collection-search')&&screen.contains(document.activeElement)?document.activeElement:null;
- if(field){const template=document.createElement('template');template.innerHTML=html;if(graftKeeping(screen,template.content,field))return;}
- screen.innerHTML=html;
-}
-/** After a search re-render the field is normally the same element; only a replaced one gets focus and caret back. */
-function keepSearchFocus(field,selector,caret){if(field.isConnected&&document.activeElement===field)return;const next=$(selector);next?.focus();next?.setSelectionRange(caret,caret);}
 function render() {
+ infoPopovers.hideTip();
  renderMarketTicker();
  if(page!=='citizenship'){renderPeriods();$('#history').disabled=false;}
  $('#periods').hidden=page==='citizenship';
@@ -1072,11 +1048,11 @@ function render() {
  if(chapters&&current&&chapters.scrollWidth>chapters.clientWidth)chapters.scrollLeft=current.offsetLeft-(chapters.clientWidth-current.offsetWidth)/2;
  renderNavigation();
  disposeWaveSankey();disposeBankWaves();disposeCitizenship?.();disposeCitizenship=null;
- const wavesHeight=page==='overview'?$('#overview-waves')?.offsetHeight??0:0;
+ const wavesHeight=page==='overview'?$('#overview-waves')?.offsetHeight??0:0,waveTab=focusedWaveTab();
  const investmentHistory=page==='investments'?withBenchmarks(investmentPoints(capitalHistory,period==='all'?{from:'0001-01-01',to:view.capital.asOf}:view.range,view.capital.asOf),investmentData?.comparisons):[];
- document.body.dataset.page=page;
+ document.body.dataset.page=page;syncInbox();
  document.body.toggleAttribute('data-category-insights',page==='transactions'&&Boolean(category));
- fillScreen({overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1,historyState:capitalHistoryState,benchmark:investmentHistory.some(p=>p.brokerSpxMinor!=null||p.nearSpxMinor!=null||p.bankSpxMinor!=null)}),budget,cash,accounts:renderAccountUpdates,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions,citizenship:()=>renderCitizenship(citizenshipData,citizenshipState,citizenshipError,citizenshipAdvice)}[page]());
+ fillScreen($('#screen'),{overview,investments:()=>renderInvestments(investmentData,view.capital,{money:euro,date,hasHistory:investmentHistory.length>1,historyState:capitalHistoryState,benchmark:investmentHistory.some(p=>p.brokerSpxMinor!=null||p.nearSpxMinor!=null||p.bankSpxMinor!=null)}),budget,cash,accounts:renderAccountUpdates,events:()=>collections('trip'),purchases:()=>collections('purchase'),transactions,citizenship:()=>renderCitizenship(citizenshipData,citizenshipState,citizenshipError,citizenshipAdvice)}[page](),'#search,#collection-search');
  const head=$('#screen .head, #screen .journey-head');$('#page-heading').replaceChildren(...(head?[head]:[]));
  if((!activePanel||recordModal())&&head?.children.length>1){const actions=document.createElement('div');actions.className='page-actions';actions.append(...[...head.children].slice(1));head.append(actions);}
  $('.topbar').hidden=recordModal()||!activePanel&&!(page==='transactions'&&category);
@@ -1091,6 +1067,7 @@ function render() {
   navigation?.remember();return;
  }
  const aside=$('#page-aside');if(aside){aside.innerHTML=transactionAside();aside.hidden=!aside.innerHTML;}
+ inlinePicker?.close(false);syncBulkBar();
  mountCategoryBlocks();loadCategoryInsights();
  amountPrivacy.refresh();
  const capitalPoints=page==='investments'?investmentHistory:page==='overview'&&view?capitalTrendPoints(selectedCapital()):[];
@@ -1100,18 +1077,15 @@ function render() {
  loadInvestmentCash();
  mountCashChart($('#screen'),page==='cash'?{...cashTrend(),onSelect:point=>showPanel(point.entryId?{type:'cashBalance',id:point.entryId}:{type:'cashBalance',id:null,accountId:null,period:point.period},true)}:{points:[],currency:''});
  if(page==='accounts')mountAccountUpdates($('.workspace'),{csrf:workspace.csrf,reloadButton:$('#page-heading [data-account-reload]'),onReportRefreshed:refreshAfterReport,onReportState:markReportState});
- if(page==='overview')showOverviewWaves(wavesHeight);
+ if(page==='overview'){showOverviewWaves(wavesHeight);if(waveTab)$(waveTab)?.focus({preventScroll:true});}
  if(recordModal()){markOpenRecord();const bar=detailPage.querySelector('.panel-bar');if(bar)bar.outerHTML=panelBar();}
  navigation?.remember();
 }
 function formFingerprint(){const form=detailPage.querySelector('form');return form?JSON.stringify([...new FormData(form)])+JSON.stringify([...selectedRowIds].sort()):'';}
 function open(title,html) {
- delete detailPage.dataset.layout;
+ disposeMonthlyChart();
  const side=recordModal();
- detailPage.innerHTML=`<header class="detail-heading">${side?panelBar():''}<h1 id="detail-title" tabindex="-1">${esc(title)}</h1></header>${html}<div id="discard-changes" hidden></div><p id="form-error" class="form-error" role="alert" hidden></p>`;
- lockPageScroll(side);detailPage.classList.toggle('record-modal',side);document.body.classList.toggle('has-record-modal',side);detailPage.scrollTop=0;
- $('#screen').hidden=!side;$('#periods').hidden=!side;$('#page-heading').hidden=!side;detailPage.hidden=false;$('.topbar').hidden=side;
- syncModalInert();
+ openModalShell(detailPage,`<header class="detail-heading">${side?panelBar():''}<h1 id="detail-title" tabindex="-1">${esc(title)}</h1></header>${html}<div id="discard-changes" hidden></div><p id="form-error" class="form-error" role="alert" hidden></p>`,side);
  markOpenRecord();
  formBaseline=formFingerprint();
  amountPrivacy.refresh();
@@ -1133,7 +1107,7 @@ function cashExpenseEdit(id=null){
  if(id&&!existing){open('Витрату видалено','<button type="button" class="chip" data-action="close">Назад</button>');return;}
  const accounts=workspace.cashAccounts??[];
  if(!accounts.length){open('Витрата готівкою','<p class="quiet">Готівкових рахунків ще немає.</p><button type="button" class="chip" data-action="close">Назад</button>');return;}
- const today=workspace.today??new Date().toISOString().slice(0,10),account=accounts.find(a=>a.id===existing?.accountId)??accounts.find(a=>a.currency==='EUR')??accounts[0];
+ const today=cashToday(),account=accounts.find(a=>a.id===existing?.accountId)??accounts.find(a=>a.currency==='EUR')??accounts[0];
  const selectedCategory=existing?.category??category;
  open(existing?'Витрата готівкою':'Нова витрата',`<form id="cash-expense-form" data-id="${esc(existing?.id??crypto.randomUUID())}" data-mode="${existing?'update':'create'}" autocomplete="off">
  <div class="cash-amount-line"><label class="cash-amount-field" for="cash-amount"><span>Сума</span><div><input id="cash-amount" data-private name="cashAmount" inputmode="decimal" type="text" placeholder="0,00" maxlength="16" value="${existing?(existing.amountMinor/100).toFixed(2).replace('.',','):''}" required aria-label="Сума витрати"><span id="cash-currency">${esc(account.currency)}</span></div></label></div>
@@ -1196,7 +1170,7 @@ async function changeCashLedger(form,change,message){
   formError(error);
  }finally{savingCash=false;controls.forEach(el=>el.disabled=false);}
 }
-const cashToday=()=>workspace.today??new Date().toISOString().slice(0,10);
+const cashToday=()=>view.currentCapital.asOf;
 const amountText=minor=>(Number(minor)/100).toFixed(2).replace('.',',');
 /** Month-end cash balance (CSH-03): one entry per account and month; a workbook month is shown read-only. */
 function cashBalanceEdit(panel={}){
@@ -1546,7 +1520,12 @@ async function showSavings() {
 function showMonthly() {
  // UIN-07: a note shared by every month is printed once, in its column's heading.
  const fxEverywhere=view.months.length>1&&view.months.every(m=>m.fx===null&&!m.manualOnly);
- open('За місяцями',`<div class="table-wrap"><table class="data monthly-report"><thead><tr><th>Місяць</th><th>Зароблено</th><th>Витрати</th><th>Податки й комісії${fxEverywhere?infoTip('Курсову різницю ще не оцінено'):''}</th><th>Не витрачено</th></tr></thead><tbody>${view.months.map(m=>{const current=monthSpending(m),costs=m.tax+m.bank+(m.fx??0);return `<tr><td>${esc(paymentDate(m.month))}</td><td data-label="Дохід">${euro(m.manualOnly?null:m.income)}</td><td data-label="Витрати">${euro(current)}</td><td data-label="Податки й комісії">${euro(m.manualOnly?null:costs)}${m.fx===null&&!m.manualOnly&&!fxEverywhere?'<small class="subline display-block">курсова різниця не оцінена</small>':''}</td><td data-label="Не витрачено">${euro(m.manualOnly?null:m.income-current-costs)}</td></tr>`;}).join('')}</tbody></table></div>${view.unknown?`<p class="quiet">Нерозібрані перекази · ${euro(view.unknown)}</p>`:''}`);
+ // UIP-12: exact month figures shared by the chart and the table; the unspent share exists only with a positive income.
+ const spent=new Map(view.months.map(m=>[m.month,monthSpending(m)]));
+ const series=monthlySeries(view.months,m=>spent.get(m.month)),byMonth=new Map(series.map(p=>[p.month,p]));
+ const chart=series.length>=2?'<figure class="monthly-chart"><div class="monthly-chart-canvas" data-monthly-chart tabindex="0" role="img" aria-label="Дохід, витрати й податки та не витрачена частка доходу за місяцями. Стрілки вліво й вправо перемикають місяці"></div><p class="capital-live" aria-live="polite"></p></figure>':'';
+ open('За місяцями',`${chart}<div class="table-wrap"><table class="data monthly-report"><thead><tr><th>Місяць</th><th>Зароблено</th><th>Витрати</th><th>Податки й комісії${fxEverywhere?infoTip('Курсову різницю ще не оцінено'):''}</th><th>Не витрачено</th></tr></thead><tbody>${view.months.map(m=>{const current=spent.get(m.month),costs=BigInt(m.tax)+BigInt(m.bank)+BigInt(m.fx??0),point=byMonth.get(m.month);return `<tr><td>${esc(paymentDate(m.month))}</td><td data-label="Дохід">${euro(m.manualOnly?null:m.income)}</td><td data-label="Витрати">${exactEuro(current,0)}</td><td data-label="Податки й комісії">${exactEuro(m.manualOnly?null:costs,0)}${m.fx===null&&!m.manualOnly&&!fxEverywhere?'<small class="subline display-block">курсова різниця не оцінена</small>':''}</td><td data-label="Не витрачено">${exactEuro(point?.remainderMinor,0)}${point?.rateTenths!=null?`<small class="subline display-block monthly-rate" data-private>${rateText(point.rateTenths)}</small>`:''}</td></tr>`;}).join('')}</tbody></table></div>${view.unknown?`<p class="quiet">Нерозібрані перекази · ${euro(view.unknown)}</p>`:''}`);
+ mountMonthlyChart(detailPage,series,{money:exactEuro});
 }
 function showCosts() {
  open('Податки й комісії',stats([['Від доходу',percent(view.tax+view.bank,view.income)],['Сплачено',euro(view.tax+view.bank,2)]])+line('Податки',view.tax)+line('Банк',view.bank)+line(`Курсова різниця (${view.fx===null?'—':percent(view.fx,view.income)} доходу)`,view.fx)+`<div class="line total-line"><span>Разом із курсовою різницею · від доходу</span><strong>${view.fx===null?'—':percent(view.tax+view.bank+view.fx,view.income)}</strong></div><div class="flat-note inline-detail"><span class="flat-label">Розрахунок</span><p class="quiet">База: дохід ${euro(view.income,2)} · ${esc(titlePeriod())}. Курсова різниця — оцінка відхилення від офіційного курсу.${fxCoverageNote(view)?` ${esc(fxCoverageNote(view))}`:''}</p></div><div class="table-wrap"><table class="data cost-records"><thead><tr><th>Дата</th><th>Складова</th><th>EUR</th></tr></thead><tbody>${view.costRows.map(r=>`<tr><td>${date(r.date)}</td><td>${esc(r.label)}</td><td>${euro(r.eur,2)}</td></tr>`).join('')}</tbody></table></div>`);
@@ -1589,9 +1568,121 @@ function renderBudgetYearComparison(){
  $('#budget-year-comparison').innerHTML=`<div class="table-wrap"><table class="data by-table"><colgroup><col class="by-col-cat"><col span="${comparable?8:7}"></colgroup><thead><tr><th rowspan="2" class="by-cat">Категорія</th><th colspan="3" class="by-group">${mark(a)}</th><th colspan="3" class="by-group by-sep">${mark(b)}</th><th colspan="${comparable?2:1}" class="by-group by-sep">Зміна</th></tr><tr><th>Витрачено</th><th>Бюджет</th><th title="Річний бюджет, поділений на 12">На місяць</th><th class="by-sep">Витрачено</th><th>Бюджет</th><th title="Річний бюджет, поділений на 12">На місяць</th>${comparable?'<th class="by-sep">Витрачено</th><th>Бюджет</th>':'<th class="by-sep">Бюджет</th>'}</tr></thead><tbody>${rows.map(r=>row(`<button type="button" class="link" data-budget="${esc(r.category)}">${esc(categoryName(r.category))}</button>`,r.x,r.y)).join('')}</tbody><tfoot>${row('Разом',{plan:a.plan,actual:a.actual},{plan:b.plan,actual:b.actual})}</tfoot></table></div><p class="by-note">${notes}</p>`;
  amountPrivacy.refresh();
 }
+/* UIP-11: bulk edit of the chosen operations. The bar shows only while something is chosen and sits over the list. */
+const operationsWord=n=>n%10===1&&n%100!==11?'операцію':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'операції':'операцій';
+function bulkBarHtml(){
+ const n=selectedTxIds.size,trips=workspace.state.collections.filter(c=>c.kind!=='purchase').sort((a,b)=>b.start.localeCompare(a.start));
+ return `<div class="tx-bulk-bar" role="region" aria-label="Масові дії"><span class="tx-bulk-count" aria-live="polite">Обрано ${n}</span><select class="select" data-bulk-category aria-label="Змінити категорію"><option value="" selected>Категорія…</option>${categoryKeys().map(c=>`<option value="${esc(c)}">${esc(categoryName(c))}</option>`).join('')}</select><select class="select" data-bulk-trip aria-label="Прив’язати до поїздки"><option value="" selected>Поїздка…</option>${trips.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} · ${esc(tripDates(c))}</option>`).join('')}<option value="" data-remove-trip>Прибрати з поїздки</option></select><button type="button" class="tx-bulk-clear" data-action="clearTxSelection" aria-label="Скасувати вибір" title="Скасувати вибір">×</button></div>`;
+}
+function syncBulkBar(){
+ const screen=$('#screen'),show=page==='transactions'&&selectedTxIds.size>0&&Boolean(workspace);
+ document.body.classList.toggle('has-tx-selection',show);
+ const bar=screen.querySelector(':scope>.tx-bulk-bar');
+ if(!show){bar?.remove();return;}
+ if(bar&&bar.contains(document.activeElement)){bar.querySelector('.tx-bulk-count').textContent=`Обрано ${selectedTxIds.size}`;return;}
+ if(bar)bar.outerHTML=bulkBarHtml();else screen.insertAdjacentHTML('beforeend',bulkBarHtml());
+}
+/** A chapter or period change closes the category list and forgets the chosen operations. */
+function resetPowerTools(samePage){inlinePicker?.close(false);if(!samePage){selectedTxIds.clear();document.body.classList.remove('has-tx-selection');$('#screen>.tx-bulk-bar')?.remove();}}
+function clearTxSelection(focus=true){
+ selectedTxIds.clear();
+ document.querySelectorAll('#screen .tx-select:checked').forEach(box=>{box.checked=false;box.closest('.tx-row')?.classList.remove('is-selected');});
+ syncBulkBar();if(focus)$('#search')?.focus({preventScroll:true});
+}
+async function bulkChange(patch){
+ const ids=[...selectedTxIds].filter(id=>reportRow(id));if(!ids.length){clearTxSelection();return;}
+ if(bulkSaving)return;
+ const y=window.scrollY,started=navigationRender;
+ const controls=[...document.querySelectorAll('.tx-bulk-bar select,.tx-bulk-bar button')];
+ bulkSaving=true;controls.forEach(el=>{el.disabled=true;});
+ try{
+  await api('/api/change',{action:'bulkRow',ids,...patch,revision:workspace.revision});
+  if(started===navigationRender)for(const id of ids)selectedTxIds.delete(id);
+  await reload();
+  if(started===navigationRender){window.scrollTo(0,y);$('#search')?.focus({preventScroll:true});}
+  notice(`Оновлено ${ids.length} ${operationsWord(ids.length)}`,{undo:true});
+ }catch(error){
+  failure(error);
+  for(const control of controls)if(control.tagName==='SELECT')control.selectedIndex=0;
+ }finally{bulkSaving=false;controls.forEach(el=>{el.disabled=false;});}
+}
+/* UIP-11: one click on a bank expense's category opens a short list beside it; other rows keep the record modal. */
+function openInlinePicker(button){
+ const id=button.dataset.row,r=allRows().find(x=>x.id===id),bank=reportRow(id);
+ if(!inlineCategoryEligible(r,bank))return false;
+ // A second click on the same category closes the list (its press already closed it) instead of reopening it.
+ if(inlineClosed?.anchor===button&&window.performance.now()-inlineClosed.at<500){inlineClosed=null;return true;}
+ inlinePicker?.close(false);
+ const override=Object.hasOwn(workspace.state.overrides,id)?workspace.state.overrides[id]:undefined;
+ const current=override?.category??r.baseCategory??r.homeGroup??r.group;
+ const categories=[...new Set([...categoryKeys(),current])].map(key=>({key,name:categoryName(key),tone:categoryIdentity(categoryName(key),key).tone}));
+ inlinePicker=openInlineCategory({anchor:button,categories,current,onSelect:key=>saveInlineCategory(id,key),onClose:reason=>{inlinePicker=null;inlineClosed=reason==='outside'?{anchor:button,at:window.performance.now()}:null;}});
+ return true;
+}
+async function saveInlineCategory(id,category){
+ const bank=reportRow(id);if(!bank)return;
+ const override=Object.hasOwn(workspace.state.overrides,id)?workspace.state.overrides[id]:undefined,y=window.scrollY,started=navigationRender;
+ try{
+  await api('/api/change',{...inlineRowChange(override,bank,category),revision:workspace.revision});
+  await reload();notice('Збережено',{undo:true});
+  if(started===navigationRender){window.scrollTo(0,y);document.querySelector(`#screen .tx-cat[data-row="${CSS.escape(id)}"]`)?.focus({preventScroll:true});}
+ }catch(error){failure(error);}
+}
+/* UIP-11: ⌘K / Ctrl+K quick search over the loaded page state; it sends no request of its own. */
+const paletteChapters=['overview','investments','budget','events','purchases','transactions','cash','accounts','citizenship'];
+function paletteSources(){
+ const hidden=$('#amount-privacy')?.getAttribute('aria-pressed')==='true';
+ const chapters=paletteChapters.map(p=>({label:pages[p],search:'розділ сторінка',run:{type:'page',page:p}}));
+ const action=(label,run,search='')=>({label,search:`дія ${search}`,run});
+ const actions=workspace?[
+  action('+ Витрата готівкою',{type:'panel',page:'cash',panel:{type:'cashExpense',id:null}},'нова готівка'),
+  action('+ Щомісячна витрата',{type:'panel',page:'cash',panel:{type:'cashRecurring',id:null}},'нова регулярна готівка'),
+  action('Оновити залишок готівки',{type:'panel',page:'cash',panel:{type:'cashBalance',id:null,accountId:null,period:null}},'готівка'),
+  action('+ Поїздка',{type:'panel',page:'events',panel:{type:'collection',kind:'trip'}},'нова подія'),
+  action('+ Покупка',{type:'panel',page:'purchases',panel:{type:'collection',kind:'purchase'}},'нова'),
+  action('Оновити курси та індекси',{type:'rates'},'котирування крипто'),
+  action(hidden?'Показати суми':'Приховати суми',{type:'privacy'},'приховати показати суми'),
+  action('Історія правок',{type:'history'},'зміни'),
+  action('Скасувати останню правку',{type:'undo'},'відмінити'),
+ ]:[action(hidden?'Показати суми':'Приховати суми',{type:'privacy'},'приховати показати суми')];
+ if(!workspace)return {chapters,actions,countries:paletteCountries()};
+ // UIP-12: while something needs attention, the inbox leads the actions.
+ const inbox=page==='citizenship'?0:inboxItems().length;
+ if(inbox)actions.unshift(action(inboxLabel(inbox),{type:'inbox'},'потребує уваги звірка'));
+ const categories=categoryKeys().map(key=>({label:categoryName(key),search:key,tone:categoryIdentity(categoryName(key),key).tone,run:{type:'category',key}}));
+ const collections=[...workspace.state.collections].sort((a,b)=>b.start.localeCompare(a.start)).map(c=>({label:c.name,meta:`${c.kind==='purchase'?'Покупка':'Поїздка'} · ${tripDates(c)}`,run:{type:'collection',id:c.id,kind:c.kind}}));
+ const rows=allRows().filter(r=>!r.splitParent&&r.reportingScope!=='trip_only').sort((a,b)=>b.date.localeCompare(a.date)).map(r=>({label:displayName(r)||r.description,meta:`${date(r.date)} · ${accountLabel(r)}`,amount:euro(r.eur,2),search:`${r.description} ${bankText(r)??''} ${r.provider} ${prettyProvider(r.provider)} ${r.date}`,run:{type:'row',id:r.id}}));
+ return {chapters,actions,categories,collections,rows,countries:paletteCountries()};
+}
+const paletteCountries=()=>(citizenshipData?.countries??[]).map(c=>({label:c.name,meta:c.code,search:c.code,run:{type:'country',code:c.code}}));
+function openPalette(){
+ if(palette){palette.close();return;}
+ // An open form with unsaved edits keeps the keyboard; the shortcut does nothing over it.
+ if(!detailPage.hidden&&formBaseline!==formFingerprint())return;
+ infoPopovers.hideTip();inlinePicker?.close(true);closePeriodPicker(true);
+ const background=[...MODAL_BACKGROUND,'#detail-page','#record-backdrop'].map(s=>document.querySelector(s)).filter(Boolean);
+ palette=openCommandPalette({sources:paletteSources,background,onRun:runPaletteItem,onClose:()=>{palette=null;infoPopovers.hideTip();}});
+}
+const chapterReset={query:'',category:'',collectionQuery:'',collectionKind:'all',transactionStatus:'all',transactionProvider:'',allCollections:false,seasonOnly:false,openCollection:'',transactionLimit:80};
+async function runPaletteItem(item){
+ const run=item.run;if(!navigation&&!['privacy'].includes(run.type))return;
+ try{
+  if(run.type==='page')await navigate({page:run.page,...chapterReset});
+  else if(run.type==='panel'){if(page===run.page&&!openCollection)await showPanel(run.panel);else await navigate({page:run.page,...chapterReset,panel:run.panel});}
+  else if(run.type==='category')await navigate({page:'transactions',...chapterReset,category:run.key,transactionStatus:'expenses'});
+  else if(run.type==='collection')await navigate({page:run.kind==='purchase'?'purchases':'events',...chapterReset,openCollection:run.id});
+  else if(run.type==='row'){if(page==='transactions'&&!activePanel)await showPanel({type:'row',id:run.id},true);else await navigate({page:'transactions',...chapterReset,panel:{type:'row',id:run.id}});}
+  else if(run.type==='country')await navigate({page:'citizenship',citizenship:{...citizenshipState,view:'country',country:run.code},focus:'#cit-page-title'});
+  else if(run.type==='rates')await refreshCrypto(true);
+  else if(run.type==='privacy')$('#amount-privacy')?.click();
+  else if(run.type==='history')await showPanel({type:'history'});
+  else if(run.type==='inbox')await showPanel({type:'inbox'});
+  else if(run.type==='undo')await mutate({action:'undo'});
+ }catch(error){failure(error);}
+}
 async function showHistory() {
  const records=await api('/api/history');
- const labels={operationSplit:'Розподіл оплати',cashExpense:'Витрата готівкою',deleteCashExpense:'Видалення готівкової витрати',cashRecurring:'Щомісячна витрата готівкою',deleteCashRecurring:'Видалення щомісячної витрати',cashBalance:'Залишок готівки',deleteCashBalance:'Видалення залишку готівки',row:'Назва та категорія операції',categoryName:'Назва категорії',budget:'Бюджет категорії',budgetPeriods:'Періоди бюджету',collection:'Подія або покупка',deleteCollection:'Видалення запису',undo:'Скасування правки',report_refresh:'Оновлення фінансового звіту',statementUpload:'Збереження виписки',gift_category_split:'Подарунки — окрема категорія',wave_history_projection:'Оновлення історії хвиль',crypto_quote_refresh:'Оновлення криптооцінки',crypto_daily_close:'Денні ціни криптовалют'};
+ const labels={operationSplit:'Розподіл оплати',cashExpense:'Витрата готівкою',deleteCashExpense:'Видалення готівкової витрати',cashRecurring:'Щомісячна витрата готівкою',deleteCashRecurring:'Видалення щомісячної витрати',cashBalance:'Залишок готівки',deleteCashBalance:'Видалення залишку готівки',row:'Назва та категорія операції',bulkRow:'Масова правка операцій',categoryName:'Назва категорії',budget:'Бюджет категорії',budgetPeriods:'Періоди бюджету',collection:'Подія або покупка',deleteCollection:'Видалення запису',undo:'Скасування правки',report_refresh:'Оновлення фінансового звіту',statementUpload:'Збереження виписки',gift_category_split:'Подарунки — окрема категорія',wave_history_projection:'Оновлення історії хвиль',crypto_quote_refresh:'Оновлення криптооцінки',crypto_daily_close:'Денні ціни криптовалют'};
  open('Історія правок',`<p class="quiet">Виписки ${date(workspace.statementCoverage.start)}–${date(workspace.statementCoverage.end)}</p>${records[0]&&!['undo','report_refresh','statementUpload','crypto_quote_refresh','crypto_daily_close'].includes(records[0].action)?'<button type="button" class="button outline" data-action="undo">Скасувати останню</button>':''}${records.map(r=>`<div class="line"><span title="${esc(r.action)}">${esc(labels[r.action]??'Службове оновлення даних')}<small class="subline display-block">${new Date(r.createdAt).toLocaleString('uk-UA')}</small></span><b>v${r.revision}</b></div>`).join('')||'<p class="empty">Правок немає</p>'}`);
 }
 function paymentList(c) {
@@ -1625,6 +1716,8 @@ document.addEventListener('click',async event=>{
  if(b.dataset.action==='moreLinks'){linkLimit+=60;renderLinks($('#link-search').value);return;}
  if(b.dataset.action==='resetRecord'){await showActivePanel();$('#detail-title')?.focus({preventScroll:true});return;}
  if(b.dataset.step){await stepRecord(Number(b.dataset.step));return;}
+ if(b.dataset.action==='actionInbox'){await showPanel({type:'inbox'});return;}
+ if(b.dataset.inbox){const item=inboxItems().find(i=>i.id===b.dataset.inbox);if(item)await navigate({...chapterReset,...item.actionPayload});return;}
  if(b.dataset.cashRecurring){showPanel({type:'cashRecurring',id:b.dataset.cashRecurring},fromPage);return;}
  if(b.dataset.action==='cashBalance'){showPanel({type:'cashBalance',id:null,accountId:b.dataset.cashAccount??null,period:b.dataset.cashPeriod??null},fromPage);return;}
  if(b.dataset.cashCurrency){cashCurrency=b.dataset.cashCurrency;render();document.querySelector(`[data-cash-currency="${CSS.escape(cashCurrency)}"]`)?.focus({preventScroll:true});return;}
@@ -1650,6 +1743,7 @@ document.addEventListener('click',async event=>{
  if(b.dataset.action==='addSplitPart'){detailPage.querySelector('#split-parts').insertAdjacentHTML('beforeend',splitPartFields({id:crypto.randomUUID(),name:'',amountMinor:0,kind:'expense',category:categoryKeys()[0]},detailPage.querySelector('form').dataset.currency));updateSplitTotal();return;}
  if(b.dataset.action==='removeSplitPart'){b.closest('.split-part').remove();updateSplitTotal();return;}
  if(b.dataset.removeSplit){await mutate({action:'operationSplit',id:b.dataset.removeSplit,split:null});return;}
+ if(b.matches('#screen .tx-cat')&&openInlinePicker(b))return;
  if(b.dataset.row){await showPanel({type:'row',id:b.dataset.row},Boolean(b.closest('#screen')));if(!pendingLeave&&b.matches('.tx-cat,.category-badge')){const field=detailPage.querySelector('[name=category],[name=cashCategory]');if(field?.getClientRects().length)field.focus({preventScroll:true});}return;}
  if(b.dataset.linkPayments){showPanel({type:'collectionLinks',id:b.dataset.linkPayments},fromPage);return;}
  if(b.dataset.payment){showPanel({type:'payment',collectionId:b.dataset.payment,id:b.dataset.paymentId??null},fromPage);return;}
@@ -1659,7 +1753,7 @@ document.addEventListener('click',async event=>{
  if(b.dataset.nearPage){nearLedgerPage=Math.max(0,nearLedgerPage+Number(b.dataset.nearPage));open('Крипто',cryptoBox());return;}
  if(b.dataset.provider){showPanel({type:'accounts',provider:b.dataset.provider});return;}
  if(b.dataset.delete){await mutate({action:'deleteCollection',id:b.dataset.delete});return;}
- const actions={retryNearLedger:()=>{nearLedgerFailed=false;loadNearLedger();open('Крипто',cryptoBox());},transactionFilters:()=>{transactionFiltersOpen=!transactionFiltersOpen;render();document.querySelector('.tx-filter-toggle')?.focus({preventScroll:true});},retryInvestmentCash,retryCategoryInsights:()=>{categoryInsightKey='';loadCategoryInsights();},retryCapitalHistory:()=>{loadCapitalHistory();render();},retryWaves,newExpense:()=>showPanel({type:'cashExpense',id:null},fromPage),cashOperations:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'cash',transactionProvider:'',transactionLimit:80}),cashFxOperations:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'cash_fx',transactionProvider:'',transactionLimit:80}),deleteExpense:()=>deleteCashExpense(),newRecurring:()=>showPanel({type:'cashRecurring',id:null},fromPage),deleteRecurring:()=>{const form=$('#cash-recurring-form');if(form)return changeCashLedger(form,{action:'deleteCashRecurring',id:form.dataset.id},'Щомісячну витрату видалено');},deleteBalance:()=>{const form=$('#cash-balance-form');if(form)return changeCashLedger(form,{action:'deleteCashBalance',id:form.dataset.id},'Залишок видалено');},back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'},fromPage),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();navigation.remember();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),crypto:()=>showPanel({type:'crypto'}),refreshMarketRates:()=>refreshCrypto(true),periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'})};
+ const actions={retryNearLedger:()=>{nearLedgerFailed=false;loadNearLedger();open('Крипто',cryptoBox());},transactionFilters:()=>{transactionFiltersOpen=!transactionFiltersOpen;render();document.querySelector('.tx-filter-toggle')?.focus({preventScroll:true});},retryInvestmentCash,retryCategoryInsights:()=>{categoryInsightKey='';loadCategoryInsights();},retryCapitalHistory:()=>{loadCapitalHistory();render();},retryWaves,newExpense:()=>showPanel({type:'cashExpense',id:null},fromPage),cashOperations:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'cash',transactionProvider:'',transactionLimit:80}),cashFxOperations:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'cash_fx',transactionProvider:'',transactionLimit:80}),deleteExpense:()=>deleteCashExpense(),newRecurring:()=>showPanel({type:'cashRecurring',id:null},fromPage),deleteRecurring:()=>{const form=$('#cash-recurring-form');if(form)return changeCashLedger(form,{action:'deleteCashRecurring',id:form.dataset.id},'Щомісячну витрату видалено');},deleteBalance:()=>{const form=$('#cash-balance-form');if(form)return changeCashLedger(form,{action:'deleteCashBalance',id:form.dataset.id},'Залишок видалено');},back:goBack,forward:()=>navigation.forward(),categories:()=>showPanel({type:'categories'},fromPage),budgetYears:()=>showPanel({type:'budgetYears'}),originalCategoryName:()=>{detailPage.querySelector('[name=name]').value=detailPage.querySelector('form').dataset.category;},close:()=>close(),discard:()=>{const resume=pendingLeave;pendingLeave=null;if(resume)resume();else close(true);},keepEditing:()=>{pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();},resetTransactions:()=>{category='';query='';transactionStatus='all';transactionProvider='';transactionLimit=80;render();$('#search').focus();navigation.remember();},resetCollectionFilters:()=>{collectionQuery='';seasonOnly=false;collectionKind='all';render();},accounts:()=>showPanel({type:'accounts'}),monthly:()=>showPanel({type:'monthly'}),costs:()=>showPanel({type:'costs'}),savings:()=>showPanel({type:'savings'}),spending:()=>navigate({page:'transactions',category:'',query:'',transactionStatus:'expenses',transactionProvider:'',transactionLimit:80}),crypto:()=>showPanel({type:'crypto'}),refreshMarketRates:()=>refreshCrypto(true),periodPicker:togglePeriodPicker,newBudget:()=>showPanel({type:'budget'}),allCollections:()=>navigate({period:'all',allCollections:false}),more:()=>{transactionLimit+=80;render();},undo:()=>mutate({action:'undo'}),clearTxSelection:()=>clearTxSelection(),commandPalette:openPalette};
  if(actions[b.dataset.action])await actions[b.dataset.action]();
 });
 document.addEventListener('wave-root-select',event=>{waveRoot=event.detail;fillOverviewWaves(event.target.closest?.('.wv-flow')?.dataset.waveFlow);navigation?.remember();$('.wv-detail:not([hidden]) h4')?.focus({preventScroll:true});});
@@ -1667,6 +1761,8 @@ document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&bpState){event.preventDefault();bpClose(true);return;}
  if(event.key==='Escape'&&$('#period-popover')&&!$('#period-popover').hidden){event.preventDefault();closePeriodPicker(true);return;}
  if(event.key==='Escape'&&recordModal()&&!detailPage.hidden){event.preventDefault();if(!$('#discard-changes').hidden){pendingLeave=null;$('#discard-changes').hidden=true;detailPage.querySelector('input,select')?.focus();}else close();return;}
+ if(isPaletteShortcut(event)){if(detailPage.hidden||formBaseline===formFingerprint()){event.preventDefault();openPalette();}return;}
+ if(event.key==='Escape'&&page==='transactions'&&selectedTxIds.size&&detailPage.hidden&&!inlinePicker){event.preventDefault();clearTxSelection();}
 });
 document.addEventListener('focusin',event=>{if(!event.target.closest('.period-control'))closePeriodPicker();});
 document.addEventListener('input',event=>{
@@ -1678,6 +1774,14 @@ document.addEventListener('input',event=>{
  if(event.target.id==='collection-search'){const field=event.target,caret=field.selectionStart;collectionQuery=field.value;render();keepSearchFocus(field,'#collection-search',caret);navigation.remember();}
 });
 document.addEventListener('change',async event=>{
+ if(event.target.matches?.('[data-tx-select]')){
+  const box=event.target,id=box.dataset.txSelect;
+  if(box.checked&&selectedTxIds.size>=200){box.checked=false;notice('Можна обрати до 200 операцій');return;}
+  if(box.checked)selectedTxIds.add(id);else selectedTxIds.delete(id);
+  box.closest('.tx-row')?.classList.toggle('is-selected',box.checked);syncBulkBar();return;
+ }
+ if(event.target.matches?.('[data-bulk-category]')){if(event.target.value)await bulkChange({category:event.target.value});return;}
+ if(event.target.matches?.('[data-bulk-trip]')){const option=event.target.selectedOptions[0];if(option?.hasAttribute('data-remove-trip'))await bulkChange({tripId:null});else if(event.target.value)await bulkChange({tripId:event.target.value});return;}
  if(event.target.matches?.('.bg-sort-select')){const [key,direction]=event.target.value.split(':');budgetSort=key;budgetSortDirection=direction;render();document.querySelector('.bg-sort-select')?.focus({preventScroll:true});return;}
  if(event.target.closest('#row-form'))syncRecordActions();
  if(event.target.name==='budgetFromMonth'||event.target.name==='budgetToMonth'){const row=event.target.closest('.budget-period'),kind=event.target.name.slice(0,-5),year=row?.querySelector(`[name=${kind}Year]`);if(year&&!event.target.value&&kind==='budgetTo')year.value='';else if(year&&event.target.value&&!year.value)year.value=row.querySelector('[name=budgetFromYear]')?.value||String(new Date().getFullYear());}
