@@ -56,6 +56,32 @@ export function exactQualityScore(advice,code){
  return sum>0?criteria.reduce((s,k)=>s+k.weight*row[k.id].score,0)/sum:null;
 }
 
+/** CIT-53: fixed anchors map the tax-adjusted public-service base onto 1–10; unrounded. */
+export function taxRoiScore(raw){
+ if(!Number.isFinite(raw))return null;
+ const anchors=[[2,1],[3,3],[4,5],[5,7],[6,9],[7,10]];
+ if(raw<=anchors[0][0])return 1;
+ for(let i=1;i<anchors.length;i++){
+  const [x,y]=anchors[i],[px,py]=anchors[i-1];
+  if(raw<=x)return clamp(py+(raw-px)/(x-px)*(y-py),1,10);
+ }
+ return 10;
+}
+/** CIT-53: derived public-service return on the effective tax burden. Never part of the overall rating; missing is null, not zero. */
+export const taxRoiWeights={health:.35,family:.30,education:.20,safety:.15};
+export function taxReturnValue(code,advice,taxEstimate){
+ const row=advice?.scores?.[code],rate=taxEstimate?.rate;
+ if(!advice?.taxScenario||!row||!Number.isFinite(rate)||rate<0)return null;
+ if(Array.isArray(advice.criteria)&&!Object.keys(taxRoiWeights).every(id=>advice.criteria.some(k=>k.id===id)))return null;
+ const parts={};
+ for(const id of Object.keys(taxRoiWeights)){
+  const score=row[id]?.score;
+  if(!Number.isFinite(score)||score<1||score>10)return null;
+  parts[id]=score;
+ }
+ const service=Object.entries(taxRoiWeights).reduce((sum,[id,weight])=>sum+parts[id]*weight,0),raw=service*(1-rate/100);
+ return {score:taxRoiScore(raw),raw,service,taxRate:rate,parts};
+}
 /** Empty is not zero. Monetary assumptions are EUR per month, bounded and finite. */
 export function scenarioNumber(value){
  if(typeof value!=='string'&&typeof value!=='number')return null;

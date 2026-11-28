@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,it,expect} from 'vitest';
+import {formatScript} from './support/web-script';
 import {citizenshipCatalog} from '@/server/workspace/citizenship/catalog';
 import type {CountryResearch} from '@/server/workspace/citizenship/model';
 import type {CitizenshipAdvice} from '../../scripts/citizenship-advice';
@@ -13,7 +14,7 @@ type Rank={min:number;max:number};
 type Robust={rows:(Decision&{rank:Rank;weightRange:Rank;scoreRange:Rank;stableTop3:boolean})[];excluded:Decision[];weightCases:number;scoreCases:number;budgetCases:number};
 type Quote={city:string;currency:string;amount:number;date:string};
 const catalog=JSON.parse(JSON.stringify(citizenshipCatalog));
-const sources=['citizenship-tax.js','citizenship-model.js','citizenship-model-ui.js','citizenship.js'].map(file=>readFileSync('src/web/'+file,'utf8').replace(/^import .*;$/gmu,'').replaceAll('export function ','function ').replaceAll('export const ','const ')).join('\n');
+const sources=formatScript+'\n'+['citizenship-tax.js','citizenship-model.js','citizenship-model-ui.js','citizenship.js'].map(file=>readFileSync('src/web/'+file,'utf8').replace(/^import .*;$/gmu,'').replaceAll('export function ','function ').replaceAll('export const ','const ')).join('\n');
 const model=runInNewContext(sources+';({decisionGates,exactQualityScore,budgetScenario,purchasingScore,scenarioNumber,marketRent,rentInEuro,decisionRows,rankingRobustness,renderCitizenship,sortCitizenshipCountries,scoreScales})') as {
  decisionGates:(country:CountryResearch,advice:CitizenshipAdvice|null,state:State)=>Gate;
  exactQualityScore:(advice:CitizenshipAdvice|null,code:string)=>number|null;
@@ -193,5 +194,53 @@ describe('CIT-36 navigation, privacy and model rendering',()=>{
   expect(overview).not.toContain('cit-gate-');expect(overview).toContain('cit-power-IE');expect(overview).toContain('З бюджетом');
   const page=model.renderCitizenship(catalog,state({view:'country',country:'IE',ranking:'budget',scenarios:{IE:net}}),false,synthetic);
   expect(page).toContain('З бюджетом');expect(page).toContain('Покриття кошика');
+ });
+});
+
+describe('CIT-53 derived tax return',()=>{
+ const roi=runInNewContext(sources+';({taxRoiScore,taxReturnValue,exactQualityScore})') as {
+  taxRoiScore:(raw:unknown)=>number|null;
+  taxReturnValue:(code:string,advice:unknown,estimate:unknown)=>{score:number;raw:number;service:number;taxRate:number;parts:Record<string,number>}|null;
+  exactQualityScore:(advice:unknown,code:string)=>number|null;
+ };
+ // Entirely synthetic scores and burden.
+ const ids=['health','family','education','safety','career'];
+ const scenario={annualIncomeEur:50000,periodStart:'2090-01-01',periodEnd:'2090-12-31',observedAt:'2091-01-01',source:'Synthetic'};
+ const roiAdvice=(scores:Record<string,number>,taxScenario:unknown=scenario)=>({version:2,updatedAt:'2090-01-01',profile:[],notes:{},criteria:ids.map(id=>({id,title:id,short:id,basis:'Synthetic',weight:.2,uses:[]})),scores:{XX:Object.fromEntries(Object.entries(scores).map(([id,score])=>[id,{score,why:'Synthetic'}]))},...(taxScenario?{taxScenario}:{})});
+ it('maps the raw base through fixed anchors, clamped to 1–10',()=>{
+  for(const [raw,score] of [[2,1],[3,3],[4,5],[5,7],[6,9],[7,10]])expect(roi.taxRoiScore(raw)).toBe(score);
+  expect(roi.taxRoiScore(2.5)).toBeCloseTo(2,10);expect(roi.taxRoiScore(6.5)).toBeCloseTo(9.5,10);expect(roi.taxRoiScore(4.25)).toBeCloseTo(5.5,10);
+  for(const raw of [1.99,0,-3])expect(roi.taxRoiScore(raw)).toBe(1);
+  for(const raw of [7.01,10,1e9])expect(roi.taxRoiScore(raw)).toBe(10);
+  for(const raw of [Number.NaN,Infinity,-Infinity,undefined,null,'5'])expect(roi.taxRoiScore(raw)).toBeNull();
+ });
+ it('weights health, family, education and safety and discounts the effective burden exactly',()=>{
+  const advice=roiAdvice({health:8,family:7,education:6,safety:9,career:2});
+  const value=roi.taxReturnValue('XX',advice,{rate:30,total:15000})!;
+  expect(value.service).toBeCloseTo(8*.35+7*.3+6*.2+9*.15,10);
+  expect(value.raw).toBeCloseTo(7.45*.7,10);expect(value.score).toBeCloseTo(7+(5.215-5)*2,10);
+  expect(value.taxRate).toBe(30);expect(value.parts).toEqual({health:8,family:7,education:6,safety:9});
+  expect(roi.taxReturnValue('XX',advice,{rate:0})!.raw).toBeCloseTo(7.45,10);
+  expect(roi.taxReturnValue('XX',advice,{rate:100})).toMatchObject({score:1,raw:0,taxRate:100});
+  const extreme=roi.taxReturnValue('XX',advice,{rate:369.516})!;
+  expect(extreme.score).toBe(1);expect(extreme.taxRate).toBe(369.516);expect(extreme.raw).toBeLessThan(0);
+ });
+ it('returns null for any missing or invalid input instead of zero',()=>{
+  const full={health:8,family:7,education:6,safety:9,career:2};
+  expect(roi.taxReturnValue('XX',roiAdvice(full,null),{rate:30})).toBeNull();
+  const missingCriterion=roiAdvice(full);missingCriterion.criteria=missingCriterion.criteria.filter(k=>k.id!=='education');
+  expect(roi.taxReturnValue('XX',missingCriterion,{rate:30})).toBeNull();
+  for(const id of ['health','family','education','safety']){
+   const rest=Object.fromEntries(Object.entries(full).filter(([key])=>key!==id));expect(roi.taxReturnValue('XX',roiAdvice(rest),{rate:30})).toBeNull();
+   for(const bad of [0,11,Number.NaN])expect(roi.taxReturnValue('XX',roiAdvice({...full,[id]:bad}),{rate:30})).toBeNull();
+  }
+  for(const estimate of [null,undefined,{},{rate:Number.NaN},{rate:Infinity},{rate:-1},{rate:'30'}])expect(roi.taxReturnValue('XX',roiAdvice(full),estimate)).toBeNull();
+  expect(roi.taxReturnValue('YY',roiAdvice(full),{rate:30})).toBeNull();expect(roi.taxReturnValue('XX',null,{rate:30})).toBeNull();
+ });
+ it('never changes the weighted quality score',()=>{
+  const advice=roiAdvice({health:8,family:7,education:6,safety:9,career:2}),before=roi.exactQualityScore(advice,'XX');
+  roi.taxReturnValue('XX',advice,{rate:30});
+  expect(roi.exactQualityScore(advice,'XX')).toBe(before);expect(before).toBeCloseTo((8+7+6+9+2)/5,10);
+  expect(roi.exactQualityScore(roiAdvice({health:8,family:7,education:6,safety:9,career:2},null),'XX')).toBe(before);
  });
 });

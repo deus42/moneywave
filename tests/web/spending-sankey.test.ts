@@ -1,11 +1,11 @@
-import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {webScript} from './support/web-script';
 import {init,type EChartsOption} from 'echarts';
 import {reportSchema,stateSchema,summary,type ReportRow} from '@/server/workspace/model';
 
 // WAV-27: the fourth Sankey of the Waves card — every spending source → our categories, from the budget's period rows. Synthetic data only.
-const source=readFileSync('src/web/wave-sankey.js','utf8').replaceAll('export function','function').replaceAll('export const','const');
+const source=webScript('wave-sankey.js');
 const invoke=(expression:string,args:Record<string,unknown>={})=>runInNewContext(source+'\n'+expression,args);
 interface Item {id:string;label:string;color?:string;minor:bigint}
 interface Category extends Item {refundMinor:bigint;refundIds:string[]}

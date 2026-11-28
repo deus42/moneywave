@@ -1,8 +1,8 @@
-import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,it,expect} from 'vitest';
+import {webScript} from './support/web-script';
 import * as echarts from 'echarts';
-const source=readFileSync('src/web/near-performance.js','utf8').replace(/^export /gmu,'');
+const source=webScript('near-performance.js');
 type Series={id:string;data:unknown[];yAxisIndex?:number;tooltip?:{show?:boolean;formatter:(p:object)=>string};renderItem?:(p:object,api:object)=>object};
 type Axis={name:string;scale?:boolean;axisLabel:{formatter:(v:number)=>string}};
 type Option={grid:{left:number;right:number};yAxis:Axis;dataZoom?:unknown;series:Series[];tooltip:{formatter:(p:object[])=>string}};
@@ -24,7 +24,8 @@ describe('NEAR result chart',()=>{
  it('draws only the essentials on one money axis: value, net invested, their gain/loss fill and a dot per purchase',()=>{
   const o=chart({...data,currency:'USDT'});
   expect(o.series.map(s=>s.id)).toEqual(['value','cost','difference-area','purchases']);
-  expect(o.yAxis).toMatchObject({name:'USDT',scale:true});expect(chart(data).yAxis.name).toBe('EUR');
+  // One money axis: a quiet right-hand scale named by its unit (owner, 2026-10-24: «шкали немає, я б зробив акуратно»).
+  expect(o.yAxis).toMatchObject({scale:true,name:'USDT',position:'right',splitNumber:3});expect(o.yAxis.axisLabel.formatter(12345)).toBe('12,3k');
   for(const s of o.series)expect(s.yAxisIndex??0).toBe(0);
   // No token axis, zoom slider, labels, crossing marks or staking line.
   expect(o.dataZoom).toBeUndefined();
@@ -33,20 +34,16 @@ describe('NEAR result chart',()=>{
   const dots=find(o,'purchases').data as Array<{value:number[];symbolOffset:number[]}>;
   expect(dots.map(d=>d.value)).toEqual([[Date.parse('2090-01-01'),90],[Date.parse('2090-01-01'),90]]);expect(dots.map(d=>d.symbolOffset)).toEqual([[0,0],[8,0]]);
  });
- it('follows the shared chart design: muted axes, dashed hairline grid, white tooltip, dashed invested line and an end dot (UIP-02)',()=>{
+ it('follows the soft chart design: a quiet scale, a floating tooltip, a thin solid invested line and an end dot (option A, 2026-10-24)',()=>{
   const o=chart(data) as unknown as {yAxis:{axisTick:{show:boolean};axisLabel:{color:string};splitLine:{lineStyle:{color:string;type:number[]}}};xAxis:{axisTick:{show:boolean};axisLabel:{color:string}};tooltip:{extraCssText:string;borderColor:string};series:Array<{id:string;lineStyle?:{color:string;type?:unknown;cap?:string};markPoint?:{data:Array<{coord:number[]}>}}>};
-  expect(o.tooltip.borderColor).toBe('#d3d9d6');expect(o.tooltip.extraCssText).toContain('border-radius:8px');
-  for(const axis of [o.xAxis,o.yAxis]){expect(axis.axisTick.show).toBe(false);expect(axis.axisLabel.color).toBe('#7d8e8f');}
-  expect(o.yAxis.splitLine.lineStyle).toEqual({color:'#e3ebe6',type:[3,5]});
+  expect(o.tooltip.extraCssText).toContain('border-radius:12px');expect(o.tooltip.extraCssText).toContain('box-shadow');
+  for(const axis of [o.xAxis,o.yAxis])expect(axis.axisTick.show).toBe(false);
+  expect(o.xAxis.axisLabel.color).toBe('#7d8e8f');expect(o.yAxis).toMatchObject({axisLabel:{color:'#9aa6a4',fontSize:11},splitLine:{lineStyle:{color:'#eef2f0'}}});
+  expect((chart(data,{masked:true}) as unknown as {yAxis:Axis}).yAxis.axisLabel.formatter(10)).toBe('****');
   const by=(id:string)=>o.series.find(s=>s.id===id)!;
-  expect(by('value').lineStyle).toMatchObject({color:'#6450cf',cap:'round'});expect(by('cost').lineStyle).toMatchObject({color:'#8d9a97',type:[5,4]});
+  expect(by('value').lineStyle).toMatchObject({color:'#7c5cff',cap:'round',width:2.75});expect(by('cost').lineStyle).toMatchObject({color:'#8d9a97',width:1.5});expect(by('cost').lineStyle).not.toHaveProperty('type');
   expect(by('value').markPoint!.data).toEqual([{coord:[Date.parse('2090-01-02'),120]}]);
   expect(chart({...data,points:points.map(p=>({...p,valueMinor:null}))}).series[0]).not.toHaveProperty('markPoint.data');
- });
- it('keeps axis numbers short, unit-free and private',()=>{
-  const axis=chart(data).yAxis.axisLabel.formatter;
-  expect([axis(4000),axis(12500),axis(-50000),axis(1.5),axis(2300000)]).toEqual([(4000).toLocaleString('uk-UA'),'12,5k','−50k','1,5','2,3M']);
-  expect(chart(data,{masked:true}).yAxis.axisLabel.formatter(12500)).toBe('****');
  });
  it('uses USDT throughout the NEAR section without changing the EUR aggregate input',()=>{
   const d={...data,currency:'EUR',usdt:{...data,currency:'USDT'}};
@@ -56,7 +53,7 @@ describe('NEAR result chart',()=>{
  it('shows four whole figures without sub-lines, then the chart and its three-item key (IPF-06)',()=>{
   const usdt={...data,currency:'USDT'},benchmark={points:[{date:'2090-01-02',usdtMinor:'19400',parityQuote:'1.94'}],crossings:[]};
   const html=api.nearPerformanceHtml(usdt,{...options,benchmark,quote:{nearUsdt:'2.5',eurPerNear:'2',capturedAt:'2090-01-03T09:05:00.000Z'}});
-  expect(html).toContain('class="invest-card near-performance"');expect(html).toContain('id="near-performance-title">NEAR · результат');expect(html).toContain('<span>Оцінка · 2090-01-02</span>');
+  expect(html).toContain('class="invest-card near-performance"');expect(html).toContain('id="near-performance-title">NEAR · результат');expect(html).toContain('<span class="mw-title-line">Оцінка · 2090-01-02<button type="button" class="mw-tip"');
   const figures=html.slice(html.indexOf('near-metrics'),html.indexOf('near-chart-legend'));
   expect([...figures.matchAll(/<span>([^<]+)<\/span>/gu)].map(m=>m[1])).toEqual(['Вкладено','Вартість','Результат','Break-even']);
   // Value − net invested = result: 120 − 100 = +20 USDT.
@@ -66,12 +63,16 @@ describe('NEAR result chart',()=>{
   expect([...key.matchAll(/<\/i>([^<]+)<\/span>/gu)].map(m=>m[1])).toEqual(['Вартість','Вкладено','Покупки']);
   expect(html.match(/data-near-chart/gu)).toHaveLength(1);expect(html).not.toMatch(/[●◇┄]/u);
  });
- it('keeps purchase cost, holdings, staking, coverage and every receipt in the collapsed details',()=>{
-  const html=api.nearPerformanceHtml(data,options),details=html.slice(html.indexOf('<details'));
-  expect(details).toContain('<summary>Деталі');expect(details).not.toContain('<details open');
-  for(const text of ['<dt>Куплено · оцінка</dt><dd data-private>€120.00</dd>','<dt>У позиції</dt><dd data-private>100 NEAR</dd>','<dt>Ріст від стейкінгу</dt><dd data-private>+2,5 NEAR · €4</dd>','незвірену різницю','Тільки NEAR'])expect(details).toContain(text);
-  expect(details.match(/<tr>/gu)).toHaveLength(3);
+ it('keeps purchase cost, holdings and staking in the ⓘ beside the date and coverage warnings visible, without an accordion (UIP-08)',()=>{
+  const html=api.nearPerformanceHtml(data,options);
+  expect(html).not.toMatch(/<details|<summary|Деталі/u);
+  const head=html.slice(0,html.indexOf('near-metrics'));
+  expect(head).toContain('<span class="mw-title-line">Оцінка · 2090-01-02<button type="button" class="mw-tip" aria-label="Оцінка за середньою ціною дня (UTC).');
+  for(const text of ['Куплено · оцінка: €120.00.','У позиції: 100 NEAR.','Ріст від стейкінгу: +2,5 NEAR · €4.','Тільки NEAR'])expect(head).toContain(text);
+  // A non-zero ledger residual stays on the card, outside the tip.
+  const notes=html.slice(html.indexOf('near-notes'));expect(notes).toContain('незвірену різницю');expect(html).not.toContain('<table');
   expect(api.nearPerformanceHtml({...data,latest:{...points[1],rewardQuantity:null}},options)).not.toContain('Ріст від стейкінгу');
+  expect(api.nearPerformanceHtml({...data,coverage:{...data.coverage,nativeReconciled:true,missingFlows:false,unclassifiedInflows:false},latest:{...data.latest,stakingComplete:true}},options)).not.toContain('near-notes');
  });
  it('reads every date with price, value and result, then that day\'s purchases',()=>{
   const usdt={...data,currency:'USDT',points:points.map(p=>({...p,priceQuote:'1.5'}))};

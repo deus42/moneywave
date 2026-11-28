@@ -22,6 +22,8 @@ export interface AccountSavings {
   revaluationMinor: string | null;
   savedMinor: string | null;
   startObservedAt: string | null; endObservedAt: string | null; carriedForward: boolean;
+  /** CAP-07/08: the observation a calculated end balance starts from, and a non-zero difference from the bank's own figure. */
+  calculatedFrom: string | null; differenceMinor: string | null;
 }
 
 export interface SavingsBridge {
@@ -53,6 +55,8 @@ export function accountSavings(start: CapitalView, end: CapitalView,
       savedMinor: change !== null && revaluation !== null ? (change - revaluation).toString() : null,
       startObservedAt: first?.observedAt ?? null, endObservedAt: last.observedAt,
       carriedForward: last.carriedForward || !!first?.carriedForward,
+      calculatedFrom: last.calculation?.fromObservedAt ?? null,
+      differenceMinor: last.reconciliation && last.reconciliation.differenceMinor !== '0' ? last.reconciliation.differenceMinor : null,
     };
   });
 }

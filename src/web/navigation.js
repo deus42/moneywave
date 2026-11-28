@@ -1,7 +1,7 @@
 // Waves live on the overview (owner, 2026-09-27); a legacy /waves link opens it.
 const pagePaths={overview:'/overview',investments:'/investments',budget:'/budget',events:'/events',purchases:'/purchases',transactions:'/transactions',cash:'/cash',accounts:'/accounts',citizenship:'/citizenship'};
 const citizenshipCodes=new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE GB US CH NO CA AU NZ'.split(' '));
-const citizenshipSorts=['name','years','dual','lang','free','pit','en','total','power'];
+const citizenshipSorts=['name','years','dual','lang','free','pit','taxRoi','en','total','power'];
 /** CIT-16–19 state. `view=country` is a country page; legacy CIT-07 `tab` links open it too. */
 export function normalizeCitizenshipState(value={}) {
  const input=value&&typeof value==='object'?value:{};

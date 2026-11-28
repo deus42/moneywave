@@ -80,3 +80,20 @@ export function armExportCapture(id){
 export function hasCapturedExport(id){const value=window.__moneywaveExportCapture;return Boolean(value&&value.id===id&&value.received);}
 export async function collectExport(id){const value=window.__moneywaveExportCapture;if(!value||value.id!==id)return null;try{return await value.promise;}finally{value.restore();}}
 export function cancelExportCapture(id){const value=window.__moneywaveExportCapture;if(value?.id===id)value.restore();}
+/** CAP-08: the balance George displays for the exported account, or null. Self-contained for executeScript. Only one amount
+    counts: the only one in scope, or the only one labelled as the balance; available, overdraft and reserved figures never do. */
+export function ersteBalance(){
+ const visible=e=>Boolean(e&&e.getClientRects().length),text=e=>(e?.textContent||'').replace(/[  ]/g,' ').replace(/\s+/g,' ').trim();
+ if(location.origin!=='https://george.erstebank.hr')return null;
+ const amount=/^(?:(?:EUR|€) ?)?[−-]? ?\d{1,3}(?:[., ']\d{3})*[.,]\d{2}(?: ?(?:EUR|€))?$/u;
+ const links=[...document.querySelectorAll('main h3 a')].filter(a=>visible(a)&&/account|račun|tekući|žiro/i.test(text(a)));
+ const scope=links.length===1?links[0].closest('li,article,section')||links[0].parentElement?.parentElement:document.querySelector('main');
+ if(!scope)return null;
+ const amounts=[...scope.querySelectorAll('*')].filter(e=>visible(e)&&amount.test(text(e))&&![...e.children].some(c=>amount.test(text(c))));
+ // The label is the text just before the amount, else the rest of its nearest container.
+ const label=e=>{const before=text(e.previousElementSibling);if(before&&!amount.test(before))return before.slice(0,80);let node=e;for(let depth=0;depth<3&&node.parentElement&&node!==scope;depth++){node=node.parentElement;const rest=text(node).replace(text(e),'').trim();if(rest)return rest.slice(0,80);}return '';};
+ const candidates=amounts.map(e=>({value:text(e),label:label(e)})).filter(c=>!/available|disposable|raspoloživ|overdraft|prekoračen|limit|reserv|rezerv/i.test(c.label));
+ if(candidates.length===1)return candidates[0].value;
+ const labelled=candidates.filter(c=>/\bbalance\b|\bstanje\b/i.test(c.label));
+ return labelled.length===1?labelled[0].value:null;
+}

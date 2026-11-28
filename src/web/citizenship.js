@@ -1,10 +1,9 @@
 import {selfTaxEstimate,withTaxScores} from './citizenship-tax.js';
-import {budgetScenario,decisionRows,exactQualityScore,formatRatingScore,marketRent,rentInEuro} from './citizenship-model.js';
+import {budgetScenario,decisionRows,exactQualityScore,formatRatingScore,marketRent,rentInEuro,taxReturnValue,taxRoiWeights} from './citizenship-model.js';
 import {budgetMetrics,renderDecisionModel,scaleHtml} from './citizenship-model-ui.js';
+import {esc,shortMonths} from './format.js';
 // CIT-11–36: shared rankings and requirements across all citizenship views.
-const esc=value=>String(value??'').replace(/[&<>"']/gu,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const months=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
-const date=value=>{const m=/^(\d{4})-(\d{2})(?:-(\d{2}))?$/u.exec(String(value??''));return m?`${m[3]?`${Number(m[3])} `:''}${months[Number(m[2])-1]} ${m[1]}`:esc(value);};
+const date=value=>{const m=/^(\d{4})-(\d{2})(?:-(\d{2}))?$/u.exec(String(value??''));return m?`${m[3]?`${Number(m[3])} `:''}${shortMonths[Number(m[2])-1]} ${m[1]}`:esc(value);};
 const statuses={current:'Чинна',future:'Ухвалена на майбутнє',proposal:'Пропозиція',uncertain:'Потребує уточнення'};
 const dualNames={allowed:['Так','ok',0],exception:['Виняток','warn',1],renounce:['Відмова','neg',2]};
 const freeKinds={talent:'Talent',self:'Фриланс',nomad:'Nomad'};
@@ -66,6 +65,12 @@ const factColumns=[
  {key:'etf',label:'ETF',title:'Податок на ETF і дивіденди; «щороку» — навіть без продажу. Різні бази й умови не мають спільного числового порядку.',summary:'funds'},
  {key:'crypto',label:'Крипта',title:'Податок на продаж і обмін криптоактивів. Строки володіння, вид діяльності та база різняться; ставки не впорядковують загальне навантаження.',summary:'crypto'},
 ].map(col=>col.summary?{...col,fact:summaryPaths[col.summary],cell:c=>['self','etf','crypto'].includes(col.key)?taxLine(c.summary[col.summary]):shortCell(c.summary[col.summary],{note:!col.compact})}:col);
+// CIT-53: derived tax return («Віддача»), shown only with the personal tax scenario and all four public-service criteria.
+const roiLabels={health:'Медицина',family:'Соцзахист і пенсія',education:'Освіта',safety:'Безпека'};
+const roiAvailable=advice=>Boolean(advice?.taxScenario)&&Object.keys(roiLabels).every(id=>advice.criteria?.some(k=>k.id===id));
+const roiOf=(c,advice)=>roiAvailable(advice)?taxReturnValue(c.code,advice,selfTaxEstimate(c.code,advice.taxScenario)):null;
+const roiColumn={key:'taxRoi',label:'Віддача',title:'Віддача податків: медицина, соцзахист, освіта й безпека з поправкою на ефективне навантаження ФОП. Похідний індекс, у «Загалом» не входить.',ref:()=>'<span class="cit-q">—</span>'};
+const columnsFor=advice=>roiAvailable(advice)?factColumns.flatMap(col=>col.key==='self'?[col,{...roiColumn,sort:c=>-(roiOf(c,advice)?.score??0)}]:[col]):factColumns;
 
 /** CIT-19: the owner's overall rating is the weighted sum of the private criteria. */
 export function overallScore(advice,code){const score=exactQualityScore(advice,code);return score===null?null:Number(formatRatingScore(score));}
@@ -79,12 +84,24 @@ const ratingColumns=(advice,state={})=>advice?.criteria.length?[
 ]:[];
 const ratingChip=(value,top=false,decimals=false)=>value==null?'<span class="cit-q">—</span>':`<span class="cit-score cit-t${decimals?tierTotal(value):tier(value)} cit-s${Math.max(1,Math.min(10,Math.round(value)))}${top?' cit-top':''}">${decimals?formatRatingScore(value):Number.isInteger(value)?value:formatRatingScore(value)}</span>`;
 // The table's overall rating: the number with a 0–10 scale bar (width in 5% CSS steps; inline styles are blocked by CSP).
+const roiTitle=(c,roi)=>`${c.name} · Віддача податків · ${formatRatingScore(roi.score)} / 10`;
+const roiChip=roi=>`<span class="cit-roi cit-t${tier(roi.score)}">${formatRatingScore(roi.score)}</span>`;
+const roiSummary=(roi,est)=>`Держсервіс ${formatRatingScore(roi.service)} / 10 при ефективному навантаженні ≈${percent(roi.taxRate)} (${eurAmount(est.total)}/рік із бази сценарію).`;
+const roiParts=roi=>Object.entries(roiLabels).map(([id,label])=>`${label} ${Math.round(taxRoiWeights[id]*100)}%: ${formatRatingScore(roi.parts[id])}`);
+const roiCaveat='Похідний індекс держсервісу на сплачений податок: у «Загалом» окремо не перезважується й не є актуарною віддачею в євро. Покриття тяжких хвороб, зокрема онкології, та інвалідності залежить від статусу резидента й страхової схеми.';
+function roiDetails(c,roi,est,catalog,heading=true){
+ return `${heading?`<h3>${esc(roiTitle(c,roi))}</h3>`:''}<p>${esc(roiSummary(roi,est))}</p><ul>${roiParts(roi).map(x=>`<li>${esc(x)} / 10</li>`).join('')}</ul><p class="cit-n">Держсервіс ${formatRatingScore(roi.service)} × (1 − ${percent(roi.taxRate)}) = ${roi.raw.toFixed(2)}; опори шкали: 2 → 1, 3 → 3, 4 → 5, 5 → 7, 6 → 9, 7 → 10.</p><p class="cit-n">${roiCaveat}</p>${factHtml(c.family.health,catalog,'Медицина й покриття лікування')}${factHtml(c.family.protection,catalog,'Соцзахист і тривала хвороба')}${factHtml(c.life.safety,catalog,'Безпека')}`;
+}
+function roiCell(c,advice,catalog,id){
+ const roi=roiOf(c,advice);if(!roi)return '<span class="cit-q">—</span>';
+ return info(id,roiTitle(c,roi),roiDetails(c,roi,selfTaxEstimate(c.code,advice.taxScenario),catalog),roiChip(roi));
+}
 const totalCell=value=>value==null?'<span class="cit-q">—</span>':`<span class="cit-total-v cit-t${tierTotal(value)}"><span class="cit-total-n">${formatRatingScore(value)}</span><span class="cit-meter" aria-hidden="true"><span class="cit-w${Math.max(0,Math.min(100,Math.round(value*2)*5))}"></span></span></span>`;
 
 function sourceLink(source){return /^https:\/\//u.test(source?.url??'')?`<li><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a> <span class="cit-n">${esc(source.publisher)} · ${date(source.checkedAt)}</span></li>`:'';}
 function evidence(f,catalog){
  const sources=f.sources.map(id=>catalog.sources.find(s=>s.id===id)).filter(Boolean);
- return `<details class="cit-evidence"><summary><span class="cit-status-${esc(f.status)}">${f.assessment?`Оцінка${f.status==='current'?'':` · ${esc(statuses[f.status])}`}`:esc(statuses[f.status])}</span> · джерела: ${sources.length}</summary><ul>${sources.map(sourceLink).join('')}</ul></details>`;
+ return `<div class="cit-evidence"><p class="cit-evidence-head"><span class="cit-status-${esc(f.status)}">${f.assessment?`Оцінка${f.status==='current'?'':` · ${esc(statuses[f.status])}`}`:esc(statuses[f.status])}</span> · джерела: ${sources.length}</p><ul>${sources.map(sourceLink).join('')}</ul></div>`;
 }
 function factHtml(f,catalog,label){
  if(!f)return '';
@@ -98,7 +115,7 @@ function personalTaxDetails(c,advice){
  const scenario=advice?.taxScenario,result=selfTaxEstimate(c.code,scenario);
  if(!result)return '<p class="cit-n">Немає перевіреного розрахунку для цього доходу й режиму; невідомий податок не прирівняно до нуля.</p>';
  const variants=result.alternatives?`<p>${esc(result.rangeReason)}</p>${result.alternatives.map(v=>`<h4>${esc(v.regime)} · ${taxPercent(v)}</h4><p>${taxBreakdown(v)}</p>`).join('')}`:`<h4>${esc(result.regime)} · ${taxPercent(result)}</h4><p>${taxBreakdown(result)}</p>`;
- return `<div class="cit-fact">${variants}<p>${result.alternatives?'Верхня межа':'Разом'}: ${eurAmount(result.total)}/рік із ${eurAmount(scenario.annualIncomeEur)} доходу. Знаменник — повний річний дохід, не верхня податкова смуга.</p><p class="cit-n">База: ${date(scenario.periodStart)} — ${date(scenario.periodEnd)}. ${esc(scenario.source)} Зріз: ${date(scenario.observedAt)}. Повний рік місцевої самозайнятості; фактичні бізнес-витрати в сценарії €0, ПДВ та інвестиції окремо. Це порівняльна оцінка за відомим доходом, не твоя податкова декларація.</p><p>${esc(result.note)}</p><p class="cit-n">Бал податків = 10 − навантаження / 5, округлений до 1–10${result.alternatives?'; для діапазону використано верхню межу':''}; вигоди для сім’ї оцінено окремо.</p><details class="cit-evidence"><summary>Правила розрахунку · перевірено ${date(result.checkedAt??'2026-10-23')}</summary><ul>${result.sources.map(x=>`<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join('')}</ul></details></div>`;
+ return `<div class="cit-fact">${variants}<p>${result.alternatives?'Верхня межа':'Разом'}: ${eurAmount(result.total)}/рік із ${eurAmount(scenario.annualIncomeEur)} доходу. Знаменник — повний річний дохід, не верхня податкова смуга.</p><p class="cit-n">База: ${date(scenario.periodStart)} — ${date(scenario.periodEnd)}. ${esc(scenario.source)} Зріз: ${date(scenario.observedAt)}. Повний рік місцевої самозайнятості; фактичні бізнес-витрати в сценарії €0, ПДВ та інвестиції окремо. Це порівняльна оцінка за відомим доходом, не твоя податкова декларація.</p><p>${esc(result.note)}</p><p class="cit-n">Бал податків = 10 − навантаження / 5, округлений до 1–10${result.alternatives?'; для діапазону використано верхню межу':''}; вигоди для сім’ї оцінено окремо.</p><div class="cit-evidence"><p class="cit-evidence-head">Правила розрахунку · перевірено ${date(result.checkedAt??'2026-10-23')}</p><ul>${result.sources.map(x=>`<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join('')}</ul></div></div>`;
 }
 function personalTaxCell(c,advice,disclosure,more=''){
  const result=selfTaxEstimate(c.code,advice?.taxScenario);
@@ -115,7 +132,7 @@ function criterionDetails(c,k,advice,catalog,state={}){
  const s=scoreOf(advice,c.code,k.id);
  const parts=k.components?.map(part=>{const v=s?.components?.[part.id];return `<div class="cit-component"><h4>${esc(part.title)} · ${Math.round(part.weight*100)}% категорії</h4><p>${ratingChip(v?.score)} ${esc(v?.why??'Оцінка відсутня')}</p><p class="cit-n">${esc(part.basis)} · ${(k.weight*part.weight*(state.ranking==='budget'?100-(state.budgetWeight??15):100)).toLocaleString('uk',{maximumFractionDigits:2})}% загального рейтингу</p></div>`;}).join('')??'';
  const facts={passport:()=>factHtml(c.naturalisation.clock,catalog,'Строк і умови')+factHtml(c.naturalisation.language,catalog,'Мова')+factHtml(c.naturalisation.permanentRequired,catalog,'Постійний статус'),career:()=>factHtml(c.life.career,catalog,'Кар’єра'),english:()=>factWithSummary(c,'life.english',catalog,'Англійська в побуті'),mobility:()=>factHtml(c.life.mobility,catalog,'Мобільність'),family:()=>familyProtectionHtml(c,catalog),health:()=>factHtml(c.life.health,catalog,'Медицина'),education:()=>factHtml(c.family.education,catalog,'Освіта'),sea:()=>factHtml(c.life.place.climate,catalog,'Клімат')+factHtml(c.life.place.sea,catalog,'Море')+factHtml(c.life.place.air,catalog,'Повітря'),tax:()=>personalTaxDetails(c,advice)+['tax.self','tax.contributions','tax.incentives'].map(p=>factWithSummary(c,p,catalog)).join(''),culture:()=>factHtml(c.life.place.culture,catalog,'Культура'),city:()=>factHtml(c.life.place.urban,catalog,'Велике місто'),safety:()=>factHtml(c.life.safety,catalog,'Злочинність і район')+factHtml(c.life.integration,catalog,'Міграція та інтеграція'),invest:()=>['tax.funds','tax.crypto','tax.staking'].map(p=>factWithSummary(c,p,catalog)).join('')};
- return `${criterionBasis(k,state)}<p>Оцінка: ${esc(s?.why??'—')}</p><details class="cit-model-detail"><summary>Шкала 1–10 · редакційна оцінка</summary>${scaleHtml(k)}<p class="cit-n">Парні бали — між опорами; 10 — верхня опора без істотних застережень. Перевірка ±1 доступна в моделі. Шкала не засвідчує повторне калібрування старих оцінок.</p></details>${parts}${facts[k.id]?.()??''}`;
+ return `${criterionBasis(k,state)}<p>Оцінка: ${esc(s?.why??'—')}</p><div class="cit-model-detail"><h4 class="cit-model-title">Шкала 1–10 · редакційна оцінка</h4>${scaleHtml(k)}<p class="cit-n">Парні бали — між опорами; 10 — верхня опора без істотних застережень. Перевірка ±1 доступна в моделі. Шкала не засвідчує повторне калібрування старих оцінок.</p></div>${parts}${facts[k.id]?.()??''}`;
 }
 /** A researched short value (CIT-14/18) is shown with its own evidence next to the prose fact. */
 function factWithSummary(c,path,catalog,label=labels[path]){
@@ -125,11 +142,12 @@ function factWithSummary(c,path,catalog,label=labels[path]){
 
 /** The active sort key: the overall rating by default, years without private advice (CIT-16/19). */
 export function citizenshipSortKey(state,advice){
- const keys=new Set(['name',...factColumns.filter(c=>c.sort).map(c=>c.key),...ratingColumns(advice,state).map(c=>c.key)]);
+ const keys=new Set(['name',...columnsFor(advice).filter(c=>c.sort).map(c=>c.key),...ratingColumns(advice,state).map(c=>c.key)]);
  return keys.has(state.sort)?state.sort:advice?.criteria.length?'total':'years';
 }
 export function sortCitizenshipCountries(list,state,advice=null){
- const key=citizenshipSortKey(state,advice),col=[...ratingColumns(advice,state),...factColumns].find(c=>c.key===key);
+ const key=citizenshipSortKey(state,advice),col=[...ratingColumns(advice,state),...columnsFor(advice)].find(c=>c.key===key);
+ const roi=key==='taxRoi'?new Map(list.map(c=>[c.code,roiOf(c,advice)?.score??null])):null;
  const records=new Map(decisionRows({countries:list},state,advice).map(row=>[row.code,row])),gateOrder={pass:0,unknown:1,fail:2};
  return [...list].sort((a,b)=>{
   if(key==='total'||key==='power'){
@@ -139,8 +157,9 @@ export function sortCitizenshipCountries(list,state,advice=null){
    if(av===null||bv===null){if(av!==bv)return av===null?1:-1;}
    else if(Math.abs(av-bv)>1e-9)return (bv-av)*state.dir;
   }else{
-   if(key.startsWith('r-')){
-    const id=key.slice(2),av=scoreOf(advice,a.code,id)?.score,bv=scoreOf(advice,b.code,id)?.score;
+   if(key.startsWith('r-')||roi){
+    // Missing ratings and missing tax returns stay last in either direction.
+    const id=key.slice(2),av=roi?roi.get(a.code):scoreOf(advice,a.code,id)?.score,bv=roi?roi.get(b.code):scoreOf(advice,b.code,id)?.score;
     if(av==null||bv==null){if(av!==bv)return av==null?1:-1;}
    }
    const order=col?(col.sort(a)-col.sort(b))*state.dir:a.name.localeCompare(b.name,'uk')*state.dir;if(order)return order;
@@ -162,20 +181,21 @@ function referenceRow(catalog,cols,advice){
  }).join('')}</tr>`;
 }
 function table(catalog,state,advice){
- const cols=[...ratingColumns(advice,state),...factColumns];
+ const cols=[...ratingColumns(advice,state),...columnsFor(advice)];
  const list=sortCitizenshipCountries(catalog.countries,state,advice),key=citizenshipSortKey(state,advice);
  const decisions=new Map(decisionRows(catalog,state,advice).map(row=>[row.code,row]));
  const eligible=catalog.countries.filter(c=>decisions.get(c.code).gate.status==='pass');
  const top=Object.fromEntries(cols.filter(c=>c.rating).map(c=>[c.key,Math.max(...eligible.map(x=>c.rating==='total'?decisions.get(x.code).total??-Infinity:c.rating==='budget'?decisions.get(x.code).finance.score??-Infinity:scoreOf(advice,x.code,c.id)?.score??-Infinity))]));
  const groups=[];for(const c of cols){if(c.group)groups.push({label:c.group,span:1,rating:Boolean(c.rating)});else groups[groups.length-1].span++;}
  const used=advice?[...new Set(advice.criteria.flatMap(k=>k.uses))].map(i=>advice.profile[i]?.text).filter(Boolean):[];
- const best=k=>k.startsWith('r-')||k==='total'||k==='power';
+ const best=k=>k.startsWith('r-')||k==='total'||k==='power'||k==='taxRoi';
  const sortAttr=k=>key===k?` aria-sort="${(state.dir>0)!==best(k)?'ascending':'descending'}"`:'';
  const cell=(c,k,i)=>{
   const result=decisions.get(c.code),passes=result.gate.status==='pass';
   if(k.rating==='total'){const v=result.total;return `<td class="cit-rc cit-gs cit-total${passes&&v===top.total?' cit-total-top':''}">${totalCell(v)}</td>`;}
-  if(k.rating==='budget')return `<td class="cit-rc">${info(`cit-power-${c.code}`,`Купівельна спроможність: ${c.name}`,`${budgetMetrics(result.finance)}<button class="cit-link" data-cit-budget-country="${c.code}">Редагувати сценарій</button>`,ratingChip(result.finance.score,passes&&result.finance.score===top.power,true))}</td>`;
+  if(k.rating==='budget')return `<td class="cit-rc">${info(`cit-power-${c.code}`,`Купівельна спроможність: ${c.name}`,`${budgetMetrics(result.finance)}<button type="button" class="cit-link" data-cit-budget-country="${c.code}">Редагувати сценарій</button>`,ratingChip(result.finance.score,passes&&result.finance.score===top.power,true))}</td>`;
   if(k.rating){const s=scoreOf(advice,c.code,k.id),criterion=advice.criteria.find(x=>x.id===k.id),chip=ratingChip(s?.score,passes&&s?.score===top[k.key]);return `<td class="cit-rc${i===0?' cit-gs':''}"${s?` title="${esc(s.why)}"`:''}>${info(`cit-${k.id}-${c.code}`,`${criterion.title}: ${c.name} · ${s?.score??'—'} із 10`,`<h3>${esc(c.name)} · ${esc(criterion.title)}</h3>${criterionDetails(c,criterion,advice,catalog,state)}`,chip)}</td>`;}
+  if(k.key==='taxRoi')return `<td class="cit-roic">${roiCell(c,advice,catalog,`cit-tax_roi-${c.code}`)}</td>`;
   if(k.key==='self'&&advice?.taxScenario)return `<td class="cit-taxc cit-tax-self">${personalTaxCell(c,advice,true,selfTaxEstimate(c.code,advice.taxScenario)?'':factWithSummary(c,'tax.self',catalog,'Самозайнятість'))}</td>`;
   return `<td class="${k.group?'cit-gs':''}${['self','etf','crypto'].includes(k.key)?` cit-taxc cit-tax-${k.key}`:''}"${k.fact?tip(c,k.fact,k.summary?c.summary[k.summary]:null):''}>${k.cell(c)}</td>`;
  };
@@ -193,11 +213,12 @@ function countryPage(catalog,state,advice){
  const key=(label,html,path,summary)=>`<div class="cit-key"${path?tip(c,path,summary):''}><span class="cit-key-l">${label}</span><span class="cit-key-v">${html}</span></div>`;
  const step=(n,title,body)=>`<li class="cit-step"><span class="cit-step-n" aria-hidden="true">${n}</span><div class="cit-step-b"><h4>${title}</h4>${body}</div></li>`;
  const freeRoutes=free(c),employer=c.routes.filter(r=>r.kind==='employment'),others=c.routes.filter(r=>!freeRoutes.includes(r)&&r.kind!=='employment');
- const route=r=>`<div class="cit-route">${factHtml(r.entry,catalog,`${routeNames[r.kind]} · ${!r.independentEntry?'не окремий вхід':r.sponsor?'потрібен роботодавець':'без спонсора'}`)}<details class="cit-next"><summary>Робота, продовження, постійний статус</summary>${factHtml(r.work,catalog,'Робота')}${factHtml(r.renewal,catalog,'Продовження')}${factHtml(r.settlement,catalog,'Шлях до постійного статусу')}</details></div>`;
+ const route=r=>`<div class="cit-route">${factHtml(r.entry,catalog,`${routeNames[r.kind]} · ${!r.independentEntry?'не окремий вхід':r.sponsor?'потрібен роботодавець':'без спонсора'}`)}<div class="cit-next"><h5 class="cit-next-title">Робота, продовження, постійний статус</h5>${factHtml(r.work,catalog,'Робота')}${factHtml(r.renewal,catalog,'Продовження')}${factHtml(r.settlement,catalog,'Шлях до постійного статусу')}</div></div>`;
  const taxCard=(title,summary,paths)=>summary==='selfEmployment'&&advice?.taxScenario?`<article class="cit-tax"><h4>${title}</h4><div class="cit-tax-v">${personalTaxCell(c,advice,true,paths.map(p=>f(p,'')).join(''))}</div></article>`:`<article class="cit-tax"><h4>${title}</h4><div class="cit-tax-v">${shortCell(c.summary[summary])}</div>${paths.map(p=>f(p,'')).join('')}</article>`;
  const future=catalog.shared.filter(s=>s.countries?.includes(c.code)).map(s=>factHtml(s.fact,catalog,s.title)).join('');
  const restTax=['tax.residence','tax.contributions','tax.incentives','tax.wealthExit'].filter(p=>!common.includes(p));
- const decision=decisionFor(advice,c,state),total=decision.total;
+ const decision=decisionFor(advice,c,state),total=decision.total,roi=roiOf(c,advice);
+ const roiCard=roi?`<article class="cit-tax cit-tax-roi"><h4>Віддача податків</h4><div class="cit-tax-v">${info(`cit-country-tax_roi-${c.code}`,roiTitle(c,roi),roiDetails(c,roi,selfTaxEstimate(c.code,advice.taxScenario),catalog),roiChip(roi))} <span class="cit-n">/ 10</span></div><p>${esc(roiSummary(roi,selfTaxEstimate(c.code,advice.taxScenario)))}</p><p class="cit-n">${esc(roiParts(roi).join(' · '))}</p><p class="cit-n">${roiCaveat}</p></article>`:'';
  const ratings=mine&&advice.scores[c.code]?`<div class="cit-ratings"><div class="cit-rating cit-rating-total cit-t${tierTotal(total??0)}" title="${esc(weights(advice,state))}"><span class="cit-rating-l">${state.ranking==='budget'?'З бюджетом':'Загалом для тебе'} ${info('cit-country-weights','Ваги рейтингу',`<p>${esc(weights(advice,state))}</p>`)}</span><span class="cit-rating-s">${total===null?'—':formatRatingScore(total)}<span class="cit-n">/10</span></span></div>${advice.criteria.map(k=>{const s=scoreOf(advice,c.code,k.id);return `<div class="cit-rating cit-t${tier(s?.score??0)}" title="${esc(k.basis)}"><span class="cit-rating-l">${esc(k.title)} ${info(`cit-country-${k.id}`,k.title,criterionDetails(c,k,advice,catalog,state))}</span><span class="cit-rating-s">${s?.score==null?'—':Number.isInteger(s.score)?s.score:formatRatingScore(s.score)}<span class="cit-n">/10</span></span><span class="cit-rating-w">${esc(s?.why??'')}</span></div>`;}).join('')}</div>`:'';
  return `<div class="cit-page">
  <div class="cit-page-top"><button type="button" class="cit-link" id="cit-back" data-cit-back>← Усі країни</button><select id="cit-country-select" aria-label="Країна" data-cit-country-select>${[...catalog.countries].sort((a,b)=>a.name.localeCompare(b.name,'uk')).map(x=>`<option value="${x.code}" ${x.code===c.code?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
@@ -206,17 +227,17 @@ function countryPage(catalog,state,advice){
  ${state.ranking==='budget'?budgetMetrics(decision.finance):''}<p><button type="button" class="cit-link" data-cit-budget-country="${c.code}">Бюджетний сценарій →</button></p>
  <div class="cit-keys">${key('Паспорт',yearsCell(c,true),'naturalisation.clock')}${key('Подвійне',dualCell(c),'dual.host')}${key('Мова',shortCell(c.summary.language),summaryPaths.language,c.summary.language)}${key('Потрібен ПМП',shortCell(c.summary.permanent),summaryPaths.permanent,c.summary.permanent)}${key('Розгляд',shortCell(c.summary.processing),summaryPaths.processing,c.summary.processing)}${mine?key('Вхід',entryCell(advice,c.code,true)):key('Без роботодавця',freeCell(c))}${key('Англійська',shortCell(c.summary.english),summaryPaths.english,c.summary.english)}${key('Оренда 1к, центр',rentCell(c))}</div>
  <section class="cit-sec" aria-labelledby="cit-h-path"><h3 id="cit-h-path">${mine?'Твій шлях':'Шлях'}</h3><ol class="cit-steps">
-  ${step(1,'Вхід',`${freeRoutes.length?`<p class="cit-sub">${mine?'Без роботодавця — з твоїм американським клієнтом':'Без роботодавця'}</p>${freeRoutes.map(route).join('')}`:'<p class="cit-sub">Без роботодавця — лише бізнес-маршрут</p>'}${employer.length?`<p class="cit-sub">З офером</p>${employer.map(route).join('')}`:''}${others.length?`<details class="cit-next"><summary>Інші маршрути: ${others.map(r=>esc(routeNames[r.kind])).join(', ')}</summary>${others.map(route).join('')}</details>`:''}`)}
-  ${step(2,'Постійний статус',`${f('permanent','')}${f('residenceClock','Початок відліку')}<details class="cit-next"><summary>Відсутності та втрата статусу</summary>${f('absences','')}</details>`)}
-  ${step(3,`Паспорт · ${yearsCell(c,true)}`,`${f('naturalisation.clock','')}${f('dual.host','Українське громадянство')}${f('naturalisation.language','Мова й іспити')}<details class="cit-next"><summary>Умови, розгляд, збори, прискорені маршрути</summary>${['naturalisation.conditions','naturalisation.permanentRequired','naturalisation.processing','naturalisation.fees','naturalisation.accelerated'].map(p=>f(p)).join('')}</details>`)}
+  ${step(1,'Вхід',`${freeRoutes.length?`<p class="cit-sub">${mine?'Без роботодавця — з твоїм американським клієнтом':'Без роботодавця'}</p>${freeRoutes.map(route).join('')}`:'<p class="cit-sub">Без роботодавця — лише бізнес-маршрут</p>'}${employer.length?`<p class="cit-sub">З офером</p>${employer.map(route).join('')}`:''}${others.length?`<div class="cit-next"><h5 class="cit-next-title">Інші маршрути: ${others.map(r=>esc(routeNames[r.kind])).join(', ')}</h5>${others.map(route).join('')}</div>`:''}`)}
+  ${step(2,'Постійний статус',`${f('permanent','')}${f('residenceClock','Початок відліку')}<div class="cit-next"><h5 class="cit-next-title">Відсутності та втрата статусу</h5>${f('absences','')}</div>`)}
+  ${step(3,`Паспорт · ${yearsCell(c,true)}`,`${f('naturalisation.clock','')}${f('dual.host','Українське громадянство')}${f('naturalisation.language','Мова й іспити')}<div class="cit-next"><h5 class="cit-next-title">Умови, розгляд, збори, прискорені маршрути</h5>${['naturalisation.conditions','naturalisation.permanentRequired','naturalisation.processing','naturalisation.fees','naturalisation.accelerated'].map(p=>f(p)).join('')}</div>`)}
  </ol></section>
  <section class="cit-sec" aria-labelledby="cit-h-tax"><h3 id="cit-h-tax">${mine?'Твої податки':'Податки'}</h3><div class="cit-taxes">
   ${taxCard(mine?'Твій ФОП → тут':'Самозайнятість','selfEmployment',['tax.self'])}${taxCard('Зарплата','incomeTax',['tax.employment'])}${taxCard(mine?'ETF на S&P 500':'ETF','funds',['tax.funds'])}${taxCard(mine?'NEAR і крипта':'Крипта','crypto',['tax.crypto','tax.staking'])}
- </div>${restTax.length?`<details class="cit-next"><summary>Резидентство, внески, пільги, майнові податки й переїзд</summary><div class="cit-facts">${restTax.map(p=>f(p)).join('')}</div></details>`:''}</section>
+ </div>${roiCard}${restTax.length?`<div class="cit-next"><h5 class="cit-next-title">Резидентство, внески, пільги, майнові податки й переїзд</h5><div class="cit-facts">${restTax.map(p=>f(p)).join('')}</div></div>`:''}</section>
  <section class="cit-sec" aria-labelledby="cit-h-family"><h3 id="cit-h-family">Пенсія та соціальний захист</h3><div class="cit-facts">${familyProtectionHtml(c,catalog)}</div></section>
  <section class="cit-sec"><h3>Медицина</h3>${factHtml(c.family.health,catalog,'')}</section>
  <section class="cit-sec"><h3>Освіта</h3>${factHtml(c.family.education,catalog,'')}</section>
- <section class="cit-sec" aria-labelledby="cit-h-cities"><h3 id="cit-h-cities">Міста</h3><div class="cit-cities">${c.life.cities.map(x=>`<article class="cit-city"><h4>${esc(x.name)}</h4><div class="cit-city-rent">${x.rent?`<span class="cit-v">${esc(x.rent.value)}</span> <span class="cit-n">1к, центр · Numbeo · ${date(x.rent.observedAt)}</span>`:'<span class="cit-q">Оренда: ?</span>'}</div>${cityRest(x.housing.text)||!x.rent?`<p>${esc(x.rent?cityRest(x.housing.text):x.housing.text)}</p>`:''}<p>${esc(x.character.text)}</p>${evidence(x.housing,catalog)}${x.localTax?factHtml(x.localTax,catalog,'Місцеві податки'):''}</article>`).join('')}</div></section>
+ <section class="cit-sec" aria-labelledby="cit-h-cities"><h3 id="cit-h-cities">Міста</h3><div class="cit-cities">${c.life.cities.map(x=>`<article class="cit-city"><h4>${esc(x.name)}</h4><div class="cit-city-rent">${x.rent?`<span class="cit-v">${esc(x.rent.value)}</span> <span class="cit-n">1к, центр · Numbeo · ${date(x.rent.observedAt)}</span>`:'<span class="cit-q">Оренда: ?</span>'}</div>${cityRest(x.housing.text)||!x.rent?`<p>${esc(x.rent?cityRest(x.housing.text):x.housing.text)}</p>`:''}<p>${esc(x.character.text)}</p>${evidence({...x.housing,sources:[...new Set([...x.housing.sources,...x.character.sources])]},catalog)}${x.localTax?factHtml(x.localTax,catalog,'Місцеві податки'):''}</article>`).join('')}</div></section>
  <section class="cit-sec" aria-labelledby="cit-h-life"><h3 id="cit-h-life">Життя</h3><div class="cit-facts">${['life.career','life.english','life.economy'].map(p=>f(p)).join('')}${factHtml(c.life.place.climate,catalog,'Клімат')}${factHtml(c.life.place.sea,catalog,'Море')}${factHtml(c.life.place.culture,catalog,'Культура')}${factHtml(c.life.place.air,catalog,'Повітря')}${factHtml(c.life.place.urban,catalog,'Велике місто')}${factHtml(c.life.safety,catalog,'Безпека')}${factHtml(c.life.integration,catalog,'Міграція та інтеграція')}</div></section>
  <section class="cit-sec cit-first" aria-labelledby="cit-h-first"><h3 id="cit-h-first">Перший крок</h3><p class="cit-first-step">${esc(c.entryGate)}</p><p class="cit-n">Компроміс: ${esc(c.tradeoff)}</p></section>
  ${future?`<section class="cit-sec" aria-labelledby="cit-h-future"><h3 id="cit-h-future">Майбутні зміни</h3><div class="cit-facts">${future}</div></section>`:''}
@@ -225,11 +246,11 @@ function countryPage(catalog,state,advice){
 
 const morePaths=['permanent','residenceClock','absences','naturalisation.conditions','naturalisation.fees','naturalisation.accelerated','tax.residence','tax.contributions','tax.incentives','tax.staking','tax.wealthExit','life.safety','life.mobility','life.career','life.economy'];
 const compareGroups=(advice,state)=>[
- ...(advice?[{title:'Рейтинг',rows:[{id:'total',label:state.ranking==='budget'?'З бюджетом':'Загалом',cell:c=>ratingChip(decisionFor(advice,c,state).total,false,true)},...(state.ranking==='budget'?[{id:'power',label:'Купівельна спроможність',cell:c=>ratingChip(decisionFor(advice,c,state).finance.score,false,true),more:c=>`${budgetMetrics(decisionFor(advice,c,state).finance)}<button class="cit-link" data-cit-budget-country="${c.code}">Редагувати сценарій</button>`}]:[]),...advice.criteria.map(k=>({id:`r-${k.id}`,label:k.title,more:(c,catalog)=>criterionDetails(c,k,advice,catalog,state),cell:c=>{const s=scoreOf(advice,c.code,k.id);return `${ratingChip(s?.score)}${s?` <span class="cit-n">${esc(s.why)}</span>`:''}`;}}))]}]:[]),
+ ...(advice?[{title:'Рейтинг',rows:[{id:'total',label:state.ranking==='budget'?'З бюджетом':'Загалом',cell:c=>ratingChip(decisionFor(advice,c,state).total,false,true)},...(state.ranking==='budget'?[{id:'power',label:'Купівельна спроможність',cell:c=>ratingChip(decisionFor(advice,c,state).finance.score,false,true),more:c=>`${budgetMetrics(decisionFor(advice,c,state).finance)}<button type="button" class="cit-link" data-cit-budget-country="${c.code}">Редагувати сценарій</button>`}]:[]),...advice.criteria.map(k=>({id:`r-${k.id}`,label:k.title,more:(c,catalog)=>criterionDetails(c,k,advice,catalog,state),cell:c=>{const s=scoreOf(advice,c.code,k.id);return `${ratingChip(s?.score)}${s?` <span class="cit-n">${esc(s.why)}</span>`:''}`;}}))]}]:[]),
  {title:'Оцінка',rows:[{id:'fit',label:'Підходить',cell:c=>esc(c.fit)},{id:'tradeoff',label:'Компроміс',cell:c=>esc(c.tradeoff)}]},
  {title:'Вхід',rows:[...(advice?[{id:'entry',label:'Умови входу',cell:c=>entryCell(advice,c.code,true)}]:[]),{id:'entryGate',label:'Перший крок',cell:c=>esc(c.entryGate)},{id:'free',label:'Без роботодавця',cell:freeCell,more:(c,catalog)=>free(c).map(r=>factHtml(r.entry,catalog,routeNames[r.kind])).join('')}]},
  {title:'Громадянство',rows:[{id:'years',label:'Паспорт',cell:c=>yearsCell(c,true),fact:'naturalisation.clock'},{id:'dual',label:'Подвійне',cell:dualCell,fact:'dual.host'},{id:'permanent',label:'Потрібен ПМП',cell:c=>shortCell(c.summary.permanent),fact:summaryPaths.permanent},{id:'lang',label:'Мова',cell:c=>shortCell(c.summary.language),fact:summaryPaths.language},{id:'processing',label:'Розгляд заяви',cell:c=>shortCell(c.summary.processing),fact:summaryPaths.processing}]},
- {title:'Податки',rows:[{id:'pit',label:'Зарплата, верхня ставка',cell:c=>shortCell(c.summary.incomeTax),fact:summaryPaths.incomeTax},{id:'self',label:'ФОП · ефективне навантаження',cell:c=>advice?.taxScenario?personalTaxCell(c,advice,false):shortCell(c.summary.selfEmployment,{note:false}),more:(c,catalog)=>personalTaxDetails(c,advice)+factWithSummary(c,summaryPaths.selfEmployment,catalog,'')},{id:'etf',label:'ETF',cell:c=>shortCell(c.summary.funds),fact:summaryPaths.funds},{id:'crypto',label:'Крипта',cell:c=>shortCell(c.summary.crypto),fact:summaryPaths.crypto}]},
+ {title:'Податки',rows:[{id:'pit',label:'Зарплата, верхня ставка',cell:c=>shortCell(c.summary.incomeTax),fact:summaryPaths.incomeTax},{id:'self',label:'ФОП · ефективне навантаження',cell:c=>advice?.taxScenario?personalTaxCell(c,advice,false):shortCell(c.summary.selfEmployment,{note:false}),more:(c,catalog)=>personalTaxDetails(c,advice)+factWithSummary(c,summaryPaths.selfEmployment,catalog,'')},...(roiAvailable(advice)?[{id:'tax-roi',label:'Віддача податків',cell:c=>{const roi=roiOf(c,advice);return roi?`${roiChip(roi)} <span class="cit-n">Держсервіс ${formatRatingScore(roi.service)} / 10 · ≈${percent(roi.taxRate)}</span>`:'<span class="cit-q">—</span>';},more:(c,catalog)=>{const roi=roiOf(c,advice);return roi?roiDetails(c,roi,selfTaxEstimate(c.code,advice.taxScenario),catalog,false):'<p class="cit-n">Немає повних оцінок держсервісу або перевіреного податкового розрахунку; невідоме не прирівняно до нуля.</p>';}}]:[]),{id:'etf',label:'ETF',cell:c=>shortCell(c.summary.funds),fact:summaryPaths.funds},{id:'crypto',label:'Крипта',cell:c=>shortCell(c.summary.crypto),fact:summaryPaths.crypto}]},
  {title:`Користь для сім’ї ${info('cit-family-scope','Як читати пенсійні права',`<p>${familyScope}</p>`)}`,rows:Object.entries(familyLabels).map(([key,label])=>({id:`family-${key}`,label,cell:c=>shortCell(c.family[key]),more:(c,catalog)=>factHtml(c.family[key],catalog,'')}))},
  {title:'Життя',rows:[{id:'culture',label:'Культура',cell:c=>esc(c.life.place.city),more:(c,catalog)=>factHtml(c.life.place.culture,catalog,'')},{id:'sea',label:'Клімат',cell:c=>esc(c.life.place.city),more:(c,catalog)=>factHtml(c.life.place.climate,catalog,'')+factHtml(c.life.place.sea,catalog,'Море')+factHtml(c.life.place.air,catalog,'Повітря')},{id:'city',label:'Велике місто',cell:c=>esc(c.life.place.city),more:(c,catalog)=>factHtml(c.life.place.urban,catalog,'')},{id:'safety',label:'Безпека',cell:c=>esc(c.life.place.city),more:(c,catalog)=>factHtml(c.life.safety,catalog,'')+factHtml(c.life.integration,catalog,'Міграція та інтеграція')},{id:'en',label:'Англійська',cell:c=>shortCell(c.summary.english),fact:summaryPaths.english},{id:'rent',label:'Оренда 1к, центр',cell:rentCell,more:(c,catalog)=>c.life.cities.map(x=>factHtml(x.housing,catalog,x.name)).join('')}]},
 ];
@@ -277,7 +298,9 @@ export function fitCitizenshipTables(root){
   const table=box.querySelector('table');if(!table)continue;
   table.style.zoom='';
   const natural=table.getBoundingClientRect().width,room=box.clientWidth,scale=natural>room&&room>0?room/natural:1;
-  if(scale<1&&scale>=.7)table.style.zoom=String(Math.floor(scale*1000)/1000);
+  const roiWidth=table.querySelector?.('col.cit-col-taxRoi')?table.querySelector('#cit-sort-taxRoi')?.closest?.('th')?.getBoundingClientRect?.().width||72:0;
+  const base=roiWidth&&natural>roiWidth?natural-roiWidth:natural;
+  if(scale<1&&room>=.7*base)table.style.zoom=String(Math.floor(scale*1000)/1000);
  }
 }
 let fitWatch=null,fitWidth=0;
@@ -287,7 +310,7 @@ export function mountCitizenship(root,{state,catalog,onChange,onLocal,onDraft,on
  const open=code=>onChange({...state,view:'country',country:code},'cit-page-title');
  const click=event=>{
   const button=event.target.closest('button'),target=button&&root.contains(button)?button:null;
-  if(!target){const row=event.target.closest('tr[data-cit-row]');if(row&&root.contains(row)&&!event.target.closest('input,a,summary,label,[popover]'))open(row.dataset.citRow);return;}
+  if(!target){const row=event.target.closest('tr[data-cit-row]');if(row&&root.contains(row)&&!event.target.closest('input,a,label,[popover]'))open(row.dataset.citRow);return;}
   const d=target.dataset;
   if('citGoModel' in d)onChange({...state,view:'model',modelPart:''},'cit-model-title');
   else if(d.citBudgetCountry)onChange({...state,view:'model',modelPart:'budget',scenarioCountry:d.citBudgetCountry},'cit-scenario-country');

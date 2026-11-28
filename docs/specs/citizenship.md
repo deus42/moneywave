@@ -796,3 +796,76 @@ control or explanatory block. Keep the rating-method disclosure, populated rows,
 weights and calculations. Existing model/comparison links still open; their Back
 action focuses the country-sort header instead of the removed button. Verify the
 existing renderer/navigation checks and actual desktop/mobile stage after restart.
+
+## 2026-11-28: global balance, Tax ROI indicator and coastal city options (CIT-53)
+
+Owner-requested relocation update preserving the minimal overview table (CIT-49/52):
+no new toolbar, summary banners, side panels or explanatory prose blocks above the
+table.
+
+- **Rebalanced global-balance weights (private advice).** Accept geography outside
+  Europe and prioritize career + sea/climate + family balance over pure tax
+  minimization while preserving the 30% family-services subtotal: tax 14%;
+  career 13%; climate/sea 13%; pension/social protection 12%; health 10%;
+  passport 9%; education 8%; everyday English 6%; investments 5%; safety 4%;
+  European overland mobility 2%; city scale 2%; culture 2% (sum 100%). Replace
+  placeholder notes for `CH`, `NO`, `CA`, `AU`, `NZ` and refine `ES`/`PT` verdicts
+  in local ignored `data/runtime/citizenship-advice.json`. Existing financial/privacy
+  boundaries remain intact.
+- **Derived Tax ROI / public-service return (`Віддача`).** Compute a pure,
+  non-double-counted derived indicator `taxReturnValue(code, advice, taxEstimate)`
+  when `advice.taxScenario`, all four public-service criteria (`health`, `family`,
+  `education`, `safety`), and a finite nonnegative effective tax rate are present;
+  missing or invalid inputs yield `null` (never zero). Valid high-burden scenarios
+  with effective rate `>= 100%` (for example fixed-contribution floors at low
+  income) clamp cleanly to the minimum score `1` through the existing anchors.
+  - Public-service composite (`service`, 1–10): `health 35% + family 30% + education 20% + safety 15%`.
+  - Efficiency base: `raw = service * (1 - taxRate / 100)`, using the conservative
+    upper effective annual burden `%` from `selfTaxEstimate`.
+  - Fixed linear anchors onto `1–10`: `[[2,1],[3,3],[4,5],[5,7],[6,9],[7,10]]`,
+    clamped `[1, 10]`, unrounded internally and formatted to one decimal for display.
+  - Never enters `overallScore` / `Загалом` and never claims an actuarial Euro-return
+    guarantee.
+  - **Overview:** one sortable column `taxRoi` («Віддача», `72px` wide) inside the
+    `Податки` group immediately after `ФОП`, using a distinct `.cit-roi` chip so the
+    13 primary `.cit-score` rating blocks remain unchanged. Missing/baseline rows
+    render `—` and sort last. Native click/keyboard popover (`cit-tax_roi-<code>`,
+    underscore-namespaced so it cannot collide with valid criterion IDs) shows score,
+    service composite vs effective tax rate, the 4 service components, the
+    non-double-count caveat, and existing sourced public healthcare/catastrophic-
+    illness, social-protection and safety evidence. Desktop scaling compares
+    container width against `0.7 * (natural - roiWidth)` when `.cit-col-taxRoi` is
+    present so the overview still fits at 1366 px without horizontal scroll while
+    retaining mobile/tablet scroll fallback.
+  - **Country page:** one compact `Віддача податків` card inside `Твої податки`
+    showing the score, service composite vs effective tax burden, 4 components,
+    serious-illness/insurance caveat and disclosure popover (`cit-country-tax_roi-<code>`);
+    `.cit-ratings` retains only the primary criteria.
+  - **Comparison page:** one expandable `Віддача податків` row inside `Податки`.
+  - **Navigation:** `sort=taxRoi` round-trips in `navigationUrl` / `readNavigationUrl`.
+- **Coastal and family city options (public catalog).** Add five non-fabricated
+  city entries (`rent: null` where no dated market observation exists, sourced with
+  dated public links checked `2026-11-28`, preserving anchor cities at index 0):
+  `AU` (`Мельбурн`, `Брисбен`), `ES` (`Валенсія`, plus Barcelona-only coastal suburb
+  context for Castelldefels, Gavà / Gavà Mar and Sitges via Rodalies R2 Sud and
+  Gavabús, never shown on `Мадрид`), `PT` (`Кашкайш / Оейраш`), and `US` (`Сан-Дієго`
+  with California FTB and City of San Diego Business Tax FAQ context).
+
+Acceptance: exact 100% rebalanced local advice passing `validAdvice` (backed up
+before update); deterministic synthetic unit tests for `taxReturnValue` anchors,
+missing inputs, sorting, URL round-trip, zero double-counting into `overallScore`,
+and overview/country/comparison disclosures; catalog integrity tests for all 48
+cities and dated sources; `CIT-49/52` equal block geometry preserved without inline
+styles or horizontal overflow on desktop; full `pnpm verify`, `pnpm stage:deploy`
+and live stage readback/restart check.
+
+## CIT — UIP-08 flat sections (2026-11-28)
+
+Owner rule of 2026-11-17 ([UIP-08](ui-pro.md#uip-08--no-side-panels-sheets-or-accordions-one-control-language)):
+no `<details>` accordions. The evidence line (status · джерела: N with its source
+links), the route follow-ups («Робота, продовження, постійний статус», other
+routes, absences, naturalisation conditions, remaining tax facts) and the model
+sections (rent from research, formula and tax conditions, each criterion's scale,
+purchasing power, methodology, sensitivity checks, excluded countries) render as
+flat titled sections, always visible. Wording, facts, sources, scores, sorting,
+the inline country profile, comparison rows and popovers are unchanged; desktop keeps the «Громадянство» chapter tab while phones use the header icon.

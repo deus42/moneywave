@@ -128,6 +128,7 @@ Owner correction, 2026-11-03: «треба включити витрати го�
   - the «без запису» remainder (CSH-04);
   - withdrawals and deposits, which are movements between own accounts;
   - month-end balance entries, since nothing is inferred from an unexplained cash change.
+- **Words.** The regular-expense form says «Списується з готівки щомісяця в день першої оплати й враховується в бюджеті.» (corrected from «у бюджет не входить» in the site audit, 2026-11-28).
 - **Unchanged:**
   - each expense reduces the applicable cash balance once (CSH-02/03);
   - Net Worth, the Waves cash lens and capital history;

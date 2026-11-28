@@ -30,6 +30,10 @@ export interface CapitalPosition {
   precision: "day" | "month";
   manualEvidence: ManualPositionEvidence | null;
   balanceBreakdown?: BalanceBreakdown;
+  /** CAP-07: the observed balance this value was rolled forward from, and how many later entries were applied. */
+  calculation?: { fromObservedAt: string; entries: number };
+  /** CAP-08: a bank-page observation compared with the previous observation plus the entries between them. */
+  reconciliation?: { calculatedMinor: string; differenceMinor: string; fromObservedAt: string; entries: number };
 }
 
 export interface CapitalView {
@@ -129,11 +133,17 @@ function withOwnerBalances(manual:ManualPositionEvidence[],balances:readonly Cas
 
 interface SameTimeSnapshot { id: string; amount: string; entryId: string | null; entryAmount: string | null }
 type AccountRow = Pick<CapitalPosition, "id" | "name" | "provider" | "providerCode" | "scope" | "type" | "currency">;
-type SnapshotRow = SameTimeSnapshot & { observedAt: string; source: string; currency: string };
+type SnapshotRow = SameTimeSnapshot & { observedAt: string; source: string; currency: string; pageObserved: number };
+type EntryRow = { amount: string; occurredAt: string; currency: string };
+/** CAP-07: entries after an observation; a day-precision (end-of-day) balance already includes its own day. */
+function afterObservation(entry: Pick<EntryRow,'occurredAt'>, observedAt: string): boolean {
+  return observedAt.length === 10 || observedAt.slice(11, 19) === "00:00:00" ? entry.occurredAt.slice(0, 10) > observedAt.slice(0, 10) : entry.occurredAt.slice(0, 19) > observedAt.slice(0, 19);
+}
+const sumMinor = (base: string, entries: readonly EntryRow[]) => entries.reduce((sum, entry) => sum + BigInt(entry.amount), BigInt(base)).toString();
 /** Reads that do not depend on the date, shared by every date of one capital history: accounts, rate evidence and each
     account's balance snapshots up to `lastDate`. capital() filters them per date exactly as its own queries do. */
 export interface CapitalReads { lastDate: string; currency: ReportCurrency; credit: CreditProjection; accounts: AccountRow[];
-  rates: Array<CachedRate & { requestedDate: string }>; snapshots: Map<string, SnapshotRow[]> }
+  rates: Array<CachedRate & { requestedDate: string }>; snapshots: Map<string, SnapshotRow[]>; entries: Map<string, EntryRow[]> }
 const ACCOUNTS_SQL = `
       SELECT account.id, account.display_name AS name, provider.display_name AS provider,
         provider.code AS providerCode,
@@ -160,7 +170,12 @@ const SNAPSHOT_COLUMNS = `id,CAST(balance_minor AS TEXT) AS amount, observed_at 
             (SELECT t.ledger_entry_id FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id
               WHERE t.source_record_id=balance_snapshots.source_record_id AND e.account_id=balance_snapshots.account_id LIMIT 1) AS entryId,
             (SELECT CAST(e.amount_minor AS TEXT) FROM transaction_evidence t JOIN ledger_entries e ON e.id=t.ledger_entry_id
-              WHERE t.source_record_id=balance_snapshots.source_record_id AND e.account_id=balance_snapshots.account_id LIMIT 1) AS entryAmount`;
+              WHERE t.source_record_id=balance_snapshots.source_record_id AND e.account_id=balance_snapshots.account_id LIMIT 1) AS entryAmount,
+            EXISTS(SELECT 1 FROM audit_events a WHERE a.event_code='BANK_PAGE_BALANCE_OBSERVED' AND a.entity_type='balance_snapshot' AND a.entity_id=balance_snapshots.id) AS pageObserved`;
+// CAP-07: entries of non-cash accounts in their own currency, oldest first.
+const ENTRIES_SQL = `SELECT e.account_id AS accountId, CAST(e.amount_minor AS TEXT) AS amount, substr(e.occurred_at, 1, 19) AS occurredAt, e.currency
+      FROM ledger_entries e JOIN accounts a ON a.id = e.account_id
+      WHERE a.account_type <> 'cash' AND e.currency = a.currency AND substr(e.occurred_at, 1, 10) <= ?`;
 
 /** CAP-06: the single end of the operation chain among same-moment balances, or null when it is not unique. */
 export function sameTimeChainEnd(rows: readonly SameTimeSnapshot[]): SameTimeSnapshot | null {
@@ -183,15 +198,18 @@ export class FinanceCenters {
 
   /** One read of the date-independent capital inputs for every date up to `lastDate` (capital history, 2026-10-23). */
   async capitalReads(lastDate: string, currency: ReportCurrency): Promise<CapitalReads> {
-    const [credit, accounts, rates, rows] = await Promise.all([readCreditBalanceProjection(this.database),
+    const [credit, accounts, rates, rows, entryRows] = await Promise.all([readCreditBalanceProjection(this.database),
       this.database.all<AccountRow>(ACCOUNTS_SQL), this.database.all<CachedRate & { requestedDate: string }>(RATES_SQL, [currency, lastDate, lastDate]),
       this.database.all<SnapshotRow & { accountId: string }>(`
           SELECT account_id AS accountId, ${SNAPSHOT_COLUMNS}
           FROM balance_snapshots WHERE substr(observed_at, 1, 10) <= ?
-          ORDER BY substr(observed_at, 1, 19) DESC, rowid DESC`, [lastDate])]);
+          ORDER BY substr(observed_at, 1, 19) DESC, rowid DESC`, [lastDate]),
+      this.database.all<EntryRow & { accountId: string }>(`${ENTRIES_SQL} ORDER BY e.occurred_at, e.id`, [lastDate])]);
     const snapshots = new Map<string, SnapshotRow[]>();
     for (const { accountId, ...row } of rows) { const list = snapshots.get(accountId) ?? []; list.push(row); snapshots.set(accountId, list); }
-    return { lastDate, currency, credit, accounts, rates, snapshots };
+    const entries = new Map<string, EntryRow[]>();
+    for (const { accountId, ...row } of entryRows) { const list = entries.get(accountId) ?? []; list.push(row); entries.set(accountId, list); }
+    return { lastDate, currency, credit, accounts, rates, snapshots, entries };
   }
 
   async capital(requestedDate: string | undefined, currency: ReportCurrency, includePosition?: (position: CapitalPosition) => boolean, cash:readonly CashOutflow[]|CashFactsInput=[], balanceContext?:CreditProjection, reads?:CapitalReads): Promise<CapitalView> {
@@ -253,6 +271,26 @@ export class FinanceCenters {
               const detail=credit.bySnapshot.get(latest.id);
               position.nativeMinor=detail?.netMinor??latest.amount;
               if(detail)position.balanceBreakdown=detail;
+              const entries = shared ? (shared.entries.get(account.id) ?? []).filter((row) => row.occurredAt.slice(0, 10) <= asOf)
+                : await this.database.all<EntryRow>(`${ENTRIES_SQL} AND e.account_id = ? ORDER BY e.occurred_at, e.id`, [asOf, account.id]);
+              const base = latest;
+              // CAP-08: a balance read from the bank's page is compared with the previous observation plus the entries between.
+              const previous = latest.pageObserved ? snapshots.find((row) => row.observedAt.slice(0, 19) < base.observedAt.slice(0, 19)) : undefined;
+              if (previous && previous.currency === account.currency && !credit.unavailableSnapshots.has(previous.id)) {
+                const between = entries.filter((row) => afterObservation(row, previous.observedAt) && !afterObservation(row, base.observedAt));
+                const calculated = sumMinor(credit.bySnapshot.get(previous.id)?.netMinor ?? previous.amount, between);
+                position.reconciliation = { calculatedMinor: calculated, differenceMinor: (BigInt(position.nativeMinor) - BigInt(calculated)).toString(),
+                  fromObservedAt: previous.observedAt, entries: between.length };
+              }
+              // CAP-07: operations imported after the observation move the balance by exactly their amounts.
+              const later = entries.filter((row) => afterObservation(row, base.observedAt));
+              if (later.length) {
+                position.nativeMinor = sumMinor(position.nativeMinor, later);
+                position.calculation = { fromObservedAt: base.observedAt, entries: later.length };
+                position.source = "calculated_bank";
+                position.observedAt = later.at(-1)!.occurredAt;
+                delete position.balanceBreakdown;
+              }
             }
           }
         }

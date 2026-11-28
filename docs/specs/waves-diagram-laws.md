@@ -1,6 +1,6 @@
 # Waves diagram laws — WAV-11, WAV-15
 
-Current contract: accepted full-history plan, 2026-09-26. [Full-history Waves and Routes](waves-fifo-sankey.md) supersedes the former presentation-only WAV-11 geometry and proximity grouping. Historical grouped-route drawings remain a compatibility detail; the main surface follows these laws.
+Current contract: accepted full-history plan, 2026-09-26. [Full-history Waves and Routes](waves-fifo-sankey.md) supersedes the former presentation-only WAV-11 geometry and proximity grouping. The former grouped-route list and its drawing (`src/web/waves.js`, unreachable since the Хвилі card replaced the Waves page) were retired on 2026-11-28; the main surface follows these laws.
 
 ## Pipeline
 
@@ -26,7 +26,7 @@ Immutable original evidence → audited normalization and accepted movement mapp
 
 `wave-lineage.ts` performs exact integer FIFO and aggregation; `wave-owner-evidence.ts` projects persisted owner confirmations without creating cash quantities from indicative FX rates; `wave-investments.ts` projects source cash-flow layers. `wave-sankey.js` owns presentation and ECharts lifecycle. Restore the previously deployed native ECharts Sankey renderer. Its acyclic layout handles forward ribbons; cyclic returns reconnect the same laid-out bars in the same SVG with their original members and quantities. The rejected fixed-node graph is not an approved substitute for the Sankey appearance. The installed bundle is served locally under the existing CSP; no CDN or new external integration.
 
-Verification: `tests/server/wave-lineage.test.ts`, `tests/server/history-mapping.test.ts`, `tests/server/workspace-waves.test.ts`, `tests/web/wave-sankey.test.ts`, and browser period/mode/privacy/drill-down acceptance. The older `waves-diagram-laws.test.ts` protects the retained compatibility diagram only.
+Verification: `tests/server/wave-lineage.test.ts`, `tests/server/history-mapping.test.ts`, `tests/server/workspace-waves.test.ts`, `tests/web/wave-sankey.test.ts`, and browser period/mode/privacy/drill-down acceptance. The legacy `waves.test.ts` and `waves-diagram-laws.test.ts` were retired with `waves.js`; `tests/web/wave-banks.test.ts` covers the bank Waves.
 
 The **Не замаплено** control exposes a separate itemized full-history audit. Unknown pairs, known routes with missing documents and FIFO funding gaps remain distinct. Each graph-backed audit row expands its exact member links in place; records without graph links retain inline evidence without synthetic geometry. Audit amounts and raw descriptions follow the page privacy setting.
 

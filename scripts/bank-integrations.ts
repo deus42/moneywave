@@ -12,6 +12,7 @@ import {detectStatementAccount} from './statement-account-detection';
 import {dirname,join} from 'node:path';
 import {importFlexStatement} from './ibkr-flex';
 import {BraveExportBridge} from '../src/server/integrations/brave-bridge';
+import {pageBalanceToStore,recordBankPageBalance} from '../src/server/integrations/bank-page-balance';
 import {ErsteGeorgeStatementAdapter} from '../src/server/import/erste-george';
 import {PrivatPersonalStatementAdapter} from '../src/server/import/privat-personal';
 import {validatePrivatPersonalOverlap} from '../src/server/import/privat-personal-overlap';
@@ -70,7 +71,7 @@ export class BankIntegrations implements IntegrationSource {
   if(this.active.has(id)||this.options.busy?.())throw new Error('INTEGRATION_BUSY');
   const controller=new AbortController(),status=this.statuses.get(id)!;
   const timer=setTimeout(()=>controller.abort(new Error('INTEGRATION_TIMEOUT')),(id==='zen'?45:15)*60_000);timer.unref();
-  Object.assign(status,{state:'waiting',code:undefined,detail:undefined,files:0,verified:false,progress:undefined});
+  Object.assign(status,{state:'waiting',code:undefined,detail:undefined,balanceObserved:undefined,files:0,verified:false,progress:undefined});
   // Defer work until the job ownership is installed; errors never include provider payloads.
   const job=Promise.resolve().then(()=>operation(controller.signal)).then(async()=>{
    if(!controller.signal.aborted&&status.files&&status.verified&&status.mode!=='file'){
@@ -107,9 +108,14 @@ export class BankIntegrations implements IntegrationSource {
     const overlapFrom=coverage.map(c=>c.day?new Date(Date.parse(c.day)-7*86400_000).toISOString().slice(0,10):c.month+'-01').sort()[0]!;
     const from=id==='revolut'?overlapFrom.slice(0,7)+'-01':overlapFrom;
     status.progress={phase:'opening',completed:0,total:null};
-    const covered=new Set<string>();
-    await this.browser.acquire({id:id as 'erste'|'privat-personal'|'wise'|'revolut'|'zen',from,to:today,signal,consume:async(filename,bytes)=>{for(const account of await this.accept(id,filename,bytes,signal,{from,to:today}))covered.add(account);},state:state=>{status.state=state==='exporting'||state==='preparing'?'running':'waiting';status.code=state==='mail_login'?'INTEGRATION_MAIL_AUTH_REQUIRED':state==='preparing'?'INTEGRATION_ZEN_PREPARING':undefined;status.progress={phase:state==='exporting'||state==='preparing'?'exporting':'authenticating',completed:0,total:null};},detail:value=>{status.detail=value;}});
+    const covered=new Set<string>();let displayed:{text:string;at:Date}|undefined;
+    await this.browser.acquire({id:id as 'erste'|'privat-personal'|'wise'|'revolut'|'zen',from,to:today,signal,...(id==='erste'?{balance:(text:string)=>{displayed??={text,at:this.options.transport?.now?.()??new Date()};}}:{}),consume:async(filename,bytes)=>{for(const account of await this.accept(id,filename,bytes,signal,{from,to:today}))covered.add(account);},state:state=>{status.state=state==='exporting'||state==='preparing'?'running':'waiting';status.code=state==='mail_login'?'INTEGRATION_MAIL_AUTH_REQUIRED':state==='preparing'?'INTEGRATION_ZEN_PREPARING':undefined;status.progress={phase:state==='exporting'||state==='preparing'?'exporting':'authenticating',completed:0,total:null};},detail:value=>{status.detail=value;}});
     if(coverage.some(account=>!covered.has(account.id)))throw new Error('INTEGRATION_ACCOUNT_COVERAGE_INCOMPLETE');
+    if(id==='erste'){
+     // CAP-08: the balance George displayed, stored only after this run's verified import and only for one covered account.
+     const observed=pageBalanceToStore(displayed,covered);status.balanceObserved=observed!==null;
+     if(observed)await this.write(()=>recordBankPageBalance(this.options.database,{...observed,currency:'EUR',provider:'erste'}),signal);
+    }
    }else if(providers[id].mode!=='api')await (this.options.setup??localIntegrationSetup)({id,secrets:this.options.secrets,signal,consume});
    else{
    status.state='running';status.progress={phase:'acquiring',completed:0,total:null};const secret=await this.options.secrets.get(credentialAccount(id));let bytes:Buffer|undefined;

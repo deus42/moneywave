@@ -62,7 +62,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
   const session = randomBytes(32).toString('hex'), csrf = randomBytes(32).toString('hex');
   const pages=new Set(['/','/overview','/investments','/waves','/budget','/events','/purchases','/transactions','/cash','/accounts','/citizenship']);
   const assets: Record<string,{file:string;type:string;path?:string}> = {
-    '/':{file:'index.html',type:'text/html'},'/app.js':{file:'app.js',type:'text/javascript'},'/navigation.js':{file:'navigation.js',type:'text/javascript'},'/waves.js':{file:'waves.js',type:'text/javascript'},'/privacy.js':{file:'privacy.js',type:'text/javascript'},'/capital-chart.js':{file:'capital-chart.js',type:'text/javascript'},'/style.css':{file:'style.css',type:'text/css'},
+    '/':{file:'index.html',type:'text/html'},'/app.js':{file:'app.js',type:'text/javascript'},'/navigation.js':{file:'navigation.js',type:'text/javascript'},'/format.js':{file:'format.js',type:'text/javascript'},'/privacy.js':{file:'privacy.js',type:'text/javascript'},'/capital-chart.js':{file:'capital-chart.js',type:'text/javascript'},'/style.css':{file:'style.css',type:'text/css'},
     '/moneywave-mark.png':{file:'moneywave-mark.png',type:'image/png'},
     '/vendor/echarts.min.js':{file:'echarts.min.js',path:chartLibrary,type:'text/javascript'},
     '/wave-sankey.js':{file:'wave-sankey.js',type:'text/javascript'},
@@ -215,7 +215,7 @@ export function createWorkspaceServer(options: {store:WorkspaceStore; statements
       })();
       value=computed;periodCache.set(key,computed);
       // A run whose inputs changed meanwhile, or that failed, is not kept.
-      void computed.then(async()=>{if([requested,(options.now?.()??new Date()).toISOString().slice(0,10),await options.store.version()].join('|')!==key&&periodCache.get(key)===computed)periodCache.delete(key);},()=>{recentPeriods.delete(requested);if(periodCache.get(key)===computed)periodCache.delete(key);});
+      void computed.then(async()=>{if([requested,(options.now?.()??new Date()).toISOString().slice(0,10),await options.store.version()].join('|')!==key&&periodCache.get(key)===computed)periodCache.delete(key);},()=>{recentPeriods.delete(requested);if(periodCache.get(key)===computed)periodCache.delete(key);}).catch(()=>undefined);
       while(periodCache.size>6)periodCache.delete(periodCache.keys().next().value!);
     }
     return value;

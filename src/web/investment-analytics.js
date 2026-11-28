@@ -1,12 +1,9 @@
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+import {esc,echartsLocale} from './format.js';
 const utc=d=>Date.parse(d.slice(0,10)+'T00:00:00Z');
 // UIP-02 chart rules (reference: capital-chart.js): palette, muted axes, dashed hairline grid, white tooltip.
-const cashColor='#0b7a5f',benchmarkColor='#8d9a97',lossColor='#b4381f',goalColor='#8a5600';
-const font='-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',ink='#193d40',muted='#56696a',axisMuted='#7d8e8f',gridColor='#e3ebe6',axisColor='#dce5df';
-// Compact axis amount, as on the capital chart: €0, €850, €12,5k, €1,2M.
-const compactEuro=value=>{const abs=Math.abs(value),[scaled,unit]=abs>=1e6?[abs/1e6,'M']:abs>=1e3?[abs/1e3,'k']:[abs,''];return `${value<0?'−':''}€${scaled.toLocaleString('uk-UA',{maximumFractionDigits:2})}${unit}`;};
+const cashColor='#10b981',benchmarkColor='#8d9a97',lossColor='#b4381f',goalColor='#8a5600';
+const font='-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',ink='#193d40',muted='#56696a',axisMuted='#7d8e8f';
 // Ukrainian names for automatic time labels, as in the capital and NEAR charts.
-const locale={time:{month:['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'],monthAbbr:['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'],dayOfWeek:['Неділя','Понеділок','Вівторок','Середа','Четвер','Пʼятниця','Субота'],dayOfWeekAbbr:['нд','пн','вт','ср','чт','пт','сб']}};
 /** Dashboard shares (2026-10-07): each positive server subtotal over the sum of the positive ones, in whole percent
     («<1%» for a non-zero share that rounds to zero). Display ratios only; null where a subtotal is missing or not positive. */
 export function shares(values){
@@ -21,42 +18,33 @@ export function periodChange(values){
  const diff=BigInt(valued.at(-1))-BigInt(valued[0]);
  return {diffMinor:diff.toString()};
 }
-const ibkrColor='#d4651f';
+const ibkrColor='#f59e0b';
 /** IBKR returns by year as vertical bars: gains in the IBKR colour, losses in the negative colour, one label each.
     Hidden amounts hide the bars and print **** on labels and the axis. */
 export function ibkrYearsOption(years,{masked=false}={}){
  const pct=v=>`${v>0?'+':v<0?'−':''}${Math.abs(v).toLocaleString('uk-UA',{maximumFractionDigits:1})}%`,text={fontFamily:font};
  return {animation:false,textStyle:{...text,fontSize:12,color:muted},grid:{left:8,right:8,top:26,bottom:8,containLabel:true},tooltip:{show:false},
-  xAxis:{type:'category',data:years.map(y=>String(y.year)),axisLine:{lineStyle:{color:axisColor}},axisTick:{show:false},axisLabel:{...text,color:axisMuted,fontSize:11.5,margin:10}},
-  yAxis:{type:'value',splitNumber:3,axisLine:{show:false},axisTick:{show:false},axisLabel:{...text,color:axisMuted,fontSize:11,formatter:v=>masked?'****':`${v}%`},splitLine:{lineStyle:{color:gridColor,type:[3,5]}}},
-  series:[{id:'years',type:'bar',barMaxWidth:44,silent:true,data:years.map(y=>({value:y.twr,itemStyle:{color:y.twr<0?lossColor:ibkrColor,opacity:masked?0:1,borderRadius:y.twr<0?[0,0,4,4]:[4,4,0,0]},label:{position:y.twr<0?'bottom':'top'}})),
+  xAxis:{type:'category',data:years.map(y=>String(y.year)),axisLine:{lineStyle:{color:'#e6ebe9'}},axisTick:{show:false},axisLabel:{...text,color:axisMuted,fontSize:12,margin:10}},
+  yAxis:{type:'value',...hiddenAxis},
+  series:[{id:'years',type:'bar',barMaxWidth:44,silent:true,data:years.map(y=>({value:y.twr,itemStyle:{color:y.twr<0?lossColor:ibkrColor,opacity:masked?0:1,borderRadius:y.twr<0?[0,0,6,6]:[6,6,0,0]},label:{position:y.twr<0?'bottom':'top'}})),
    label:{show:true,distance:6,...text,color:'#4a5855',fontSize:11.5,fontWeight:600,formatter:p=>masked?'****':pct(p.value)}}]};
 }
-const hexAlpha=(color,alpha)=>/^#[0-9a-f]{6}$/iu.test(color)?`rgba(${parseInt(color.slice(1,3),16)},${parseInt(color.slice(3,5),16)},${parseInt(color.slice(5,7),16)},${alpha})`:color;
-/** Fills the period changes, draws the tile sparklines and the IBKR years; returns redraw hooks for privacy and resize. */
+/** Fills the capital headline's period change, draws the IBKR years and wires the allocation jumps to their cards (UIP-09);
+    returns redraw hooks for privacy and resize. */
 function mountDashboard(root,data,history,{range,money,date}){
- const near=data.nearPerformance?.usdt??data.nearPerformance,inRange=history.filter(p=>p.asOf>=range.from&&p.asOf<=range.to);
- const valued={knownMinor:p=>p.valuedCount>0,brokerMinor:p=>p.brokerMinor!=null,bankMinor:p=>p.bankValuedCount>0};
- const series=id=>id==='near'?(near?.points??[]).filter(p=>p.date>=range.from&&p.date<=range.to&&p.valueMinor!=null).map(p=>[p.date,p.valueMinor])
-  :valued[id]?inRange.filter(p=>valued[id](p)&&p[id]!=null).map(p=>[p.asOf,p[id]]):[];
- const usdt=v=>`${BigInt(v)<0n?'−':''}${(Math.abs(Number(v))/100).toLocaleString('uk-UA',{maximumFractionDigits:0})} USDT`;
+ const inRange=history.filter(p=>p.asOf>=range.from&&p.asOf<=range.to);
+ const series=id=>id==='knownMinor'?inRange.filter(p=>p.valuedCount>0&&p.knownMinor!=null).map(p=>[p.asOf,p.knownMinor]):[];
  for(const el of root.querySelectorAll('[data-invest-change]')){
   const s=series(el.dataset.investChange),c=periodChange(s.map(v=>v[1]));
   if(!c){el.hidden=true;continue;}
-  const up=BigInt(c.diffMinor)>=0n,cls=up?'near-gain':'near-loss',amount=el.dataset.investChange==='near'?usdt(c.diffMinor):money(c.diffMinor,0);
-  el.innerHTML=`<span class="${cls}" data-private>${up&&c.diffMinor!=='0'?'+':''}${esc(amount)}</span> <span class="invest-change-from">з ${esc(date(s[0][0]))}</span>`;
+  const up=BigInt(c.diffMinor)>=0n,cls=up?'near-gain':'near-loss';
+  el.innerHTML=`<span class="${cls}" data-private>${up&&c.diffMinor!=='0'?'+':''}${esc(money(c.diffMinor,0))}</span> <span class="invest-change-from">з ${esc(date(s[0][0]))}</span>`;
   el.title='Зміна вартості за вибраний період, разом із внесками й виведеннями';el.hidden=false;
  }
  const charts=[],redraw=[];
- for(const host of root.querySelectorAll('[data-invest-spark]')){
-  const s=series(host.dataset.investSpark);if(s.length<2)continue;
-  const color=window.getComputedStyle(host).getPropertyValue('--capital-color').trim()||cashColor,chart=window.echarts.init(host,null,{renderer:'canvas'});charts.push(chart);
-  chart.setOption({animation:false,grid:{left:0,right:0,top:3,bottom:1},xAxis:{type:'time',show:false},yAxis:{type:'value',scale:true,show:false},
-   series:[{type:'line',silent:true,showSymbol:false,data:s.map(([d,v])=>[utc(d),Number(v)/100]),lineStyle:{color,width:1.75,cap:'round',join:'round'},areaStyle:/^#[0-9a-f]{6}$/iu.test(color)?{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:hexAlpha(color,.22)},{offset:1,color:hexAlpha(color,0)}]}}:{color,opacity:.12}}]});
- }
  const years=data.broker?.annualReturns??[],yearsHost=root.querySelector('[data-ibkr-years]');
  if(yearsHost&&years.length){const chart=window.echarts.init(yearsHost,null,{renderer:'canvas'});charts.push(chart);const draw=()=>chart.setOption(ibkrYearsOption(years,{masked:document.body.classList.contains('amounts-hidden')}),{notMerge:true});draw();redraw.push(draw);}
- for(const tile of root.querySelectorAll('[data-invest-jump]'))tile.addEventListener('click',()=>document.getElementById(tile.dataset.investJump)?.closest('section')?.scrollIntoView({behavior:'smooth',block:'start'}));
+ for(const button of root.querySelectorAll('[data-invest-jump]'))button.addEventListener('click',()=>document.getElementById(button.dataset.investJump)?.closest('section')?.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}));
  return {charts,redraw};
 }
 /** Period balances from the first valued cash balance, so the cash chart shares its range with the inflation estimate. */
@@ -87,6 +75,18 @@ export function cashAnalysisHtml(data,capital,{money}){
 export function cashAnnouncement(p,{money,date}){
  return [date(p.asOf),`кеш ${p.bankValuedCount?money(p.bankMinor,2):'немає оцінки'}`,...(p.spxMinor!=null?[`S&P 500 ${money(p.spxMinor,2)}`]:[]),...(p.realMinor!=null?[`після інфляції ${money(p.realMinor,2)}`]:[])].join('; ');
 }
+// The soft chart style (owner, 2026-10-24, option A «М'яко»): no grid or axis amounts, a floating white tooltip.
+const tipStyle={backgroundColor:'#fff',borderWidth:0,padding:[12,14],extraCssText:'border-radius:12px;box-shadow:0 12px 32px -12px rgba(16,24,22,.35);',
+ axisPointer:{type:'line',snap:true,animation:false,lineStyle:{color:'#14201f',opacity:.28,width:1,type:[4,4]}}};
+const hiddenAxis={axisLine:{show:false},axisTick:{show:false},axisLabel:{show:false},splitLine:{show:false}};
+// Compact amount for the quiet right-hand scale: €0, €850, €12,5k, €1,2M.
+const compactEuro=value=>{const abs=Math.abs(value),[scaled,unit]=abs>=1e6?[abs/1e6,'M']:abs>=1e3?[abs/1e3,'k']:[abs,''];return `${value<0?'−':''}€${scaled.toLocaleString('uk-UA',{maximumFractionDigits:abs>=1e3?1:0})}${unit}`;};
+// Two to four (mostly three or four) equal steps of 1, 2, 2.5 or 5 × 10ⁿ from zero, ending just above the highest drawn level, like the other charts' scales.
+export function scaleSteps(top){
+ const peak=top*1.03||1,base=10**Math.floor(Math.log10(peak/4)),f=peak/4/base,step=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*base;
+ return {step,max:Math.ceil(peak/step)*step};
+}
+const scaleAxis=masked=>({position:'right',splitNumber:3,axisLine:{show:false},axisTick:{show:false},axisLabel:{fontFamily:font,color:'#9aa6a4',fontSize:11,margin:10,formatter:v=>masked?'****':compactEuro(v)},splitLine:{lineStyle:{color:'#eef2f0'}}});
 export function cashChartOption(points,goals,{money,date,masked=false,projection=null}){
  const amount=v=>v==null?'—':masked?'****':money(v,0),eur=v=>v==null?null:Number(v)/100,times=points.map(p=>utc(p.asOf)),last=times.at(-1)??0;
  const deadline=goals.length?utc(endOfMonth(goals.map(g=>g.targetMonth).sort().at(-1))):null,ahead=projection?.points.length?[[utc(projection.anchor.date),eur(projection.anchor.minor)],...projection.points.map(p=>[utc(p.date),eur(p.minor)])]:[];
@@ -94,29 +94,32 @@ export function cashChartOption(points,goals,{money,date,masked=false,projection
  const line=(id,name,key,color,style={})=>({id,name,type:'line',showSymbol:false,connectNulls:false,data:points.map((p,i)=>[times[i],p.bankValuedCount?eur(p[key]):null]),lineStyle:{color,width:1.75,cap:'round',join:'round',...style},itemStyle:{color},emphasis:{disabled:true}});
  const text={fontFamily:font},lastCash=points.findLastIndex(p=>p.bankValuedCount);
  const reached=(projection?.goals??[]).map(g=>({g,goal:goals.find(x=>x.id===g.id),at:projection.points.find(p=>p.date===g.reachDate)})).filter(r=>r.goal&&r.at);
+ const drawn=[...points.flatMap(p=>p.bankValuedCount?[p.bankMinor,p.spxMinor,p.realMinor].map(eur):[]),...ahead.map(a=>a[1]),...goals.map(g=>Number(g.targetMinor)/100)];
+ const scale=scaleSteps(Math.max(0,...drawn.filter(Number.isFinite)));
  // containLabel already holds the axis labels, so bottom:4 puts the x-axis on the NEAR chart's line beside it (UIP-02).
  return {animation:false,useUTC:true,textStyle:{...text,fontSize:12,color:muted},grid:{left:8,right:16,top:30,bottom:4,containLabel:true},
-  tooltip:{trigger:'axis',confine:true,showDelay:0,hideDelay:60,transitionDuration:0,className:'capital-chart-tip',backgroundColor:'#fff',borderColor:'#d3d9d6',borderWidth:1,padding:[11,14],textStyle:{...text,fontSize:12,color:ink},
-   extraCssText:'border-color:#d3d9d6;border-radius:8px;box-shadow:0 8px 24px -14px rgba(17,26,24,.3);',
-   axisPointer:{type:'line',snap:true,animation:false,lineStyle:{color:'rgba(25,61,64,.3)',width:1,type:'solid'}},formatter:params=>{
+  tooltip:{trigger:'axis',confine:true,showDelay:0,hideDelay:60,transitionDuration:0,className:'capital-chart-tip',textStyle:{...text,fontSize:12,color:ink},...tipStyle,formatter:params=>{
    const list=Array.isArray(params)?params:[params],x=list[0]?.axisValue;
    if(x>last&&ahead.length){const p=[...ahead].reverse().find(a=>a[0]<=x)??ahead[0];return `<div class="capital-tip-date">Прогноз · ${esc(month(new Date(p[0]).toISOString().slice(0,10)))}</div>${row('Гроші',masked?'****':money(String(Math.round(p[1]*100)),0),'near-key-projection')}`;}
    const i=(list.find(s=>s.seriesId==='cash')??list[0])?.dataIndex,p=points[i];if(!p)return '';
    return `<div class="capital-tip-date">${esc(date(p.asOf))}</div>${row('Гроші',amount(p.bankValuedCount?p.bankMinor:null),'near-key-cash')}${p.spxMinor!=null?row('S&P 500',amount(p.spxMinor),'near-key-benchmark'):''}${p.realMinor!=null?row('Після інфляції',amount(p.realMinor),'near-key-real'):''}`;
   }},
-  xAxis:{type:'time',max:deadline&&deadline>last?deadline:undefined,axisLine:{lineStyle:{color:axisColor}},axisTick:{show:false},splitLine:{show:false},axisLabel:{...text,color:axisMuted,fontSize:11.5,margin:14,hideOverlap:true}},
-  // The top keeps every goal level in view and ends on a nice step, so no label crowds the one below it.
-  yAxis:{type:'value',max:v=>{const top=Math.max(0,v.max,...goals.map(g=>Number(g.targetMinor)/100))*1.03||1,base=10**Math.floor(Math.log10(top/5)),f=top/5/base,step=(f<=1?1:f<=2?2:f<=5?5:10)*base;return Math.ceil(top/step)*step;},axisLine:{show:false},axisTick:{show:false},axisLabel:{...text,margin:10,color:axisMuted,fontSize:11,formatter:v=>masked?'****':compactEuro(v)},splitLine:{lineStyle:{color:gridColor,type:[3,5]}}},
+  xAxis:{type:'time',max:deadline&&deadline>last?deadline:undefined,axisLine:{show:false},axisTick:{show:false},splitLine:{show:false},axisLabel:{...text,color:axisMuted,fontSize:12,margin:14,hideOverlap:true}},
+  // The top keeps every goal level in view and ends on the scale's own nice step, so its guides stay evenly spaced.
+  yAxis:{type:'value',min:0,max:scale.max,interval:scale.step,...scaleAxis(masked)},
   series:[
-   {...line('cash','Гроші','bankMinor',cashColor,{width:2}),areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'rgba(11,122,95,.14)'},{offset:1,color:'rgba(11,122,95,0)'}]}},
+   {...line('cash','Гроші','bankMinor',cashColor,{width:2.75}),areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'rgba(16,185,129,.25)'},{offset:1,color:'rgba(16,185,129,0)'}]}},
     // The latest balance is a plain dot with a white ring; the headline states its value.
-    markPoint:lastCash<0?undefined:{silent:true,symbol:'circle',symbolSize:9,itemStyle:{color:cashColor,borderColor:'#fff',borderWidth:2},label:{show:false},data:[{coord:[times[lastCash],eur(points[lastCash].bankMinor)]}]},
-    markLine:goals.length||deadline?{silent:true,symbol:'none',data:[...goals.map(g=>({yAxis:Number(g.targetMinor)/100,lineStyle:{type:[5,4],color:goalColor,width:1.25},label:{show:true,position:'insideStartTop',...text,color:goalColor,fontSize:11,fontWeight:600,formatter:()=>`${g.title} · ${amount(g.targetMinor)}`}})),
-     ...(deadline?[{xAxis:deadline,lineStyle:{type:[3,5],color:'#b8c3c0'},label:{show:true,position:'insideEndTop',...text,color:axisMuted,fontSize:11,formatter:()=>`Дедлайн · ${month(new Date(deadline).toISOString().slice(0,10))}`}}]:[])]}:undefined},
-   line('spx','S&P 500','spxMinor',benchmarkColor,{width:1.5,type:[5,4],opacity:.9}),
-   line('real','Після інфляції','realMinor',lossColor,{type:[2,3]}),
-   ...(ahead.length?[{id:'projection',name:'Прогноз',type:'line',showSymbol:false,data:ahead,lineStyle:{color:cashColor,width:1.75,type:[1,4],cap:'round'},itemStyle:{color:cashColor},emphasis:{disabled:true},
-    markPoint:reached.length?{silent:true,symbol:'circle',symbolSize:9,itemStyle:{color:'#fff',borderColor:goalColor,borderWidth:2},label:{show:true,position:'top',distance:8,padding:[4,8],borderRadius:6,backgroundColor:'#fff',borderColor:'#d3d9d6',borderWidth:1,...text,color:goalColor,fontSize:11,fontWeight:650,formatter:p=>`≈ ${p.name}`},data:reached.map(r=>({coord:[utc(r.at.date),eur(r.at.minor)],name:month(r.at.date)}))}:undefined}]:[]),
+    markPoint:lastCash<0?undefined:{silent:true,symbol:'circle',symbolSize:11,itemStyle:{color:cashColor,borderColor:'#fff',borderWidth:3},label:{show:false},data:[{coord:[times[lastCash],eur(points[lastCash].bankMinor)]}]},
+    markLine:goals.length||deadline?{silent:true,symbol:'none',data:[...goals.map(g=>({yAxis:Number(g.targetMinor)/100,lineStyle:{type:[4,4],color:goalColor,width:1,opacity:.85},label:{show:true,position:'insideStartTop',...text,color:goalColor,fontSize:11,fontWeight:500,formatter:()=>`${g.title} · ${amount(g.targetMinor)}`}})),
+     ...(deadline?[{xAxis:deadline,lineStyle:{type:[3,4],color:'#c6d0cd'},label:{show:true,position:'end',align:'right',distance:6,...text,color:axisMuted,fontSize:11,formatter:()=>`Дедлайн · ${month(new Date(deadline).toISOString().slice(0,10))}`}}]:[])]}:undefined},
+   // Comparison lines stay thin, solid and quiet, so the balance and its forecast lead (owner, 2026-10-23: «красивіше графіки»).
+   line('spx','S&P 500','spxMinor',benchmarkColor,{width:1.5,opacity:.75}),
+   line('real','Після інфляції','realMinor',lossColor,{width:1.25,opacity:.6}),
+   ...(ahead.length?[{id:'projection',name:'Прогноз',type:'line',showSymbol:false,data:ahead,lineStyle:{color:cashColor,width:2.25,type:[6,5],cap:'round'},itemStyle:{color:cashColor},emphasis:{disabled:true},
+    // The forecast runs over a faintly tinted future, so history and projection read apart at a glance.
+    markArea:{silent:true,itemStyle:{color:'rgba(25,61,64,.028)'},data:[[{xAxis:ahead[0][0]},{xAxis:Math.max(ahead.at(-1)[0],deadline??0)}]]},
+    markPoint:reached.length?{silent:true,symbol:'circle',symbolSize:9,itemStyle:{color:'#fff',borderColor:goalColor,borderWidth:2},label:{show:true,position:'top',distance:8,padding:[3,6],borderRadius:6,backgroundColor:'rgba(255,255,255,.92)',...text,color:goalColor,fontSize:11.5,fontWeight:650,formatter:p=>`≈ ${p.name}`},data:reached.map(r=>({coord:[utc(r.at.date),eur(r.at.minor)],name:month(r.at.date)}))}:undefined}]:[]),
   ]};
 }
 let active;
@@ -130,7 +133,7 @@ export function mountInvestmentAnalytics(root,data,history,{range,money,date}){
   if(e.zoom)option.dataZoom=e.zoom;e.chart.setOption(option,{notMerge:true});
  };
  for(const host of root.querySelectorAll('[data-investment-analysis]')){
-  const e={host,kind:host.dataset.investmentAnalysis,chart:window.echarts.init(host,null,{renderer:'canvas',locale}),index:0,zoom:null};entries.push(e);charts.push(e.chart);draw(e);
+  const e={host,kind:host.dataset.investmentAnalysis,chart:window.echarts.init(host,null,{renderer:'canvas',locale:echartsLocale}),index:0,zoom:null};entries.push(e);charts.push(e.chart);draw(e);
   e.chart.on('datazoom',()=>{e.zoom=e.chart.getOption().dataZoom;});
   host.addEventListener('keydown',event=>{if(event.key==='Escape'){e.chart.dispatchAction({type:'hideTip'});return;}const count=points.length;if(!count)return;const step={ArrowLeft:-1,ArrowRight:1}[event.key];if(step!==undefined)e.index=Math.max(0,Math.min(count-1,e.index+step));else if(event.key==='Home')e.index=0;else if(event.key==='End')e.index=count-1;else return;event.preventDefault();e.chart.dispatchAction({type:'showTip',seriesIndex:0,dataIndex:e.index});const live=root.querySelector('.investment-analysis-live');if(live)live.textContent=masked()?'Суми приховано':cashAnnouncement(points[e.index],{money,date});});
  }

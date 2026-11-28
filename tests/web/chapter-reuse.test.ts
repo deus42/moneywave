@@ -5,13 +5,13 @@ import {describe,expect,it} from 'vitest';
 // UIN-08 (owner, 2026-09-30): a chapter, tab or drill-down change keeps the loaded period while the data revision is unchanged.
 const source=readFileSync('src/web/app.js','utf8');
 const restore=source.slice(source.indexOf('async function restoreNavigation(state){'),source.indexOf('function navigate(patch)'));
-type Calls={render:number;select:string[];probes:number;enter:number};
+type Calls={render:number;select:string[];probes:number;enter:number;capital:number};
 async function run({from,to,revision=7,probe=7,investment=''}:{from:{page:string;period:string};to:{page:string;period:string};revision?:number;probe?:number|'fail';investment?:string}){
- const calls:Calls={render:0,select:[],probes:0,enter:0};
+ const calls:Calls={render:0,select:[],probes:0,enter:0,capital:0};
  const el={focus(){},getClientRects:()=>[1],removeAttribute(){},classList:{remove(){}}};
  const context:Record<string,unknown>={
   navigationRender:0,generation:0,page:from.page,period:from.period,view:{},workspace:{revision},investmentPeriod:investment,activePanel:null,waveState:'ready',waveScroll:null,
-  sidePanel:()=>false,clearDetail(){},render(){calls.render++;},async selectPeriod(p:string){calls.select.push(p);},enterScreen(){calls.enter++;},
+  recordModal:()=>false,clearDetail(){},render(){calls.render++;},async selectPeriod(p:string){calls.select.push(p);},enterScreen(){calls.enter++;},loadCapitalHistory(){calls.capital++;},
   async showActivePanel(){},recordTrigger:()=>null,renderNavigation(){},$:()=>el,document:{querySelector:()=>el},window:{scrollY:0,scrollTo(){}},
   async api(path:string){calls.probes++;expect(path).toBe('/api/revision');if(probe==='fail')throw new Error('offline');return {revision:probe};},
  };
@@ -21,21 +21,22 @@ async function run({from,to,revision=7,probe=7,investment=''}:{from:{page:string
 }
 describe('chapter switches reuse the loaded period',()=>{
  it('renders another chapter of the same period at once when the revision is unchanged, with the cards entering',async()=>{
-  expect(await run({from:{page:'overview',period:'last12'},to:{page:'budget',period:'last12'}})).toEqual({render:1,select:[],probes:1,enter:1});
-  expect(await run({from:{page:'budget',period:'2090'},to:{page:'events',period:'2090'}})).toEqual({render:1,select:[],probes:1,enter:1});
+  expect(await run({from:{page:'overview',period:'last12'},to:{page:'budget',period:'last12'}})).toEqual({render:1,select:[],probes:1,enter:1,capital:0});
+  expect(await run({from:{page:'budget',period:'2090'},to:{page:'events',period:'2090'}})).toEqual({render:1,select:[],probes:1,enter:1,capital:0});
  });
+ // A changed revision also rereads capital history, so Огляд and Інвестиції never chart the previous report (RRF-07).
  it('reads again after a change in another tab, a failed probe or a period change',async()=>{
-  expect(await run({from:{page:'overview',period:'last12'},to:{page:'cash',period:'last12'},probe:8})).toEqual({render:0,select:['last12'],probes:1,enter:1});
-  expect(await run({from:{page:'overview',period:'last12'},to:{page:'cash',period:'last12'},probe:'fail'})).toEqual({render:0,select:['last12'],probes:1,enter:1});
-  expect(await run({from:{page:'overview',period:'last12'},to:{page:'overview',period:'2090'}})).toEqual({render:0,select:['2090'],probes:0,enter:0});
+  expect(await run({from:{page:'overview',period:'last12'},to:{page:'cash',period:'last12'},probe:8})).toEqual({render:0,select:['last12'],probes:1,enter:1,capital:1});
+  expect(await run({from:{page:'overview',period:'last12'},to:{page:'cash',period:'last12'},probe:'fail'})).toEqual({render:0,select:['last12'],probes:1,enter:1,capital:1});
+  expect(await run({from:{page:'overview',period:'last12'},to:{page:'overview',period:'2090'}})).toEqual({render:0,select:['2090'],probes:0,enter:0,capital:0});
  });
  it('reads Investments unless its data belongs to this period and revision',async()=>{
-  expect(await run({from:{page:'overview',period:'all'},to:{page:'investments',period:'all'}})).toEqual({render:0,select:['all'],probes:0,enter:1});
-  expect(await run({from:{page:'overview',period:'all'},to:{page:'investments',period:'all'},investment:'all|7'})).toEqual({render:1,select:[],probes:1,enter:1});
-  expect(await run({from:{page:'overview',period:'all'},to:{page:'investments',period:'all'},investment:'all|6'})).toEqual({render:0,select:['all'],probes:0,enter:1});
+  expect(await run({from:{page:'overview',period:'all'},to:{page:'investments',period:'all'}})).toEqual({render:0,select:['all'],probes:0,enter:1,capital:0});
+  expect(await run({from:{page:'overview',period:'all'},to:{page:'investments',period:'all'},investment:'all|7'})).toEqual({render:1,select:[],probes:1,enter:1,capital:0});
+  expect(await run({from:{page:'overview',period:'all'},to:{page:'investments',period:'all'},investment:'all|6'})).toEqual({render:0,select:['all'],probes:0,enter:1,capital:0});
  });
  it('opens and closes a record panel over the same page without a probe',async()=>{
-  expect(await run({from:{page:'transactions',period:'last12'},to:{page:'transactions',period:'last12'}})).toEqual({render:1,select:[],probes:0,enter:0});
+  expect(await run({from:{page:'transactions',period:'last12'},to:{page:'transactions',period:'last12'}})).toEqual({render:1,select:[],probes:0,enter:0,capital:0});
  });
 });
 
@@ -47,7 +48,7 @@ it.each(['overview','budget','citizenship'].flatMap(destination=>['period','inve
   let resolve:(value:unknown)=>void=()=>{},reject:(error:Error)=>void=()=>{};
   const pending=new Promise((yes,no)=>{resolve=yes;reject=no;});
   const context:Record<string,unknown>={navigationRender:0,generation:0,page:phase==='investment'?'investments':'overview',period:'last12',view:{marker:'SYNTHETIC loaded'},workspace:{revision:7},investmentPeriod:'last12|7',investmentData:{marker:'SYNTHETIC loaded investment'},capitalHistoryState:'ready',activePanel:null,waveState:'ready',waveScroll:null,
-   sidePanel:()=>false,clearDetail(){},validPeriod:()=>true,enterScreen(){},renderNavigation(){},showActivePanel:async()=>{},recordTrigger:()=>null,$:()=>el,document:{querySelector:()=>el},window:{scrollY:0,scrollTo(){}},
+   recordModal:()=>false,clearDetail(){},validPeriod:()=>true,enterScreen(){},renderNavigation(){},showActivePanel:async()=>{},recordTrigger:()=>null,$:()=>el,document:{querySelector:()=>el},window:{scrollY:0,scrollTo(){}},
    normalizeCitizenshipState:(state:unknown)=>state,loadCitizenship:async()=>{},failure:(error:unknown)=>errors.push(error),
    api:(path:string)=>path.startsWith('/api/period?')?(phase==='period'?pending:Promise.resolve({revision:7,comparison:{}})):path.startsWith('/api/investments?')?pending:Promise.resolve({revision:7}),
    render:()=>renders.push({page:context.page,period:context.period,view:context.view}),

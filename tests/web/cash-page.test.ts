@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations,webScript} from './support/web-script';
 
 // CSH-05 (owner, 2026-10-05): Готівка — month-end balances as the truth, regular and one-off cash expenses outside the
 // budget, and each month's flow under the balance line. Synthetic values only.
@@ -11,7 +12,7 @@ type Observation={accountId:string|null;currency:string;period:string;amountMino
 type Series={id:string;type:string;stack?:string;data:(number|null)[];xAxisIndex:number;yAxisIndex:number;markPoint?:{data:{coord:[number,number];label:{show:boolean;formatter?:string}}[]}};
 type Option={grid:object[];xAxis:{data:string[];axisLabel:{show?:boolean;formatter?:(period:string)=>string}}[];yAxis:{axisLabel:{show?:boolean;formatter:(value:number)=>string}}[];
  series:Series[];tooltip:{formatter:(params:{dataIndex:number}[])=>string}};
-const chartSource=readFileSync('src/web/cash-chart.js','utf8').replaceAll('export function ','function ').replaceAll('export const ','const ');
+const chartSource=webScript('cash-chart.js');
 const chart=runInNewContext(chartSource+'\n({cashAmount,cashPoints,flowParts,presentParts,cashTooltip,cashAnnouncement,cashChartOption})',{Intl,BigInt}) as {
  cashAmount:(minor:string,currency:string,options?:{digits?:number;signed?:boolean})=>string;
  cashPoints:(observations:Observation[],currency:string)=>Point[];
@@ -94,7 +95,7 @@ describe('cash page',()=>{
  const declaration=(name:string)=>app.split('\n').find(line=>line.startsWith(`const ${name} =`)||line.startsWith(`const ${name}=`))!;
  const section=app.slice(app.indexOf('function cashMonth('),app.indexOf('function categoryKeys('));
  // The chart module keeps its own helpers; only the functions the page uses are shared with it.
- const code=`const {cashAmount,cashPoints,presentParts}=(()=>{${chartSource}\nreturn {cashAmount,cashPoints,presentParts};})();\n`+['esc','euro','shortMonths','date','fullMonths','rowOperationType','infoIcon','infoTip','recordedCash'].map(declaration).join('\n')+'\n'+section+'\ncash()';
+ const code=`const {cashAmount,cashPoints,presentParts}=(()=>{${chartSource}\nreturn {cashAmount,cashPoints,presentParts};})();\n`+formatDeclarations('esc','shortMonths','fullMonths','infoIcon','infoTip')+'\n'+['euro','date','rowOperationType','recordedCash'].map(declaration).join('\n')+'\n'+section+'\ncash()';
  type Position={type:string;accountId:string;currency:string;nativeMinor:string|null;reportMinor:string|null;precision:string;observedAt:string|null;status:string;manualEvidence?:{amountMinor:string|null;origin?:string}|null};
  const position=(currency:string,nativeMinor:string|null,reportMinor:string|null,extra:Partial<Position>={}):Position=>({type:'cash',accountId:`synthetic-${currency.toLowerCase()}`,currency,nativeMinor,reportMinor,precision:'month',observedAt:'2090-08',status:'known',manualEvidence:{amountMinor:nativeMinor},...extra});
  const expense=(n:number,date:string,currency='EUR')=>({id:`cash:synthetic-${n}`,date,eur:1000+n,nativeMinor:String(-(1000+n)*(currency==='EUR'?1:40)),currency,group:'SYNTHETIC група',description:n%2?`SYNTHETIC витрата ${n}`:'SYNTHETIC група',
@@ -177,12 +178,12 @@ describe('cash page',()=>{
  });
  it('charts the currency with the most observed months with its flow legend, offers the others and links currency purchases',()=>{
   const html=render({rows:[{id:'synthetic-fx',date:'2090-05-05',eur:5000,operationType:'cash_fx',excluded:true,source:'synthetic'}]});
-  expect([...html.matchAll(/data-cash-currency="(\w+)" aria-pressed="(\w+)"/gu)].map(m=>m.slice(1))).toEqual([['EUR','true'],['USD','false']]);
+  expect([...html.matchAll(/data-cash-currency="(\w+)" aria-selected="(\w+)"/gu)].map(m=>m.slice(1))).toEqual([['EUR','true'],['USD','false']]);
   expect(html).toContain('<figure class="cash-trend has-flow"><div class="cash-trend-chart" data-cash-chart tabindex="0" role="img" aria-label="Залишок готівки EUR на кінець місяця і рух за місяць.');
-  expect(html).toContain('<span class="cash-legend"><span><i class="cash-swatch is-in" aria-hidden="true"></i>З рахунків</span><span><i class="cash-swatch is-recorded" aria-hidden="true"></i>Витрати</span><span><i class="cash-swatch is-unrecordedOut" aria-hidden="true"></i>Без запису<span class="mw-tip" tabindex="0" role="note" aria-label="Зміна залишку, для якої немає записів" data-tip="Зміна залишку, для якої немає записів">');
+  expect(html).toContain('<span class="cash-legend"><span><i class="cash-swatch is-in" aria-hidden="true"></i>З рахунків</span><span><i class="cash-swatch is-recorded" aria-hidden="true"></i>Витрати</span><span><i class="cash-swatch is-unrecordedOut" aria-hidden="true"></i>Без запису<button type="button" class="mw-tip" aria-label="Зміна залишку, для якої немає записів" data-tip="Зміна залишку, для якої немає записів">');
   expect(html).toContain('data-action="cashFxOperations">Купівля валюти · 1</button>');
   const usd=render({cashCurrency:'USD'});
-  expect(usd).toContain('data-cash-currency="USD" aria-pressed="true"');expect(usd).toContain('aria-label="Залишок готівки USD');
+  expect(usd).toContain('data-cash-currency="USD" aria-selected="true"');expect(usd).toContain('aria-label="Залишок готівки USD');
   expect(usd).not.toContain('class="cash-legend"');expect(usd).not.toContain('has-flow');expect(usd).not.toContain('cashFxOperations');
  });
  it('names conflicting months and says when the period has no observations',()=>{

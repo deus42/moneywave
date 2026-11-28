@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 // UIV-04 (owner, 2026-09-29): trip cards with a budget bar, and a trip as a page of the Поїздки tab. Synthetic values only.
 const source=readFileSync('src/web/app.js','utf8');
@@ -14,7 +15,7 @@ type Totals={net:number;paid:number;recovered:number;count:number;bankNet:number
 const row=(id:string,date:string,eur:number,spendingType:string,price=eur,estimated=false):Row=>({id,date,eur,description:`SYNTHETIC ${id}`,provider:'wise',spendingType,purchaseValue:{eur:price,estimated}});
 const trip=(extra:Partial<Trip>={}):Trip=>({id:'synthetic-trip',kind:'trip',name:'SYNTHETIC місто',start:'2090-05-09',end:'2090-05-16',budget:180000,note:'',...extra});
 function evaluate(expression:string,totals:Totals,extra:object={}) {
- const code=['esc','euro','shortMonths','date','dateRange','fullMonths','paymentDate','tripTypes','providerNames','prettyProvider','tripDates','pencilIcon'].map(declaration).join('\n')+'\n'+helpers+pages+'\n'+expression;
+ const code=formatDeclarations('esc','shortMonths','fullMonths','providerNames','prettyProvider')+'\n'+['euro','date','dateRange','paymentDate','tripTypes','tripDates','pencilIcon'].map(declaration).join('\n')+'\n'+helpers+pages+'\n'+expression;
  // Number formatting uses no-break spaces; the assertions read them as plain spaces.
  return (runInNewContext(code,{Intl,totals:()=>totals,view:{currentCapital:{asOf:'2090-09-28'}},heading:(title:string,action:string)=>`<h1>${title}</h1>${action}`,budgetTabs:()=>'<nav class="budget-tabs"></nav>',...extra}) as string).replace(/[\u00a0\u202f]/gu,' ');
 }

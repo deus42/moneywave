@@ -122,6 +122,7 @@ const drafts:(Omit<CountryResearch,'summary'|'family'|'life'>&{life:Omit<Country
 function usCityTax(city:string):ResearchFact {
  if(city==='Остін')return fact('Texas: немає personal state income tax; federal tax, sales/property taxes і страхування залишаються.',[source('Texas Comptroller — no personal income tax','https://star.comptroller.texas.gov/documents-by-subject/12777')]);
  if(city==='Сіетл')return fact('Washington: у 2026 немає загального податку штату на зарплату; qualifying long-term gains — 7%, понад $1m оподатковуваних gains — 9.9%, після deduction. B&O та payroll programmes окремо. Ухвалений income tax з 2028 показано окремо.',[source('Washington — capital gains rates','https://dor.wa.gov/forms-publications/publications-subject/special-notices/new-tiered-rates-washingtons-capital-gains-tax'),wa]);
+ if(city==='Сан-Дієго')return fact('California: прогресивний state income tax додатково до federal; capital gains без окремої пільгової ставки штату. Місцеві business tax/registration Сан-Дієго перевіряються окремо; правила San Francisco gross receipts тут не застосовуються.',[source('FTB — capital gains and losses','https://www.ftb.ca.gov/file/personal/income-types/capital-gains-and-losses.html'),source('City of San Diego — Business Tax FAQ','https://www.sandiego.gov/treasurer/taxesfees/btax/btaxfaq','official','2026-11-28')]);
  if(city==='Сан-Франциско')return fact('California: прогресивний state income tax додатково до federal; capital gains без окремої пільгової ставки штату. Для self-employed перевірити San Francisco business registration/gross-receipts rules.',[source('FTB — capital gains and losses','https://www.ftb.ca.gov/file/personal/income-types/capital-gains-and-losses.html')]);
  return fact('New York: federal + state + NYC resident income tax; для self-employed можливі NYC unincorporated business tax і MCTMT. Порівнювати з офером поза NYC лише після перевірки actual residence.',[source('New York — current tax tables','https://www.tax.ny.gov/pit/file/tax-tables/')]);
 }
@@ -131,6 +132,31 @@ drafts.find(c=>c.code==='HR')!.life.cities.unshift({name:'Опатія',rent:nul
  housing:fact('Порівнянного датованого спостереження оренди для Опатії немає; ціни Загреба не підставляються.',[opatija],'uncertain',true),
  character:fact('Міські дитсадок і школи — локальний орієнтир для сім’ї. Умови зарахування та фінансування перевіряються безпосередньо в місті.',[opatija]),
 });
+// CIT-53: coastal and family city options. No dated market rent was captured, so none is copied from another city.
+const coastalChecked='2026-11-28';
+const noRent='Порівнянного датованого спостереження оренди для цього міста в каталозі немає; ціну іншого міста або сімейний бюджет не підставлено.';
+const livingRef=(country:string)=>{const s=(livingSources as Record<string,{title:string;url:string}>)[country]!;return source(s.title,s.url);};
+const valencia=source('Ajuntament de València — portal municipal','https://www.valencia.es/cas/inicio','official',coastalChecked);
+const rodaliesR2s=source('Rodalies de Catalunya — línia R2 Sud','https://rodalies.gencat.cat/ca/sobre-rodalies/linies-i-estacions/servei_rodalia_barcelona/r2s/','official',coastalChecked);
+const gavabus=source('Ajuntament de Gavà — Gavabús','https://www.gavaciutat.cat/ciutat/mobilitat-i-transports/gavabus','official',coastalChecked);
+const cascais=source('Câmara Municipal de Cascais — educação','https://www.cascais.pt/educacao','official',coastalChecked);
+const sanDiego=source('City of San Diego — official website','https://www.sandiego.gov/','official',coastalChecked);
+const sanDiegoBeaches=source('City of San Diego — beaches and lifeguards','https://www.sandiego.gov/lifeguards/beaches','official',coastalChecked);
+const barcelona=drafts.find(c=>c.code==='ES')!.life.cities.find(c=>c.name==='Барселона')!;
+barcelona.character=fact(`${barcelona.character.text} Прибережні сімейні передмістя Барселони — Castelldefels, Gavà та Sitges — сполучені приміською залізницею R2 Sud; до прибережної зони Gavà Mar підвозить муніципальний Gavabús. Щоденну дорогу до офісу перевіряти окремо.`,[...barcelona.character.sources,rodaliesR2s,gavabus],barcelona.character.status,true);
+drafts.find(c=>c.code==='ES')!.life.cities.push({name:'Валенсія',rent:null,
+ housing:fact(noRent,[valencia,livingRef('Spain')],'uncertain',true),
+ character:fact('Валенсія: море й міські пляжі, м’якша зима, ніж у Мадриді, та менший масштаб за Барселону. Державна школа іспанською/валенсійською; міжнародні школи й район перевіряються окремо.',[valencia,livingRef('Spain')],'uncertain',true),
+});
+drafts.find(c=>c.code==='PT')!.life.cities.push({name:'Кашкайш / Оейраш',rent:null,
+ housing:fact(noRent,[cascais,livingRef('Portugal')],'uncertain',true),
+ character:fact('Кашкайш / Оейраш: прибережні муніципалітети біля Лісабона з приміською залізницею лінії Cascais; міжнародні школи поруч. Щоденна дорога до Лісабона й ціна житла перевіряються на конкретному районі.',[cascais,livingRef('Portugal')],'uncertain',true),
+});
+drafts.find(c=>c.code==='US')!.life.cities.push({name:'Сан-Дієго',rent:null,
+ housing:fact(noRent,[sanDiego],'uncertain',true),
+ character:fact('Сан-Дієго: океанське узбережжя з міськими пляжами й м’яким кліматом; район, школа та авто визначають щоденний побут. До Європи — довгий переліт.',[sanDiego,sanDiegoBeaches],'uncertain',true),
+ localTax:usCityTax('Сан-Дієго'),
+});
 const countries:CountryResearch[]=drafts.map(c=>{
  const life={...c.life,place:placeResearch(c.code,c.life.mobility,source),integration:integrationResearch(source),safety:citySafety(c.code,c.life.safety,source)};
  const base={...c,life,family:familyBenefits({...c,life},source)};
@@ -138,7 +164,7 @@ const countries:CountryResearch[]=drafts.map(c=>{
 });
 countries.push(...additionalCountries(source));
 const reference=referenceCountry(source,'2026-10-12');
-export const citizenshipCatalog:CitizenshipCatalog={version:'2026-11-14.2',checkedAt:'2026-11-14',countries,sources,reference,
+export const citizenshipCatalog:CitizenshipCatalog={version:'2026-11-28.1',checkedAt:'2026-11-28',countries,sources,reference,
  conclusions:[
   {title:'Англомовний паспортний маршрут',text:'Оцінка: Ірландія — перший кандидат за поєднанням англійської, подвійного громадянства й 5 зараховуваних років. Вхід через реальний qualifying offer; житло та ETF tax — головні компроміси.',countries:['IE','GB']},
   {title:'Континентальна кар’єра',text:'Оцінка: Нідерланди сильні для міжнародного найму, але відмова від попереднього громадянства — принциповий бар’єр. Німеччина, Бельгія та Люксембург заслуговують порівняння, якщо готовий вчити місцеву мову.',countries:['NL','DE','BE','LU']},

@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 // UIV-01 (owner, 2026-09-29): Поїздки and Покупки are tabs of Бюджет with their own paths.
 const app=readFileSync('src/web/app.js','utf8');
@@ -11,7 +12,7 @@ const {chapterCurrent,navigationUrl}=runInNewContext(navigation+'\n({chapterCurr
 };
 const line=(start:string)=>app.split('\n').find(l=>l.startsWith(start))!;
 function render(page:string,period='2090') {
- const code=[line('const esc ='),line('function budgetTabs('),line('const addButton=')].join('\n');
+ const code=[formatDeclarations('esc'),line('function budgetTabs('),line('const addButton=')].join('\n');
  return runInNewContext(code+'\n({tabs:budgetTabs(),trip:addButton("trip","Поїздка"),purchase:addButton("purchase","Покупка")})',{navigationUrl,page,period}) as {tabs:string;trip:string;purchase:string};
 }
 const links=(html:string)=>[...html.matchAll(/<a id="budget-tab-(\w+)" href="([^"]+)" data-page="(\w+)"([^>]*)>([^<]+)<\/a>/gu)].map(m=>({id:m[1],href:m[2],page:m[3],attrs:m[4],label:m[5]}));

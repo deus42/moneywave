@@ -63,15 +63,12 @@ describe('Operations rows and summary (UIN-03, UIN-06)',()=>{
   expect(runInNewContext('transactionAside()',c)).not.toContain('Повернення');
   expect(runInNewContext("page='budget';transactionAside()",c)).toBe('');
  });
- it('keeps the list column fixed from 1180 px: the aside and the record panel share the right column and rows keep their layout',()=>{
+ it('keeps the list column fixed from 1180 px: the aside stays beside the list while a record opens in a centered modal (UIP-08)',()=>{
   expect(html).toContain('<aside id="page-aside" aria-label="Підсумок" hidden></aside>\n    <section id="detail-page"');
   expect(source).toContain(" document.body.dataset.page=page;");
-  expect(theme).toMatch(/body\[data-page=transactions\] \.workspace,body\[data-page=transactions\]\.has-record-panel \.workspace\{display:grid;grid-template-columns:minmax\(0,1fr\) 400px;/u);
-  expect(theme).toMatch(/body\[data-page=transactions\]\.has-record-panel #detail-page\.record-panel\{position:sticky;top:72px;grid-column:2;grid-row:2;/u);
-  expect(theme).toContain('body[data-page=transactions].has-record-panel .tx-row{grid-template-columns:20px minmax(0,1fr) auto 168px 150px;grid-template-areas:"tile main links cat amount";gap:0 12px;padding:0 10px}');
-  // Phones: a bottom sheet over a dimmed page; the chapter capsule steps aside.
-  expect(theme).toMatch(/\.has-record-panel #detail-page\.record-panel\{top:auto;bottom:0;height:auto;max-height:88vh;/u);
-  expect(theme).toContain('.has-record-panel .app::after{content:"";position:fixed;inset:0;z-index:79;');expect(theme).toContain('body.has-record-panel .app-header .nav{display:none}');
+  expect(theme).toMatch(/body\[data-page=transactions\] \.workspace\{display:grid;grid-template-columns:minmax\(0,1fr\) 400px;/u);
+  // No side drawer, no row squeezing and no phone bottom sheet: the list and its aside never reflow.
+  expect(theme).not.toMatch(/has-record-(panel|modal) (#page-aside|\.tx-row|\.workspace)|position:sticky;top:72px;grid-column:2;grid-row:2;width:auto|border-radius:16px 16px 0 0|record-modal::before|\.app::after/u);
  });
  it('keeps the operation name readable: a note tag shortens first, then the account column (QA, 2026-10-07)',()=>{
   expect(theme).toContain('.tx-main>.mw-tag{display:block;flex:0 1000 auto;min-width:4.5em;overflow:hidden;line-height:20px;text-overflow:ellipsis}');

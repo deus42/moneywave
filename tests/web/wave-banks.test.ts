@@ -1,10 +1,11 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,it,expect} from 'vitest';
+import {webScript} from './support/web-script';
 import {init,type EChartsOption} from 'echarts';
 import type {WavesView,WaveEntry} from '@/server/workspace/waves';
 
-const source=readFileSync('src/web/wave-banks.js','utf8').replace(/^import .*;\n/gmu,'').replaceAll('export function','function');
+const source=webScript('wave-banks.js');
 const privacy=readFileSync('src/web/privacy.js','utf8').replaceAll('export function','function');
 const invoke=(expression:string,values:Record<string,unknown>)=>runInNewContext(privacy+'\n'+source+'\n'+expression,{merchantName:(s:string)=>s,...values});
 const entry=(id:string,amount:string,extra:Partial<WaveEntry>={}):WaveEntry=>({id,accountId:'synthetic-erste',date:'2090-02-10',amountMinor:amount,currency:'EUR',reportMinor:amount,direction:BigInt(amount)<0n?'debit':'credit',kind:BigInt(amount)<0n?'terminal_personal_expense':'transfer_in',description:'SYNTHETIC '+id,groupId:null,groupStatus:null,evidence:null,legKind:null,sources:[{parser:'synthetic',row:1}],sourceMoney:null,sourceConflict:false,cashSignal:null,transferLike:false,inPeriod:true,...extra});
@@ -31,6 +32,12 @@ describe('complete bank Waves (WAV-29)',()=>{
  it('uses confirmed cross-period peers, keeps refunds distinct from their original purchase, and never guesses unknown sources',()=>{
   expect(read('Object.fromEntries(model.entries.map(e=>[e.id,e.peer.label]))')).toMatchObject({transfer:'Wise',cash:'Готівка',fee:'Комісії',purchase:'Витрати',refund:'SYNTHETIC refund',interest:'Відсотки й коригування','usd-in':'Невідоме джерело'});
   expect(read('model.groups.flatMap(g=>g.entryIds).sort()')).toEqual(read('model.entries.map(e=>e.id).sort()'));
+ });
+ it('lists detail operations as flat rows with their description and source line, without accordions (UIP-08)',()=>{
+  const html=read('renderBankDetail(model,{kind:"account",id:"synthetic-erste"})') as string;
+  expect(html).not.toMatch(/<details|<summary/u);
+  expect(html).toMatch(/<div class="wave-operation-path" data-bank-entry="[^"]+" tabindex="-1"><div class="wv-op-head"><time>/u);
+  expect(html).toMatch(/<\/div><div class="wv-op-evidence"><p data-private>[^<]*<\/p><small>[^<]* · рядок /u);
  });
  it('retains unvalued activity in native totals and details without inventing a EUR ribbon',()=>{
   expect(read('model.unpriced')).toBe(1);
@@ -74,5 +81,15 @@ describe('complete bank Waves (WAV-29)',()=>{
   const d=fixture();d.entries.push(entry('second-peer','-5000',{accountId:'synthetic-usd',groupId:'synthetic-transfer',groupStatus:'confirmed'}));
   expect(read('model.entries.find(e=>e.id==="transfer").peer.label',d)).toBe('Wise + Erste');
   expect(read('model.groups.find(g=>g.entryIds.includes("transfer")).eurMinor.toString()',d)).toBe('20000');
+ });
+ it('renders and mounts only the requested bank when the overview names one (UIP-09)',()=>{
+  const data=fixture();
+  expect([...(invoke('renderBankWaves(data,"zen")',{data}) as string).matchAll(/data-bank-wave="([^"]+)"/gu)].map(m=>m[1])).toEqual(['zen']);
+  expect([...(invoke('renderBankWaves(data)',{data}) as string).matchAll(/data-bank-wave="([^"]+)"/gu)].map(m=>m[1])).toEqual(['wise','revolut','erste','zen']);
+  // mountBankWaves skips every other bank section before reading it.
+  const read:string[]=[],section=(bank:string)=>({dataset:{bankWave:bank},querySelector:()=>{read.push(bank);return null;}});
+  const document={querySelectorAll:()=>[section('wise'),section('erste')],body:{classList:{contains:()=>false}}};
+  try{invoke('mountBankWaves(data,{bank:"erste"})',{data,document});}catch{/* the stub section has no chart host */}
+  expect([...new Set(read)]).toEqual(['erste']);
  });
 });

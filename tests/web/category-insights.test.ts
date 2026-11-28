@@ -1,8 +1,8 @@
-import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {webScript} from './support/web-script';
 
-const source=readFileSync('src/web/category-insights.js','utf8').replaceAll('export function','function');
+const source=webScript('category-insights.js');
 const ui=runInNewContext(source+'\n({renderCategoryComparison,renderCategoryInsights})') as {
  renderCategoryComparison:(data:unknown,format:unknown)=>string;
  renderCategoryInsights:(data:unknown,format:unknown)=>string;
@@ -11,10 +11,10 @@ const money=(c:number,d=0)=>'€'+(c/100).toFixed(d),format={money,title:'SYNTHE
 const months=[{month:'2026-05',actual:42100,plan:40000,excess:2100,status:'complete',edge:false},{month:'2026-06',actual:0,plan:0,excess:0,status:'complete',edge:false},{month:'2026-07',actual:null,plan:null,excess:null,status:'missing',edge:false},{month:'2026-08',actual:43200,plan:50000,excess:0,status:'complete',edge:false},{month:'2026-09',actual:50650,plan:50000,excess:650,status:'complete',edge:false},{month:'2026-10',actual:6500,plan:50000,excess:0,status:'partial',edge:false}];
 const data={period:'2026-10',months,top:{items:[{rowId:'synthetic-child',rowIds:['synthetic-child'],description:'SYNTHETIC <payment>',date:'2026-10-03',provider:'SYNTHETIC',amount:6500,split:true,findings:[{id:'synthetic-child'}]}],count:4,remaining:1000,partial:true}};
 describe('category insights presentation',()=>{
- it('starts phone disclosures collapsed, retains precise facts, rounded ticks and historical excess caps without inline styles',()=>{
+ it('renders inline blocks flat like the side blocks, retains precise facts, rounded ticks and historical excess caps without inline styles',()=>{
   const html=ui.renderCategoryInsights(data,format);
-  expect(html).toContain('ci-blocks ci-inline');expect(html.match(/<details[^>]*>/gu)).toHaveLength(2);
-  expect(html.match(/<details[^>]* open/gu)).toBeNull();expect(html).toContain('€600');expect(html).not.toContain('€600.00');
+  expect(html).toContain('ci-blocks ci-inline');expect(html).not.toMatch(/<details|<summary|data-ci-disclosure/u);expect(html.match(/<section class="ci-block/gu)).toHaveLength(2);
+  expect(html).toContain('€600');expect(html).not.toContain('€600.00');
   expect(html.match(/class="ci-cap"/gu)).toHaveLength(2);expect(html).toContain('€65.00');expect(html).toContain('€10.00');
   expect(html).toContain('SYNTHETIC &lt;payment&gt;');expect(html).toContain('data-ci-row="synthetic-child"');expect(html).toContain('data-outlier="synthetic-child"');
   expect(html).toContain('частка категорії');expect(html).toContain('aria-pressed="true"');expect(html).toContain('неповні дані');

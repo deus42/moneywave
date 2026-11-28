@@ -1,9 +1,10 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {webScript} from './support/web-script';
 
-const source=readFileSync('src/web/investments.js','utf8').replace(/^import .*;$/gmu,'').replaceAll('export function','function');
-const analytics=runInNewContext(readFileSync('src/web/investment-analytics.js','utf8').replaceAll('export function','function')+'\n({shares,periodChange,ibkrYearsOption})',{}) as {shares:(values:Array<string|null>)=>Array<string|null>;periodChange:(values:Array<string|null>)=>{diffMinor:string}|null;ibkrYearsOption:(years:Array<{year:number;twr:number}>,options?:object)=>{series:Array<{data:Array<{value:number;itemStyle:{color:string;opacity:number}}>;label:{formatter:(p:{value:number})=>string}}>;yAxis:{axisLabel:{formatter:(v:number)=>string}}}};
+const source=webScript('investments.js');
+const analytics=runInNewContext(webScript('investment-analytics.js')+'\n({shares,periodChange,ibkrYearsOption})',{}) as {shares:(values:Array<string|null>)=>Array<string|null>;periodChange:(values:Array<string|null>)=>{diffMinor:string}|null;ibkrYearsOption:(years:Array<{year:number;twr:number}>,options?:object)=>{series:Array<{data:Array<{value:number;itemStyle:{color:string;opacity:number}}>;label:{formatter:(p:{value:number})=>string}}>;yAxis:{axisLabel:{formatter:(v:number)=>string}}}};
 const page=runInNewContext(source+'\n({renderInvestments,investmentPoints,withBenchmarks})',{investmentHistoryHtml:()=>'<figure data-investment-chart></figure>',nearPerformanceHtml:()=>'',cashAnalysisHtml:()=>'<div data-cash-chart></div>',brokerHistoryHtml:()=>'',shares:analytics.shares}) as {
  renderInvestments:(data:object|null,capital:object,options:object)=>string;
  investmentPoints:(history:object[],range:{from:string;to:string},asOf:string)=>object[];
@@ -93,8 +94,11 @@ describe('investment page cards (IPF-06)',()=>{
   expect(html).toContain(`<div class="invest-capital" data-private><span class="invest-currency">€</span>${whole}<span class="invest-cents">,67</span></div>`);
   // The key repeats server subtotals; it never derives them from the headline. Shares are display ratios of those subtotals.
   for(const [label,value,share] of [['IBKR','100000','17%'],['Крипто','200000','33%'],['Гроші','300000','50%']])expect(html).toContain(`${label}</span><strong data-private>${uk(value,0)}</strong><small data-private>${share}</small>`);
-  // Only the components show; each opens to its positions. The period change is filled when the history mounts.
-  expect(html.match(/<details class="invest-group /gu)).toHaveLength(2);expect(html).toContain('<div class="invest-group capital-line-banks">');
+  // Each component lists its positions flat, with parts and stamps visible; no accordions (UIP-08). The period change is filled when the history mounts.
+  expect(html).not.toMatch(/<details|<summary|invest-chevron/u);expect(html.match(/<div class="invest-group /gu)).toHaveLength(3);expect(html).toContain('<div class="invest-group capital-line-banks"><button type="button" class="invest-part" data-invest-jump="investment-cash-title">');
+  // Without an IBKR report or NEAR result on the page, those headers stay plain rows (UIP-09).
+  expect(html).toContain('<div class="invest-group capital-line-ibkr"><div class="invest-part">');expect(html).toContain('<div class="invest-group capital-line-crypto"><div class="invest-part">');
+  expect(html).toContain('<div class="invest-holding"><div class="invest-holding-head">');expect(html).toMatch(/<div class="invest-holding-detail"><div class="invest-position-part">.*?<span class="invest-caption">Залишок на /u);
   expect(html.indexOf('SYNTHETIC broker')).toBeGreaterThan(html.indexOf('>IBKR</span>'));expect(html.indexOf('SYNTHETIC broker')).toBeLessThan(html.indexOf('>Крипто</span>'));
   expect(html).toContain('<p class="invest-change" data-invest-change="knownMinor" hidden></p>');expect(html).toContain('<svg class="invest-alloc"');
   const unvalued=page.renderInvestments({journal:null},{...capital,crypto:[{...capital.crypto[0],eurMinor:null}]},{...options,money:uk});
@@ -104,7 +108,7 @@ describe('investment page cards (IPF-06)',()=>{
 });
 
 describe('investment history views',()=>{
- const chartSource=readFileSync('src/web/capital-chart.js','utf8').replaceAll('export function','function').replaceAll('export const','const');
+ const chartSource=webScript('capital-chart.js');
  const chart=runInNewContext(chartSource+'\n({capitalChartOption,investmentHistoryHtml,capitalAnnouncement,capitalInvestments,capitalInvestmentTotal})',{}) as {
   capitalChartOption:(options:object)=>{legend:{selected:Record<string,boolean>};series:Array<{id:string;data:unknown;areaStyle?:object;markPoint:{label:{formatter:string}}}>;tooltip:{formatter:(params:object[])=>string}};
   investmentHistoryHtml:(options?:object)=>string;
@@ -113,54 +117,56 @@ describe('investment history views',()=>{
  };
  const points=[{asOf:'2090-01-31',investmentMinor:'35099',brokerMinor:'10000',cryptoMinor:'25099',cryptoValuedCount:1,knownMinor:'999999',missingCount:16,cryptoUnpricedCount:2},{asOf:'2090-03-04',investmentMinor:'42000',brokerMinor:'12000',cryptoMinor:'30000',cryptoValuedCount:1,knownMinor:'888888'}];
  const option=(extra:object={})=>chart.capitalChartOption({points,kind:'investments',money,date,...extra});
- it('defaults to component lines plus an independently hidden total, including cash',()=>{
-  const o=option();expect(o.series.map(s=>s.id)).toEqual(['brokerMinor','cryptoMinor','bankMinor','knownMinor']);
-  expect(o.legend.selected).toEqual({IBKR:true,'Крипто':true,'Гроші':true,'Усього':false});
-  expect(o.series.some(s=>s.areaStyle)).toBe(false);
-  const enabled=option({hidden:new Set()});expect(enabled.legend.selected['Усього']).toBe(true);
-  const tip=enabled.tooltip.formatter([{dataIndex:0,seriesId:'knownMinor'}]);expect(tip.match(/Усього/gu)).toHaveLength(1);expect(tip).toContain('€9999.99');
+ type Stacked={series:Array<{id:string;stack?:string;data:unknown;areaStyle?:object;lineStyle:{type?:unknown};markPoint?:{label:{show?:boolean;formatter?:string}}}>;tooltip:{formatter:(params:object[])=>string}};
+ const stacked=(extra:object={})=>option(extra) as unknown as Stacked;
+ it('stacks the same bands as the overview, every part shown by default; the top edge replaces the «Усього» line (owner, 2026-10-24)',()=>{
+  const o=stacked();expect(o.series.map(s=>s.id)).toEqual(['brokerMinor','bankMinor','cryptoMinor']);
+  expect(o.series.every(s=>s.stack==='capital'&&s.areaStyle)).toBe(true);
+  const tip=o.tooltip.formatter([{dataIndex:0,seriesId:'cryptoMinor'}]);expect(tip.match(/Усього/gu)).toHaveLength(1);expect(tip).toContain('€9999.99');
  });
- it('marks no records on the Investments history, while the overview keeps them (owner, 2026-10-07)',()=>{
+ it('marks no records on either history (owner, 2026-10-07 and 2026-10-24)',()=>{
   const peakPoints=[{asOf:'2090-01-31',brokerMinor:'90000',cryptoMinor:'10000',cryptoValuedCount:1,knownMinor:'100000',valuedCount:2},{asOf:'2090-02-28',brokerMinor:'20000',cryptoMinor:'40000',cryptoValuedCount:1,knownMinor:'60000',valuedCount:2}];
-  const invest=chart.capitalChartOption({points:peakPoints,kind:'investments',money,date}) as unknown as {series:Array<{markPoint?:{label:{formatter:string}}}>;tooltip:{formatter:(p:object[])=>string}};
-  for(const s of invest.series)expect(s.markPoint?.label.formatter??'').toBe('');
-  expect(invest.tooltip.formatter([{dataIndex:0,seriesId:'brokerMinor'}])).not.toContain('capital-tip-record');
-  const overview=chart.capitalChartOption({points:peakPoints,kind:'components',money,date,hidden:new Set()}) as unknown as {series:Array<{markPoint?:{label:{formatter:string}}}>};
-  expect(overview.series.some(s=>(s.markPoint?.label.formatter??'').includes('Рекорд'))).toBe(true);
+  for(const kind of ['investments','components']){
+   const o=chart.capitalChartOption({points:peakPoints,kind,money,date,hidden:new Set()}) as unknown as Stacked;
+   expect(JSON.stringify(o.series.map(s=>s.markPoint))).not.toContain('Рекорд');
+   expect(o.tooltip.formatter([{dataIndex:0,seriesId:'brokerMinor'}])).not.toContain('capital-tip-record');
+  }
  });
- it('preserves the complete source total when components are hidden and masks values',()=>{
-  const o=option({hidden:new Set(['brokerMinor','knownMinor'])}),tip=o.tooltip.formatter([{dataIndex:0,seriesId:'cryptoMinor'}]);
+ it('preserves the complete source total when bands are hidden and masks values',()=>{
+  const o=stacked({hidden:new Set(['brokerMinor'])}),tip=o.tooltip.formatter([{dataIndex:0,seriesId:'cryptoMinor'}]);
+  expect(o.series.map(s=>s.id)).toEqual(['bankMinor','cryptoMinor']);
   expect(tip).toContain('€250.99');expect(tip).toContain('capital-tip-total');expect(tip).toContain('€9999.99');expect(tip).not.toContain('IBKR');
-  expect(option({masked:true}).tooltip.formatter([{dataIndex:0,seriesId:'cryptoMinor'}])).not.toContain('€');
+  expect(stacked({masked:true}).tooltip.formatter([{dataIndex:0,seriesId:'cryptoMinor'}])).not.toContain('€');
  });
- it('draws dashed same-flow S&P 500 twins after their components under one chip, never as records (IPF-11)',()=>{
-  const twinPoints=points.map((p,i)=>({...p,brokerSpxMinor:i===0?'9000':null,nearSpxMinor:['20000','41000'][i],bankSpxMinor:null}));
-  const make=(extra:object={})=>chart.capitalChartOption({points:twinPoints,kind:'investments',money,date,hidden:new Set(['knownMinor']),...extra}) as unknown as {legend:{selected:Record<string,boolean>};series:Array<{id:string;lineStyle:{type:unknown};connectNulls:boolean;markPoint?:object}>;tooltip:{formatter:(params:object[])=>string}};
-  const o=make();expect(o.series.map(s=>s.id)).toEqual(['brokerMinor','cryptoMinor','bankMinor','knownMinor','brokerSpxMinor','nearSpxMinor']);
-  expect(o.legend.selected).toMatchObject({'IBKR у S&P 500':true,'NEAR у S&P 500':true});
-  const twin=o.series.find(s=>s.id==='brokerSpxMinor')!;expect(twin.lineStyle.type).toEqual([5,4]);expect(twin.connectNulls).toBe(true);expect(twin.markPoint).toBeUndefined();
-  const tip=o.tooltip.formatter([{dataIndex:0,seriesId:'brokerMinor'},{dataIndex:0,seriesId:'cryptoMinor'}]);
-  expect(tip.indexOf('IBKR у S&amp;P 500')).toBeGreaterThan(tip.indexOf('IBKR<'));expect(tip.indexOf('Крипто')).toBeGreaterThan(tip.indexOf('IBKR у S&amp;P 500'));expect(tip.indexOf('NEAR у S&amp;P 500')).toBeGreaterThan(tip.indexOf('Крипто'));
+ it('draws one dashed «S&P 500» line over the shown bands, each evidenced source scope replaced by its twin, and keeps every twin in the tooltip (IPF-11, 2026-10-24)',()=>{
+  const day=(d:string)=>Date.parse(`${d}T00:00:00Z`),twinPoints=points.map((p,i)=>({...p,brokerSpxMinor:i===0?'9000':null,nearSpxMinor:['20000','41000'][i],bankSpxMinor:null}));
+  const make=(extra:object={})=>chart.capitalChartOption({points:twinPoints,kind:'investments',money,date,hidden:new Set(),...extra}) as unknown as Stacked;
+  const o=make(),spx=o.series.find(s=>s.id==='spx')!;
+  // The broker alternative has ended by the second date, so its band counts as it is there.
+  expect(spx.data).toEqual([[day('2090-01-31'),290,0],[day('2090-03-04'),530,1]]);expect(spx.lineStyle.type).toEqual([6,5]);expect(spx.stack).toBeUndefined();
+  const tip=o.tooltip.formatter([{dataIndex:0,seriesId:'brokerMinor'}]);
+  expect(tip.indexOf('NEAR у S&amp;P 500')).toBeGreaterThan(tip.indexOf('Крипто'));expect(tip.indexOf('IBKR у S&amp;P 500')).toBeGreaterThan(tip.indexOf('IBKR<'));
   expect(tip).toContain('€90.00');expect(tip).toContain('€200.00');expect(tip).toContain('capital-twin');
-  // The broker alternative has ended by the second date: no row rather than a dash.
-  expect(o.tooltip.formatter([{dataIndex:1,seriesId:'brokerMinor'},{dataIndex:1,seriesId:'cryptoMinor'}])).not.toContain('IBKR у S&amp;P 500');
-  const off=make({hidden:new Set(['knownMinor','spx'])});expect(off.legend.selected).toMatchObject({'IBKR у S&P 500':false,'NEAR у S&P 500':false});expect(off.tooltip.formatter([{dataIndex:0,seriesId:'cryptoMinor'}])).not.toContain('S&amp;P');
-  const noBroker=make({hidden:new Set(['knownMinor','brokerMinor'])});expect(noBroker.legend.selected['IBKR у S&P 500']).toBe(false);expect(noBroker.legend.selected['NEAR у S&P 500']).toBe(true);
+  expect(o.tooltip.formatter([{dataIndex:1,seriesId:'brokerMinor'}])).not.toContain('IBKR у S&amp;P 500');
+  expect((make({hidden:new Set(['brokerMinor'])}).series.find(s=>s.id==='spx')!.data as number[][])[0]![1]).toBe(200);
+  const off=make({hidden:new Set(['spx'])});expect(off.series.map(s=>s.id)).not.toContain('spx');expect(off.tooltip.formatter([{dataIndex:0,seriesId:'cryptoMinor'}])).not.toContain('S&amp;P');
   expect(make({masked:true}).tooltip.formatter([{dataIndex:0,seriesId:'cryptoMinor'}])).not.toContain('€');
-  expect(chart.capitalChartOption({points:twinPoints,kind:'components',money,date}).series.map(s=>s.id)).not.toContain('nearSpxMinor');
-  // The S&P 500 chip starts off (owner, 2026-10-07); the default option hides every twin.
+  expect((chart.capitalChartOption({points:twinPoints,kind:'components',money,date}) as unknown as Stacked).series.map(s=>s.id)).not.toContain('spx');
+  // The S&P 500 chip starts off (owner, 2026-10-07).
   expect(chart.investmentHistoryHtml({benchmark:true})).toContain('data-capital-toggle="spx" aria-pressed="false"');expect(chart.investmentHistoryHtml()).not.toContain('data-capital-toggle="spx"');
-  const byDefault=chart.capitalChartOption({points:twinPoints,kind:'investments',money,date}) as unknown as {legend:{selected:Record<string,boolean>}};expect(byDefault.legend.selected).toMatchObject({'IBKR у S&P 500':false,'NEAR у S&P 500':false});
+  expect((chart.capitalChartOption({points:twinPoints,kind:'investments',money,date}) as unknown as Stacked).series.map(s=>s.id)).not.toContain('spx');
   // Cash gets its own twin (the same stored euros in CSPX) right after the cash row.
   const withCash=points.map((p,i)=>({...p,bankMinor:['5000','6000'][i],bankValuedCount:1,bankSpxMinor:['5100','6500'][i]}));
-  const cashOption=chart.capitalChartOption({points:withCash,kind:'investments',money,date,hidden:new Set(['knownMinor'])}) as unknown as {series:Array<{id:string}>;tooltip:{formatter:(p:object[])=>string}};
-  expect(cashOption.series.map(s=>s.id)).toContain('bankSpxMinor');const cashTip=cashOption.tooltip.formatter([{dataIndex:1,seriesId:'bankMinor'}]);expect(cashTip.indexOf('Гроші в S&amp;P 500')).toBeGreaterThan(cashTip.indexOf('Гроші<'));expect(cashTip).toContain('€65.00');
+  const cashOption=chart.capitalChartOption({points:withCash,kind:'investments',money,date,hidden:new Set()}) as unknown as Stacked;
+  expect((cashOption.series.find(s=>s.id==='spx')!.data as number[][])[1]![1]).toBe(120+300+65);
+  const cashTip=cashOption.tooltip.formatter([{dataIndex:1,seriesId:'bankMinor'}]);expect(cashTip.indexOf('Гроші в S&amp;P 500')).toBeGreaterThan(cashTip.indexOf('Гроші<'));expect(cashTip).toContain('€65.00');
  });
- it('uses chips with total off initially, no exclusive switch and a real all-hidden state',()=>{
+ it('toggles the three bands and the S&P 500 line, with a real all-hidden state',()=>{
   const html=chart.investmentHistoryHtml();expect(html.match(/data-capital-chart=/gu)).toHaveLength(1);expect(html).not.toContain('data-investment-mode');
-  expect(html).toContain('data-capital-toggle="knownMinor" aria-pressed="false"');expect(html).toContain('data-capital-toggle="bankMinor" aria-pressed="true"');
-  expect(chart.investmentHistoryHtml({hidden:new Set(['brokerMinor','cryptoMinor','bankMinor','knownMinor'])})).toContain('capital-card-investments is-empty');
-  expect(chart.investmentHistoryHtml({hidden:new Set(['brokerMinor','cryptoMinor','bankMinor'])})).not.toContain('is-empty');
+  expect(html.match(/data-capital-toggle="(\w+)"/gu)).toEqual(['data-capital-toggle="brokerMinor"','data-capital-toggle="cryptoMinor"','data-capital-toggle="bankMinor"']);
+  expect(html).toContain('data-capital-toggle="bankMinor" aria-pressed="true"');
+  expect(chart.investmentHistoryHtml({hidden:new Set(['brokerMinor','cryptoMinor','bankMinor'])})).toContain('capital-card-investments is-empty');
+  expect(chart.investmentHistoryHtml({hidden:new Set(['brokerMinor','cryptoMinor'])})).not.toContain('is-empty');
  });
 });
 
@@ -179,20 +185,27 @@ describe('investment dashboard (IPF-06, 2026-10-07)',()=>{
  });
  it('draws IBKR years as signed bars and hides them with the amounts',()=>{
   const years=[{year:2089,twr:12.5},{year:2090,twr:-3}],o=analytics.ibkrYearsOption(years),bars=o.series[0]!.data;
-  expect(bars.map(b=>[b.value,b.itemStyle.color,b.itemStyle.opacity])).toEqual([[12.5,'#d4651f',1],[-3,'#b4381f',1]]);
+  expect(bars.map(b=>[b.value,b.itemStyle.color,b.itemStyle.opacity])).toEqual([[12.5,'#f59e0b',1],[-3,'#b4381f',1]]);
   expect(o.series[0]!.label.formatter({value:-3})).toBe('−3%');
   const masked=analytics.ibkrYearsOption(years,{masked:true});
-  expect(masked.series[0]!.data.every(b=>b.itemStyle.opacity===0)).toBe(true);expect(masked.series[0]!.label.formatter({value:12.5})).toBe('****');expect(masked.yAxis.axisLabel.formatter(10)).toBe('****');
+  expect(masked.series[0]!.data.every(b=>b.itemStyle.opacity===0)).toBe(true);expect(masked.series[0]!.label.formatter({value:12.5})).toBe('****');
+  // Option A (2026-10-24): no axis amounts at all; the bar labels carry the values.
+  expect(masked.yAxis.axisLabel).toMatchObject({show:false});
  });
- it('adds tiles that jump to their cards and pairs the cash and NEAR cards',()=>{
+ it('has no tile strip; the component headers jump to their cards and the cash and NEAR cards are paired (UIP-09)',()=>{
   const capital={asOf:'2090-03-04',knownNetMinor:'600000',brokerMinor:'100000',cryptoMinor:'200000',bankNetMinor:'300000',
    positions:[{type:'brokerage',name:'SYN broker',currency:'USD',reportMinor:'100000',nativeMinor:'110000',observedAt:'2090-03-04',source:'broker'},{type:'bank',name:'SYN bank',reportMinor:'300000'}],
    crypto:[{chain:'near',eurMinor:'200000',observedAt:'2090-03-04',parts:[]}]};
   const near={latest:{valueMinor:'9977800',profitMinor:'-271300'},points:[]},broker={start:'2089-08-01',end:'2090-01-31',profitMinor:'123456',depositsMinor:'1',withdrawalsMinor:'1',twr:1,annualReturns:[],attribution:{instruments:[]}};
   const html=page.renderInvestments({journal:null,broker,nearPerformance:{usdt:near},comparisons:{cash:{points:[{date:'2090-03-04',lossMinor:'66900'}]}}},capital,{money:(v:string)=>`€${Number(v)/100}`,date:(v:string)=>v,hasHistory:false});
-  const tiles=html.slice(html.indexOf('invest-tiles'),html.indexOf('invest-pair'));
-  expect([...tiles.matchAll(/data-invest-jump="([^"]+)"/gu)].map(m=>m[1])).toEqual(['invest-broker-title','near-performance-title','investment-cash-title']);
-  for(const text of ['<strong class="invest-tile-value" data-private>€1000</strong>',`<strong class="invest-tile-value" data-private>${(99778).toLocaleString('uk-UA')} USDT</strong>`,`<span class="near-loss" data-private>−${(2713).toLocaleString('uk-UA')} USDT</span>`,'звіт до 01.2090','інфляція <span class="near-loss" data-private>≈ −€669</span>','data-invest-spark="brokerMinor"','data-invest-spark="near"','data-invest-spark="bankMinor"','data-invest-change="near"'])expect(tiles).toContain(text);
+  // The strip repeated IBKR, NEAR and Гроші between the capital card and the subject cards; it is gone with its sparklines.
+  for(const text of ['invest-tile','data-invest-spark','data-invest-change="near"','data-invest-change="brokerMinor"','data-invest-change="bankMinor"'])expect(html).not.toContain(text);
+  expect(html.match(/data-invest-change=/gu)).toHaveLength(1);
+  // Each component header is one button to its card; its figure appears once.
+  expect([...html.matchAll(/<button type="button" class="invest-part" data-invest-jump="([^"]+)">/gu)].map(m=>m[1])).toEqual(['invest-broker-title','near-performance-title','investment-cash-title']);
+  expect(html).toContain('<button type="button" class="invest-part" data-invest-jump="invest-broker-title"><span><i aria-hidden="true"></i>IBKR</span><strong data-private>€1000</strong><small data-private>17%</small></button>');
+  expect(html.match(/>€3000</gu)).toHaveLength(1);
+  expect(html.indexOf('</section>')).toBeLessThan(html.indexOf('<div class="invest-pair">'));expect(html.slice(html.indexOf('</section>'),html.indexOf('<div class="invest-pair">')).trim()).toBe('</section>');
   expect(html).toContain('<div class="invest-pair"><div data-cash-chart></div></div>');
  });
 });

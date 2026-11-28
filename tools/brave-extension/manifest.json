@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MoneyWave Local",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "minimum_chrome_version": "120",
   "description": "Local bank statement export after human login.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmg+4sZbndJ/wwYwEplnw5daaIAlmm/6pselOBLg7zqDA/D23yvrcYwyFrf1X9EhdIk2pYKpDYUjx4nOpdxcP0NLyKvKamGVT9K1aPcQcDcGJaAknwWF/HzxD4j9LuzQH/RCj8SFuFMLT0O1WvSVAMiFP5MjM2jN/w8wMXGej2BcWQkAgjIlQMZdynZEQMQjCK71s9iMBAjmzkjywypUxA87c9ZXDHZmrJkj695NoZI2j2tmotyvobhVSYenEkaQsXJm34efZf5YbtBu9b8jmW/uktGP57wwvovXq6eI9tTnFp3yuXxr1BvoK7dU4LJWC/J/LvUE94K/clwS9ny9ZaQIDAQAB",

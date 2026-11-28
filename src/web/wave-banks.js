@@ -1,14 +1,13 @@
 import {merchantName} from './merchant-name.js';
 import {maskFinancialText} from './privacy.js';
+import {esc,providerNames} from './format.js';
 
-const names={wise:'Wise',revolut:'Revolut',erste:'Erste',zen:'ZEN',privatbank:'ПриватБанк',monobank:'monobank',cash:'Готівка',ibkr:'IBKR',binance:'Binance',near:'NEAR',ethereum:'Ethereum'};
 const banks=['wise','revolut','erste','zen'];
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const abs=v=>v<0n?-v:v;
 const money=(v,currency,signed=false)=>{const n=BigInt(v),a=abs(n);return `${n<0n?'−':signed&&n>0n?'+':''}${(a/100n).toLocaleString('uk-UA')},${(a%100n).toString().padStart(2,'0')} ${currency}`;};
 const day=v=>v?String(v).slice(0,10).split('-').reverse().join('.'):'Дата невідома';
 const sourceNames={statement:'виписка',manual_document:'документ'};
-const accountName=(a,accounts)=>`${names[a.provider]??a.name} · ${a.currency}${accounts.filter(x=>x.provider===a.provider&&x.currency===a.currency).length>1?' · '+a.name:''}`;
+const accountName=(a,accounts)=>`${providerNames[a.provider]??a.name} · ${a.currency}${accounts.filter(x=>x.provider===a.provider&&x.currency===a.currency).length>1?' · '+a.name:''}`;
 
 /** A read-only account view: only explicitly identified canonical entries, never estimated or inferred legs. */
 export function bankWaveModel(data,provider){
@@ -21,10 +20,10 @@ export function bankWaveModel(data,provider){
   if(e.purpose==='refund'||e.creditKind==='refund')return {key:'refund:'+String(e.origin??''),label:e.origin??'Повернення'};
   const others=(byGroup.get(e.groupId)??[]).filter(p=>p.id!==e.id&&p.direction!==e.direction&&p.kind!=='explicit_fee'&&p.legKind!=='explicit_fee');
   const peers=[...new Set(others.map(p=>p.accountId))].map(id=>allAccounts.get(id)).filter(Boolean);
-  if(peers.length)return {key:'accounts:'+peers.map(a=>a.id).sort().join(','),label:[...new Set(peers.map(a=>names[a.provider]??a.name))].join(' + ')};
+  if(peers.length)return {key:'accounts:'+peers.map(a=>a.id).sort().join(','),label:[...new Set(peers.map(a=>providerNames[a.provider]??a.name))].join(' + ')};
   if(e.origin)return {key:'origin:'+e.origin,label:e.origin};
-  if(e.counterpartyProvider)return {key:'provider:'+e.counterpartyProvider,label:names[e.counterpartyProvider]??e.counterpartyProvider};
-  if(e.counterpartyAccountId&&allAccounts.has(e.counterpartyAccountId)){const a=allAccounts.get(e.counterpartyAccountId);return {key:'accounts:'+a.id,label:names[a.provider]??a.name};}
+  if(e.counterpartyProvider)return {key:'provider:'+e.counterpartyProvider,label:providerNames[e.counterpartyProvider]??e.counterpartyProvider};
+  if(e.counterpartyAccountId&&allAccounts.has(e.counterpartyAccountId)){const a=allAccounts.get(e.counterpartyAccountId);return {key:'accounts:'+a.id,label:providerNames[a.provider]??a.name};}
   if(e.counterpartyName)return {key:'named:'+e.counterpartyName,label:e.counterpartyName};
   if(e.purpose==='compensation')return {key:'compensation',label:'Компенсації'};
   if(e.purpose==='account_adjustment')return {key:'adjustment',label:'Відсотки й коригування'};
@@ -48,7 +47,7 @@ export function bankWaveModel(data,provider){
   group.entryIds.push(e.id);const eur=e.currency==='EUR'?e.amountMinor:e.reportMinor;
   if(eur===null||eur===undefined)group.unpriced++;else group.eurMinor+=abs(BigInt(eur));groups.set(key,group);
  }
- return {provider,label:names[provider],entries,summaries,groups:[...groups.values()],unpriced:[...groups.values()].reduce((n,g)=>n+g.unpriced,0)};
+ return {provider,label:providerNames[provider],entries,summaries,groups:[...groups.values()],unpriced:[...groups.values()].reduce((n,g)=>n+g.unpriced,0)};
 }
 
 export function bankWaveOption(model,{hidden=false,width=950,focus=null}={}){
@@ -75,7 +74,8 @@ export function bankWaveEntries(model,selection){
 export function renderBankDetail(model,selection,limit=50){
  const rows=bankWaveEntries(model,selection),totals=new Map();
  for(const e of rows)totals.set(e.currency,(totals.get(e.currency)??0n)+BigInt(e.amountMinor));
- const line=e=>`<details class="wave-operation-path" data-bank-entry="${esc(e.id)}"><summary><time>${day(e.date)}</time><span class="wv-op-route"><span data-private>${esc(merchantName(e.description)||e.peer.label)}</span><em>${esc(e.peer.label)}</em></span><b data-private class="${e.direction==='credit'?'green':''}">${esc(money(e.amountMinor,e.currency,true))}</b></summary><div class="wv-op-evidence"><p data-private>${esc(e.description)}</p>${e.missing?`<p>${esc(e.missing)}</p>`:''}${e.sourceConflict?'<p>Суперечливі дані джерела</p>':''}<small>${e.sources.map(s=>`${esc(s.parser)} · рядок ${s.row}`).join(' · ')}</small></div></details>`;
+ // Flat rows: the description and its source line stay visible under each operation (UIP-08, no accordions).
+ const line=e=>`<div class="wave-operation-path" data-bank-entry="${esc(e.id)}" tabindex="-1"><div class="wv-op-head"><time>${day(e.date)}</time><span class="wv-op-route"><span data-private>${esc(merchantName(e.description)||e.peer.label)}</span><em>${esc(e.peer.label)}</em></span><b data-private class="${e.direction==='credit'?'green':''}">${esc(money(e.amountMinor,e.currency,true))}</b></div><div class="wv-op-evidence"><p data-private>${esc(e.description)}${e.missing?` · ${esc(e.missing)}`:''}${e.sourceConflict?' · Суперечливі дані джерела':''}</p><small>${e.sources.map(s=>`${esc(s.parser)} · рядок ${s.row}`).join(' · ')}</small></div></div>`;
  const summary=selection?.kind==='account'?model.summaries.find(s=>s.account.id===selection.id):null,b=summary?.balance;
  const observed=b?.observedAt?(b.precision==='month'?b.observedAt.slice(0,7).split('-').reverse().join('.'):day(b.observedAt)):'дата невідома';
  const balance=summary?`<p class="wv-spend-total" data-bank-balance>Залишок · <b data-private>${b?.nativeMinor!==null&&b?.nativeMinor!==undefined?esc(money(b.nativeMinor,b.currency)):'Не підтверджено'}</b> · ${observed}${b?.source?' · '+esc(sourceNames[b.source]??b.source):''}</p>`:'';
@@ -83,8 +83,9 @@ export function renderBankDetail(model,selection,limit=50){
  return `${balance}${unpriced?`<p class="quiet">Без EUR-оцінки: ${unpriced}</p>`:''}<p class="wv-spend-total">Операції · ${rows.length}${totals.size?' · Зміна '+[...totals].map(([c,n])=>`<b data-private>${esc(money(n,c,true))}</b>`).join(' · '):''}</p><div class="wave-operation-paths">${rows.slice(0,limit).map(line).join('')||'<p>За цей період операцій немає.</p>'}</div>${rows.length>limit?`<button type="button" class="chip" data-bank-more>Ще · ${rows.length-limit}</button>`:''}`;
 }
 
-export function renderBankWaves(data){
- return banks.map(provider=>{
+/** Renders the bank diagrams; with `bank` only that one (UIP-09). */
+export function renderBankWaves(data,bank=''){
+ return banks.filter(provider=>!bank||provider===bank).map(provider=>{
   const m=bankWaveModel(data,provider);
   const accountKeys=m.summaries.filter(s=>m.entries.some(e=>e.accountId===s.account.id)).map(s=>`<button type="button" data-bank-account="${esc(s.account.id)}">${esc(s.label)}</button><button type="button" data-bank-account="${esc(s.account.id)}" data-bank-direction="credit">${esc(s.label)} · Надходження</button><button type="button" data-bank-account="${esc(s.account.id)}" data-bank-direction="debit">${esc(s.label)} · Списання</button>`).join('');
   return `<section class="wv-flow wv-bank" data-bank-wave="${provider}" aria-label="${m.label}"><div class="wv-canvas"><div class="wv-bank-chart" role="img" aria-label="${m.label}: усі надходження та списання"></div></div>${m.entries.length?'':`<p class="wave-chart-empty">${m.summaries.length?'За цей період операцій немає.':'Рахунків немає.'}</p>`}<div class="wv-bank-keys" aria-label="Операції за напрямком">${accountKeys}${m.groups.map((g,i)=>`<button type="button" data-bank-group="${i}">${g.direction==='in'?'З':'До'}: ${esc(g.label)}</button>`).join('')}</div><section class="wv-detail" data-bank-detail aria-live="polite" hidden></section></section>`;
@@ -93,9 +94,10 @@ export function renderBankWaves(data){
 
 let cleanup=null;
 export function disposeBankWaves(){cleanup?.();cleanup=null;}
-export function mountBankWaves(data){
+export function mountBankWaves(data,{bank=''}={}){
  disposeBankWaves();const disposers=[];
  for(const section of document.querySelectorAll('[data-bank-wave]')){
+  if(bank&&section.dataset.bankWave!==bank)continue;
   const model=bankWaveModel(data,section.dataset.bankWave),el=section.querySelector('.wv-bank-chart'),panel=section.querySelector('[data-bank-detail]');
   const chart=globalThis.echarts&&model.entries.length?globalThis.echarts.init(el,null,{renderer:'svg'}):null;
   let selection=null,limit=50,hidden=document.body.classList.contains('amounts-hidden'),width=0;
@@ -103,7 +105,7 @@ export function mountBankWaves(data){
   const show=()=>{panel.hidden=!selection;panel.innerHTML=selection?`<div class="wv-detail-head"><h4 tabindex="-1">${esc(model.label)} · ${selection.kind==='direction'?(selection.id==='credit'?'Надходження':'Списання'):'Операції'}</h4><button type="button" class="wv-close" data-bank-close aria-label="Закрити деталі">✕</button></div>${renderBankDetail(model,selection,limit)}`:'';};
   const select=next=>{selection=next&&JSON.stringify(next)!==JSON.stringify(selection)?next:null;limit=50;draw();show();if(selection&&panel.getBoundingClientRect().top>window.innerHeight-96)panel.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});};
   chart?.on('click',p=>{if(p.data?.selection)select(p.data.selection);});
-  const click=e=>{const b=e.target.closest?.('[data-bank-account],[data-bank-group],[data-bank-more],[data-bank-close]');if(!b)return;if(b.hasAttribute('data-bank-close'))select(null);else if(b.hasAttribute('data-bank-more')){const previous=limit;limit+=50;show();panel.querySelectorAll('summary')[previous]?.focus();}else{select(b.dataset.bankDirection?{kind:'direction',accountId:b.dataset.bankAccount,id:b.dataset.bankDirection}:b.dataset.bankAccount?{kind:'account',id:b.dataset.bankAccount}:{kind:'group',id:model.groups[Number(b.dataset.bankGroup)].key});panel.querySelector('h4')?.focus({preventScroll:true});}};
+  const click=e=>{const b=e.target.closest?.('[data-bank-account],[data-bank-group],[data-bank-more],[data-bank-close]');if(!b)return;if(b.hasAttribute('data-bank-close'))select(null);else if(b.hasAttribute('data-bank-more')){const previous=limit;limit+=50;show();panel.querySelectorAll('[data-bank-entry]')[previous]?.focus();}else{select(b.dataset.bankDirection?{kind:'direction',accountId:b.dataset.bankAccount,id:b.dataset.bankDirection}:b.dataset.bankAccount?{kind:'account',id:b.dataset.bankAccount}:{kind:'group',id:model.groups[Number(b.dataset.bankGroup)].key});panel.querySelector('h4')?.focus({preventScroll:true});}};
   const escape=e=>{if(e.key==='Escape'&&selection&&section.closest('#overview-waves')?.dataset.show===model.provider){select(null);section.querySelector('[data-bank-account]')?.focus({preventScroll:true});}};
   section.addEventListener('click',click);document.addEventListener('keydown',escape);
   const resize=new window.ResizeObserver(()=>{if(section.clientWidth&&section.clientWidth!==width)draw();});resize.observe(section);

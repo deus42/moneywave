@@ -1,10 +1,11 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 import type {BudgetOutlier,BudgetOutliers} from '@/server/workspace/budget-outliers';
 
 const source=readFileSync('src/web/app.js','utf8'),css=readFileSync('src/web/style.css','utf8');
-const declarations=['esc','euro','shortMonths','date','dateRange','infoIcon','infoTip'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name} =`))).join('\n');
+const declarations=formatDeclarations('esc','shortMonths','infoIcon','infoTip')+'\n'+['euro','date','dateRange'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name} =`))).join('\n');
 const renderers=source.slice(source.indexOf('const outlierPulse='),source.indexOf('function budgetSortValue('));
 const item=(id='synthetic-large',cohort:BudgetOutlier['cohort']='description'):BudgetOutlier=>({id,date:'2091-01-10',description:'SYNTHETIC <shop>',category:'SYNTHETIC food',provider:'SYNTHETIC bank',amount:24800,typical:7000,excess:17800,ratio:248/70,cohort,sampleCount:12,monthCount:3,partialHistory:false,from:'2090-10-01',to:'2090-12-04',history:Array.from({length:8},(_,i)=>({id:`synthetic-history-${i}`,date:`2090-12-0${i+1}`,amount:7000}))});
 function fixture(data:BudgetOutliers,expanded=false){

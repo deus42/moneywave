@@ -8,7 +8,6 @@
 .investments-page .invest-card-title h2{margin:0;font-size:14px;font-weight:600;letter-spacing:0;line-height:1.35;color:var(--invest-ink)}
 .invest-card-title span{font-size:12.5px;color:var(--invest-muted)}
 .investments-page h3{margin:0;font-size:13px;font-weight:600;line-height:1.4;color:var(--invest-ink)}.investments-page p{line-height:1.55}
-.invest-label{font-size:12.5px;font-weight:500;color:var(--invest-muted)}
 .invest-caption{color:var(--invest-muted);font-size:12.5px;line-height:1.5}
 
 /* Headlines: the currency is set like the number; cents stay quiet. */
@@ -17,8 +16,8 @@
 .invest-cents{margin-left:1px;font-size:.5em;font-weight:500;letter-spacing:0;color:var(--invest-muted)}
 .amounts-hidden .invest-cents{display:none}
 
-/* Dashboard (owner's choice A, 2026-10-07; docs/specs/investments-dashboard.md): capital summary beside its history, three tiles,
-   cash and NEAR side by side, then IBKR. */
+/* Dashboard (owner's choice A, 2026-10-07; docs/specs/investments-dashboard.md): capital summary beside its history,
+   cash and NEAR side by side, then IBKR. The tile strip was removed on 2026-11-28 (UIP-09): it repeated the component figures. */
 .investments-page .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .invest-change{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:8px 0 0;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .invest-change[hidden]{display:none}
@@ -27,31 +26,33 @@
 .invest-alloc rect{fill:var(--capital-color)}
 .invest-allocation{margin-top:4px;border-top:0}
 .invest-group+.invest-group{border-top:1px solid var(--invest-hair)}
-.invest-part{display:grid;grid-template-columns:minmax(0,1fr) auto 44px 14px;align-items:center;column-gap:12px;min-height:44px}
-summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-details-marker{display:none}
-.invest-group[open]>summary .invest-chevron{transform:rotate(180deg)}
+.invest-part{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;align-items:center;column-gap:12px;min-height:44px}
+/* UIP-09: a component header with its card on the page scrolls to that card. */
+button.invest-part{width:100%;margin:0;padding:0;border:0;border-radius:6px;background:none;font:inherit;text-align:left;cursor:pointer}
+button.invest-part:hover span{color:var(--mw-brand,#0b7a5f)}
+button.invest-part:focus-visible{outline:2px solid var(--mw-brand,#0b7a5f);outline-offset:2px}
 .invest-group-items{padding:0 0 8px}
 .invest-part span{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--invest-ink);white-space:nowrap}
 .invest-part i{width:8px;height:8px;flex:none;border-radius:50%;background:var(--capital-color)}
 .invest-part strong{font-size:14px;font-weight:600;letter-spacing:0;line-height:1.3;font-variant-numeric:tabular-nums;color:var(--invest-ink);text-align:right}
 .invest-part small{font-size:12.5px;color:var(--invest-muted);text-align:right;font-variant-numeric:tabular-nums}
-.invest-group .invest-holding summary{min-height:38px;padding:4px 0 4px 16px}
+.invest-group .invest-holding-head{min-height:34px;padding:4px 0 0 16px}
 .invest-group .invest-holding+.invest-holding{border-top:0}
-.invest-group .invest-holding summary .invest-dot{width:6px;height:6px;opacity:.55}
+.invest-group .invest-holding-head .invest-dot{width:6px;height:6px;opacity:.55}
 .invest-group .invest-holding-name strong{font-size:13.5px}
 .invest-group .invest-holding-value{font-size:13.5px;font-weight:500;color:var(--invest-ink-2)}
-.invest-group .invest-holding-detail{margin-left:36px}
-.invest-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.invest-tile{display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:18px 20px 14px;border:0;border-radius:var(--mw-r-card,12px);background:#fff;box-shadow:var(--mw-shadow,0 0 0 1px #e4e8e6);color:var(--invest-ink);font:inherit;text-align:left;cursor:pointer;transition:box-shadow .15s}
-.invest-tile:hover{box-shadow:0 0 0 1px var(--mw-hair-2,#d3d9d6)}
-.invest-tile:focus-visible{outline:2px solid var(--mw-brand,#0b7a5f);outline-offset:2px}
-.invest-tile-name{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600}
-.invest-tile-name i{width:8px;height:8px;border-radius:50%;background:var(--capital-color)}
-.invest-tile-value{margin-top:10px;font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.invest-tile .invest-change{margin-top:6px;font-size:12.5px}
-.invest-tile-fact{margin-top:4px;font-size:12.5px;color:var(--invest-muted)}
-.invest-tile-fact span{font-weight:600}
-.invest-spark{display:block;width:100%;height:52px;margin-top:12px}
+.invest-group .invest-holding-detail{margin-left:36px;padding-right:0}
+
+
+
+
+
+
+
+
+
+
+
 .invest-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}
 .invest-pair .near-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* Side by side, Гроші and NEAR share one row grid (head, figures, key, chart, details): equal heights and aligned charts.
@@ -60,7 +61,6 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
  .invest-pair{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:0}
  .invest-pair>:only-child{grid-column:1/-1}
  .invest-pair>section{display:grid;grid-row:span 5;grid-template-rows:subgrid;align-items:start}
- .invest-pair:has(.near-method[open])>.investment-cash{grid-row:span 4}
  .invest-pair .near-chart-legend{margin-bottom:0}.invest-pair .near-chart{margin-top:8px}
 }
 .invest-portfolio .capital-card-investments{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px;margin:20px 0 0;padding-top:16px;border-top:1px solid var(--invest-hair)}
@@ -78,7 +78,7 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
 .capital-tip-row i.capital-twin{width:14px;height:0;border-radius:0;background:none;border-top:2px dashed var(--capital-color)}
 .invest-holdings{margin-top:16px}
 .invest-holding+.invest-holding{border-top:1px solid var(--invest-hair)}
-.invest-holding summary{display:grid;grid-template-columns:8px minmax(0,1fr) auto 14px;align-items:center;column-gap:12px;min-height:44px;padding:8px 0;cursor:pointer;list-style:none}
+.invest-holding-head{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;column-gap:12px;min-height:40px;padding:6px 0 0}
 /* Wide screens: the summary on the left, the history on the right. */
 @media(min-width:1100px){
  .invest-portfolio{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);column-gap:36px;align-items:start}
@@ -86,17 +86,16 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
  .invest-portfolio>.invest-rewards{grid-column:1/-1}
  .investments-page .invest-portfolio .capital-chart{height:340px}
 }
-.invest-holding summary::-webkit-details-marker,.invest-source-detail summary::-webkit-details-marker{display:none}
 .invest-dot{display:block;width:8px;height:8px;border-radius:50%;background:var(--capital-color)}
 .invest-holding-name{display:flex;flex-direction:column;gap:2px;min-width:0}
 .invest-holding-name strong{font-size:14px;font-weight:500;line-height:1.3;color:var(--invest-ink)}
 .invest-holding-meta{overflow:hidden;font-size:12.5px;color:var(--invest-muted);text-overflow:ellipsis;white-space:nowrap}
 .invest-holding-value{font-size:14px;font-weight:600;letter-spacing:0;font-variant-numeric:tabular-nums;text-align:right;color:var(--invest-ink)}
-.invest-chevron{color:var(--invest-muted);text-align:right;transition:transform .15s ease}
-.invest-holding[open]>summary>.invest-chevron{transform:rotate(180deg)}
-.invest-holding-detail{margin:0 0 12px 20px;padding:6px 12px;border-radius:var(--mw-r-block,10px);background:var(--invest-soft)}
-.invest-holding-detail .invest-caption{display:block;padding:4px 0 2px;font-size:12px}
-.invest-position-part{display:flex;justify-content:space-between;gap:18px;padding:6px 0;font-size:13px;color:var(--invest-ink-2)}
+.invest-holding-detail{margin:0 0 8px 20px;padding:0}
+.near-notes{margin-top:12px;padding-top:12px;border-top:1px solid var(--invest-hair)}
+.near-notes p{margin:0 0 4px;font-size:12.5px;line-height:1.5;color:var(--invest-muted)}
+.invest-holding-detail .invest-caption{display:block;padding:2px 0 0;font-size:12px}
+.invest-position-part{display:flex;justify-content:space-between;gap:18px;padding:2px 0;font-size:12.5px;color:var(--invest-ink-2)}
 .invest-position-part strong{min-width:0;font-weight:600;text-align:right;overflow-wrap:anywhere;color:var(--invest-ink)}
 .invest-rewards{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 18px;margin-top:16px;padding-top:16px;border-top:1px solid var(--invest-hair);font-size:13px;color:var(--invest-ink-2)}
 .invest-rewards strong{color:var(--mw-crypto,#6450cf);font-weight:600}.invest-rewards small{margin-left:auto;font-size:12px;color:var(--invest-muted)}
@@ -110,11 +109,11 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
 /* One cash chart (IPF-10/11): balance, the same euros in the S&P 500, after inflation, projection, goal and deadline. */
 .investments-page .investment-cash>.near-legend{margin-top:20px;padding-top:16px;border-top:1px solid var(--invest-hair)}
 .investment-cash-chart{height:300px}
-.near-legend .near-key-cash,.capital-tip-row i.near-key-cash{width:16px;height:2.5px;border-radius:2px;background:var(--mw-brand,#0b7a5f)}
-.near-legend .near-key-real,.capital-tip-row i.near-key-real{width:16px;height:2.5px;border-radius:0;background:repeating-linear-gradient(90deg,#b4381f 0 2px,transparent 2px 5px)}
-.near-legend .near-key-projection,.capital-tip-row i.near-key-projection{width:16px;height:2.5px;border-radius:0;background:repeating-linear-gradient(90deg,#0b7a5f 0 1.5px,transparent 1.5px 5px)}
+.near-legend .near-key-cash,.capital-tip-row i.near-key-cash{width:16px;height:3px;border-radius:2px;background:var(--mw-cash,#10b981)}
+.near-legend .near-key-real,.capital-tip-row i.near-key-real{width:16px;height:2px;border-radius:2px;background:#b4381f;opacity:.6}
+.near-legend .near-key-projection,.capital-tip-row i.near-key-projection{width:16px;height:2px;border-radius:0;background:repeating-linear-gradient(90deg,#10b981 0 6px,transparent 6px 10px)}
 .near-legend .near-key-goal{width:16px;height:2px;border-radius:0;background:repeating-linear-gradient(90deg,#8a5600 0 5px,transparent 5px 9px)}
-.capital-tip-row i.near-key-benchmark{width:16px;height:2.5px;border-radius:0;background:repeating-linear-gradient(90deg,#8d9a97 0 5px,transparent 5px 9px)}
+.capital-tip-row i.near-key-benchmark{width:16px;height:2px;border-radius:2px;background:#8d9a97;opacity:.75}
 .investments-page .investment-cash>.near-quantity-note{margin:12px 0 0;padding-top:16px;border-top:1px solid var(--invest-hair)}
 
 /* Figures: one row of label 12.5 and value 20 in every card (capital parts excepted). */
@@ -130,8 +129,8 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
 .near-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:10px 0 4px;font-size:12.5px;color:var(--invest-ink-2)}
 .near-legend span{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 .near-legend i{display:inline-block;flex:none;width:16px;height:2.5px;border-radius:2px;background:var(--mw-crypto,#6450cf)}
-.near-legend .near-dot-cost{background:repeating-linear-gradient(90deg,#8d9a97 0 5px,transparent 5px 9px)}
-.near-legend .near-key-benchmark{background:repeating-linear-gradient(90deg,#8d9a97 0 5px,transparent 5px 9px)}
+.near-legend .near-dot-cost{background:#8d9a97;opacity:.85}
+.near-legend .near-key-benchmark{height:2px;background:#8d9a97;opacity:.75}
 .near-legend .near-key-purchase{width:8px;height:8px;border-radius:50%;background:var(--mw-warn,#8a5600)}
 /* NEAR (2026-10-06): essentials only — one money chart and a three-item key. */
 .near-chart-legend{margin:20px 0 2px;padding-top:16px;border-top:1px solid var(--invest-hair)}
@@ -139,24 +138,10 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
 .near-chart:focus-visible{outline:2px solid var(--mw-brand,#0b7a5f);outline-offset:3px;border-radius:6px}
 .near-quantity-note{margin:6px 0 0;font-size:12.5px;line-height:1.5;color:var(--invest-muted)}
 .near-quantity-note+.near-quantity-note{margin-top:2px}
-.near-purchases td{font-variant-numeric:tabular-nums;white-space:nowrap}.near-purchases td small{display:block;color:var(--invest-muted);font-size:11px}
-.near-method .invest-source-body{max-width:none}
 .near-live,.investment-analysis-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .near-chart-empty{font-size:13px;color:var(--invest-muted);padding:16px 0}
 
 /* «Деталі» closes a card: method, sources, full tables and private notes. */
-.invest-source-detail{margin-top:16px;border-top:1px solid var(--invest-hair);font-size:13px}
-.invest-source-detail+.invest-source-detail{margin-top:0}
-.invest-source-detail>summary{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:14px 0;color:var(--invest-ink-2);font-weight:500;cursor:pointer;list-style:none}
-.invest-card>.invest-source-detail:last-child:not([open])>summary{padding-bottom:0}
-.invest-source-detail>summary span{display:inline-grid;place-items:center;width:22px;height:22px;margin:-2px 0;border-radius:50%;background:var(--invest-soft);font-size:15px;line-height:1;transition:transform .15s}
-.invest-source-detail[open]>summary span{transform:rotate(45deg)}
-.invest-source-body{padding:0 0 4px;max-width:1050px;line-height:1.55}
-.invest-source-body p{font-size:13px;color:var(--invest-muted);max-width:880px}
-.invest-source-metrics{display:flex;gap:16px 32px;flex-wrap:wrap;margin:8px 0 18px}
-.invest-source-metrics dt{font-size:12.5px;color:var(--invest-muted)}
-.invest-source-metrics dd{margin:4px 0 0;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--invest-ink)}
-.investments-page summary:hover,.investments-page summary:focus-visible{color:var(--mw-brand,#0b7a5f)}
 
 /* IBKR report: a 26 profit headline, the same figure row, then years and best closed positions as bars. */
 .ibkr-hero{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap}
@@ -175,27 +160,17 @@ summary.invest-part{cursor:pointer;list-style:none}summary.invest-part::-webkit-
 .ibkr-row span{font-weight:500;color:var(--invest-ink)}
 .ibkr-row strong{font-weight:600;font-variant-numeric:tabular-nums}
 .ibkr-block h3{margin:0 0 4px}
-.ibkr-bar{display:grid;grid-template-columns:56px minmax(0,1fr) 96px;align-items:center;gap:14px;min-height:40px;padding:4px 0;font-size:13px}
-.ibkr-bar+.ibkr-bar{border-top:1px solid var(--invest-hair)}
-.ibkr-bar span{font-weight:500;color:var(--invest-ink)}
-.ibkr-bar svg{width:100%;height:6px;fill:var(--mw-ibkr,#d4651f)}
-.ibkr-bar-loss svg{fill:var(--mw-neg,#b4381f)}
-.ibkr-bar strong{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;color:var(--invest-ink)}
 .ibkr-block .invest-caption{display:block;margin-top:10px}
-.amounts-hidden .ibkr-bar svg{visibility:hidden}
-.investments-page summary:focus-visible{outline:2px solid var(--mw-brand,#0b7a5f);outline-offset:4px;border-radius:4px}
 
-@media(max-width:900px){.near-metrics,.invest-pair .near-metrics.cash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ibkr-figures{grid-template-columns:repeat(2,minmax(0,1fr))}.ibkr-columns{grid-template-columns:minmax(0,1fr)}.invest-tiles{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.near-metrics,.invest-pair .near-metrics.cash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ibkr-figures{grid-template-columns:repeat(2,minmax(0,1fr))}.ibkr-columns{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){
  .investments-page{gap:12px}
  .investments-page .invest-card,.investments-page .investment-cash{padding:16px}
- .invest-capital{font-size:30px}.invest-tiles{gap:12px}.invest-pair{gap:12px}.ibkr-years{height:200px}
+ .invest-capital{font-size:30px}.invest-pair{gap:12px}.ibkr-years{height:200px}
  .invest-portfolio .capital-card-investments{grid-template-columns:minmax(0,1fr);row-gap:10px}.invest-portfolio .invest-chart-legend{justify-content:flex-start}
  .investments-page .capital-chart{height:240px}
  .near-metrics{gap:14px 16px}
  .near-chart{height:240px}.near-chart-legend{gap:6px 14px}.investment-analysis-chart{height:240px}.investment-cash-chart{height:240px}
- .ibkr-bar{grid-template-columns:48px minmax(0,1fr) 88px;gap:10px}
- .invest-source-metrics{gap:14px 20px}
  .invest-rewards{font-size:12.5px;gap:8px 12px}.invest-rewards small{width:100%;margin-left:0}
 }
 /* Narrow phones: figures become overview-style lines (label and note left, value right). */

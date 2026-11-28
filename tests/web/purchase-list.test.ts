@@ -1,11 +1,12 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 // UIV-04 (owner, 2026-09-29): purchases by year with a budget-style summary, and filters that list only what exists.
 const source=readFileSync('src/web/app.js','utf8');
 const declaration=(name:string)=>source.split('\n').find(line=>line.startsWith(`const ${name} =`)||line.startsWith(`const ${name}=`))!;
-const code=['esc','euro','shortMonths','date','dateRange'].map(declaration).join('\n')+'\n'+source.slice(source.indexOf('function selectedCollections('),source.indexOf('const txDayFormat='));
+const code=formatDeclarations('esc','shortMonths')+'\n'+['euro','date','dateRange'].map(declaration).join('\n')+'\n'+source.slice(source.indexOf('function selectedCollections('),source.indexOf('const txDayFormat='));
 type Item={name:string;sourceTitle:string;category:string};
 type Purchase={id:string;kind:string;name:string;start:string;end:string;budget:number|null;note:string;season?:boolean;archived?:boolean;coverageNote?:string;purchaseDetails?:{category:string;paidInCash?:boolean;items:Item[]}};
 const purchase=(id:string,start:string,extra:Partial<Purchase>={}):Purchase=>({id,kind:'purchase',name:`SYNTHETIC ${id}`,start,end:start,budget:null,note:'',...extra});

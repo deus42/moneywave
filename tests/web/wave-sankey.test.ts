@@ -1,10 +1,10 @@
-import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,it,expect} from 'vitest';
+import {webScript} from './support/web-script';
 import {init,type EChartsOption} from 'echarts';
 import {syntheticFlow} from '../fixtures/synthetic/wave-flow';
 import type {WavesView} from '@/server/workspace/waves';
-const source=readFileSync('src/web/wave-sankey.js','utf8').replaceAll('export function','function').replaceAll('export const','const');
+const source=webScript('wave-sankey.js');
 interface Edge {source:string;target:string;value:number;rootId:string;context:boolean;focused:boolean;memberIds:string[];lineStyle:{opacity:number;color:string};emphasis:{focus?:string;disabled?:boolean}}
 interface Option {waveLayout:{width:number;height:number;columns:number;nodeWidth:number;vertical:boolean;returnLinks:Edge[];names:Record<string,string>};series:Array<{type:string;orient:string;left:number;right:number;roam:boolean;data:Array<{name:string;identity:string;value:number;depth:number;emphasis:{focus?:string;disabled?:boolean}}>;links:Edge[];emphasis:{focus?:string;disabled?:boolean}}>;tooltip:{formatter:(p:unknown)=>string}}
 const invoke=(expression:string,args:Record<string,unknown>={})=>runInNewContext(source+'\n'+expression,args);
@@ -22,13 +22,21 @@ const render=(o:Option)=>{
  }finally{chart.dispose();}
 };
 describe('Sankey contracts',()=>{
- it('has one Waves view in every period, including legacy route links',()=>{
-  for(const period of ['2090','2090-02','range:2090-01-01:2090-03-31','all'])for(const view of ['','waves','routes'])expect(invoke('waveMode(view,period)',{view,period})).toBe('waves');
+ // W5: legacy /waves and view=routes links open the overview (tests/web/navigation.test.ts); the renderer has no view switch.
+ it('has one Waves view, without a route view switch',()=>{
   const html=invoke('renderFlowWaves(syntheticFlow)',{syntheticFlow:syntheticFlow()}) as string;
   expect(html).not.toContain('data-wave-view');expect(html).not.toContain('wave-route-index');expect(html).not.toContain('id="wave-account"');
   // OVR-05: the overview card supplies the «Хвилі» heading; the renderer adds only the three flow titles under it.
   expect(html.startsWith('<div class="wv">')).toBe(true);expect(html).not.toContain('<h1');expect(html).not.toContain('class="head"');
   expect(html.match(/<h3 id="wave-title-(?:in|out|privat)" class="wv-flow-title">/gu)).toHaveLength(3);
+ });
+ it('renders only the requested route diagram when the overview names one (UIP-09)',()=>{
+  for(const flow of ['in','out','privat','cash']){
+   const html=invoke(`renderFlowWaves(syntheticFlow,${JSON.stringify(flow)})`,{syntheticFlow:syntheticFlow()}) as string;
+   expect([...html.matchAll(/data-wave-flow="([^"]+)"/gu)].map(m=>m[1])).toEqual([flow]);expect(html.match(/class="wave-sankey"/gu)).toHaveLength(1);
+  }
+  const all=invoke('renderFlowWaves(syntheticFlow)',{syntheticFlow:syntheticFlow()}) as string;
+  expect([...all.matchAll(/data-wave-flow="([^"]+)"/gu)].map(m=>m[1])).toEqual(['in','out','privat','cash']);
  });
  it('highlights only selected allocations through a shared account and retains out-of-period context',()=>{
   const data=syntheticFlow(),s=option(data,{root:'root:pay1'}).series[0]!;

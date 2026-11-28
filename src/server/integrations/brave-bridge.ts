@@ -11,10 +11,17 @@ import {downloadRevolutExport} from './revolut-export-download';
 
 type BrowserId=Extract<IntegrationId,'erste'|'privat-personal'|'wise'|'revolut'|'zen'>;
 export const PRIVAT_MAIL_RECIPIENT_ACCOUNT='privat-personal-export-recipient';
-interface ExportJob {id:string;provider:BrowserId;from:string;to:string;recipient?:string;signal:AbortSignal;consume:(name:string,bytes:Buffer)=>Promise<void>;state:(value:'login'|'mail_login'|'exporting'|'preparing')=>void;detail?:(value:string)=>void;finish:(error?:Error)=>void;handling:boolean;files:number}
+interface ExportJob {id:string;provider:BrowserId;from:string;to:string;recipient?:string;signal:AbortSignal;consume:(name:string,bytes:Buffer)=>Promise<void>;state:(value:'login'|'mail_login'|'exporting'|'preparing')=>void;detail?:(value:string)=>void;balance?:(text:string)=>void;balanceSeen?:boolean;finish:(error?:Error)=>void;handling:boolean;files:number}
 /** SYN-10: a stop's version, reason, recipe step and visible control identifiers, for diagnosing a changed bank page; null for anything else. */
 export function layoutDetail(value:{step?:unknown;nodes?:unknown}):string|null{
  return typeof value.step==='string'&&/^[a-z0-9.:-]{1,60}$/u.test(value.step)&&Array.isArray(value.nodes)&&value.nodes.length<=80&&value.nodes.every(node=>typeof node==='string'&&/^[\w-]{1,40}:[a-z0-9-]{1,20}$/u.test(node))?`${value.step} ${value.nodes.join(',')}`:null;
+}
+/** CAP-08: the one balance text an Erste job may send; anything else is refused. */
+export function balanceMessage(job:{provider:string;balanceSeen?:boolean},value:unknown):string{
+ if(job.provider!=='erste'||job.balanceSeen||!value||typeof value!=='object'||Object.keys(value).length!==1)throw new Error('INTEGRATION_INPUT_INVALID');
+ const amount=(value as {amount?:unknown}).amount;
+ if(typeof amount!=='string'||!amount.length||amount.length>40)throw new Error('INTEGRATION_INPUT_INVALID');
+ return amount;
 }
 /** Only fixed export jobs and bounded source bytes; no arbitrary URL/path/JS interface. */
 export class BraveExportBridge {
@@ -62,7 +69,9 @@ export class BraveExportBridge {
      }else{
       if(req.headers['content-type']!=='application/json')throw new Error('INTEGRATION_INPUT_INVALID');
       const value=JSON.parse(bytes.toString()) as {state?:string;step?:unknown;nodes?:unknown};
-      if(req.url==='/state'&&(value.state==='login'||value.state==='mail_login'||value.state==='exporting'||value.state==='preparing'&&job.provider==='zen'))job.state(value.state as 'login'|'mail_login'|'exporting'|'preparing');
+      // CAP-08: the balance George displays, once per Erste job; the host parses and stores it only after a verified import.
+      if(req.url==='/balance'){const amount=balanceMessage(job,value);job.balanceSeen=true;job.balance?.(amount);}
+      else if(req.url==='/state'&&(value.state==='login'||value.state==='mail_login'||value.state==='exporting'||value.state==='preparing'&&job.provider==='zen'))job.state(value.state as 'login'|'mail_login'|'exporting'|'preparing');
       else if(req.url==='/done'&&value.state==='complete'&&job.files)job.finish();
       else if(req.url==='/done'&&(value.state==='layout'||value.state==='failed')&&layoutDetail(value)){job.detail?.(layoutDetail(value)!);job.finish(new Error(value.state==='layout'?'INTEGRATION_EXPORT_LAYOUT_CHANGED':'INTEGRATION_EXPORT_FAILED'));}
       else if(req.url==='/done'&&['layout','download','failed','cancelled','mail_access','zen_access'].includes(value.state??''))job.finish(new Error(value.state==='zen_access'?'INTEGRATION_ZEN_ACCESS_REQUIRED':value.state==='mail_access'?'INTEGRATION_MAIL_ACCESS_REQUIRED':value.state==='layout'?'INTEGRATION_EXPORT_LAYOUT_CHANGED':value.state==='download'?'INTEGRATION_NO_FILES':value.state==='cancelled'?'INTEGRATION_CANCELLED':'INTEGRATION_EXPORT_FAILED'));
@@ -77,7 +86,7 @@ export class BraveExportBridge {
    catch(error){this.capability?.fill(0);this.capability=undefined;server.close();throw error;}
   })().finally(()=>{this.starting=undefined;});return this.starting;
  }
- async acquire(input:{id:BrowserId;from:string;to:string;signal:AbortSignal;consume:ExportJob['consume'];state:ExportJob['state'];detail?:ExportJob['detail']}){
+ async acquire(input:{id:BrowserId;from:string;to:string;signal:AbortSignal;consume:ExportJob['consume'];state:ExportJob['state'];detail?:ExportJob['detail'];balance?:ExportJob['balance']}){
   await this.listen();input.signal.throwIfAborted();
   let recipient:string|undefined;
   if(input.id==='privat-personal'){
@@ -86,7 +95,7 @@ export class BraveExportBridge {
   }
   const id=randomUUID();
   const completed=new Promise<void>((resolve,reject)=>{
-   const job:ExportJob={id,provider:input.id,from:input.from,to:input.to,recipient,signal:input.signal,consume:input.consume,state:input.state,detail:input.detail,handling:false,files:0,finish:error=>{this.jobs.delete(id);input.signal.removeEventListener('abort',stop);if(error)reject(error);else resolve();}};
+   const job:ExportJob={id,provider:input.id,from:input.from,to:input.to,recipient,signal:input.signal,consume:input.consume,state:input.state,detail:input.detail,balance:input.balance,handling:false,files:0,finish:error=>{this.jobs.delete(id);input.signal.removeEventListener('abort',stop);if(error)reject(error);else resolve();}};
    const stop=()=>{if(!job.handling)job.finish(new Error('INTEGRATION_CANCELLED'));};input.signal.addEventListener('abort',stop,{once:true});this.jobs.set(id,job);
   });
   // Observe rejection while opening/awaiting the extension; no unhandled promise on cancellation.

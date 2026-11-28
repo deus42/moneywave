@@ -9,7 +9,7 @@ const ledger={account:'synthetic.near',from:'2090-02-01',through:'2090-02-02',re
  events:[{kind:'receipt',at:'2090-02-01T00:00:00.000Z',from:'sender.near',to:'synthetic.near',quantity:'4',direction:'in',status:'success',method:'TRANSFER',asset:'NEAR',transaction:'syntheticTransaction',priceUsdt:'5',marketEurMinor:'1000'}]};
 function fixture(read:()=>Promise<unknown>){
  const context={workspace:{nearLedger:true,reportDigest:'digest-1'},activePanel:{type:'crypto'},api:vi.fn(read),open:vi.fn(),cryptoBox:()=>'SYNTHETIC box',
-  inPeriod:()=>true,date:(v:string)=>v,esc:(v:unknown)=>String(v),euro:()=>'€'};
+  inPeriod:()=>true,date:(v:string)=>v,esc:(v:unknown)=>String(v),euro:()=>'€',infoTip:(text:string)=>`<button type="button" class="mw-tip" data-tip="${text}"></button>`};
  const run=runInNewContext(table+`\n({nearLedgerTable,actions:{retryNearLedger:()=>{nearLedgerFailed=false;loadNearLedger();open('Крипто',cryptoBox());}}})`,context) as {nearLedgerTable:()=>string;actions:{retryNearLedger:()=>void}};
  return {...run,context};
 }

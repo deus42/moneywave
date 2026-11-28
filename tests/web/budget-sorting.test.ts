@@ -1,10 +1,11 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 const source=readFileSync('src/web/app.js','utf8');
 const helpers=source.slice(source.indexOf('function budgetSortValue('),source.indexOf('function selectedCollections('));
-const declarations=['esc','euro'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name} =`))).join('\n');
+const declarations=formatDeclarations('esc')+'\n'+['euro'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name} =`))).join('\n');
 const rows=[{category:'SYNTHETIC Б',actual:30000,plan:60000},{category:'SYNTHETIC А',actual:20000,plan:10000},{category:'SYNTHETIC В',actual:40000,plan:0}];
 function context(key='spent',direction='desc'){
  return {rows:structuredClone(rows),budgetSort:key,budgetSortDirection:direction,period:'2090',view:{months:[{},{}],categories:rows,refunds:500,net:89500},previous:{net:80000,categories:[{category:rows[0].category,actual:40000},{category:rows[1].category,actual:10000}]},categoryName:(c:string)=>c,

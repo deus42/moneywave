@@ -458,3 +458,24 @@ The requester authorized a stable Exmachina container, ongoing stage updates aft
 - **Authorization:** owner correction of 2026-11-03: «треба включити витрати готівкою в бюждет … коли є витрата і я вношу мануально то треба враховувати в бюджеті».
 - **Decision:** [CSH-07](specs/cash-ledger.md#csh-07--recorded-cash-in-the-budget). One-off cash expenses and regular cash occurrences are ordinary budget rows in their category and month: summary, income remainder, comparisons, budget years, unusual expenses, category evidence and the spending Sankey count them. This supersedes the budget exclusion of MW-051/CSH-01. The cash balance still carries each expense once.
 - **Boundary:** a read-time projection of existing overlay facts. No migration, stored-row rewrite, import or provider. The «без запису» remainder, withdrawals, deposits and balance entries never become spending.
+
+## MW-058: Bank balances are rolled forward and the Erste balance is compared with George
+
+- **Authorization:** owner report of 2026-11-03: the Erste balance was wrong after an update and refresh. The owner chose «do both calculate and compare».
+- **Decision:** [CAP-07–08](specs/bank-balance-roll-forward.md):
+  - an observed bank balance older than the imported operations is rolled forward by exactly those operations;
+  - the automatic Erste update reads the balance George displays, stores it as the bank's own observation after a verified import, and compares it with the calculation;
+  - a difference is shown and never resolved silently.
+- **Boundary:** no migration, new provider, external request, inferred operation or report change. The extension reads one visible amount on the approved George origin. Available and overdraft figures are excluded, and anything ambiguous records nothing.
+
+## MW-059: No side panels, sheets or accordions; one control language
+
+- **Authorization:** the owner's interface rule of 2026-11-17 («завжди МІНІМАЛЬНИЙ дизайн»; never a panel that slides in from a side, no bottom sheets, nothing behind expand controls, inline ⓘ help), recorded in the shared Vault interface preference and applied in the 2026-11-28 site audit (wave 3).
+- **Decision:** [UIP-08](specs/ui-pro.md#uip-08--no-side-panels-sheets-or-accordions-one-control-language). Records open in a centered modal on every width over an inert page that keeps its layout; every `<details>` accordion becomes flat content or an ⓘ; ⓘ marks are buttons with a viewport-clamped popover; the Waves and Cash switchers are tab lists; Поїздки and Покупки share one filter control; «Громадянство» keeps its desktop chapter tab and mobile header icon (confirmed 2026-11-28); the Виписки icon marks a stale report; the save toast carries the existing undo; cash categories come from a select. This supersedes the UIV-02/UIN-06 side panel and phone sheet and the collapsed disclosures of IPF-09 (NEAR «Деталі»), the investments dashboard, BCI phone blocks, Waves detail and Громадянство where they differ.
+- **Boundary:** presentation only. No calculation, API, schema, stored value, import or financial mutation changes; the toast undo is the existing change-route undo and the stale mark reads the existing `GET /api/report-refresh`.
+
+## MW-060: A balanced overview, one mounted wave and no repeated Investments tiles
+
+- **Authorization:** the 2026-11-28 site audit (wave 4) under the owner's minimal-design rule of 2026-11-17 (no repeated figures, the fewest elements that do the job).
+- **Decision:** [UIP-09](specs/ui-pro.md#uip-09--balanced-overview-and-one-mounted-wave). The overview puts Капітал and Дохід side by side at equal height, Рахунки across the row below with multi-column holdings, and Хвилі last; the accounts page drops its legacy line chart. The Waves card renders and mounts only the shown diagram behind five tabs (Витрати, Зарплата, Готівка, Банки, Крипто), Банки and Крипто with an inline second tab list and a remembered choice; a switch disposes the previous diagram. Інвестиції drop the tile strip that repeated the component figures; each component header scrolls to its card. This amends UIN-04, UIP-03 and the [investments dashboard](specs/investments-dashboard.md#simplification-2026-11-28).
+- **Boundary:** presentation only. No calculation, API, schema, stored value, import or financial mutation changes.

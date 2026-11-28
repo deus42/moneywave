@@ -1,10 +1,11 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 type Row={id:string;provider:string;date:string;description:string;group:string;eur:number;excluded?:boolean;splitParent?:boolean;reportingScope?:string};
 const source=readFileSync('src/web/app.js','utf8');
-const declarations=['esc','providerNames','prettyProvider'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name}=`)||line.startsWith(`const ${name} =`))).join('\n');
+const declarations=formatDeclarations('esc','providerNames','prettyProvider');
 const renderer=source.slice(source.indexOf('function transactions()'),source.indexOf('function cashMoney('));
 const row=(id:string,provider:string,extra:Partial<Row>={}):Row=>({id,provider,date:'2090-02-01',description:'SYNTHETIC item',group:'SYNTHETIC books',eur:100,...extra});
 function render(rows:Row[],filters:Record<string,unknown>={}){

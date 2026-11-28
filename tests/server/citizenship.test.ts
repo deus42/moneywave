@@ -17,8 +17,8 @@ describe('CIT public catalog integrity',()=>{
  it('covers exactly EU27 + GB + US + CH + NO + CA + AU + NZ and all agreed cities',()=>{
   expect(catalog.countries.map(c=>c.code).sort()).toEqual('AT BE BG CY CZ DE DK EE ES FI FR GB GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK US CH NO CA AU NZ'.split(' ').sort());
   expect(catalog.countries.filter(c=>c.eu)).toHaveLength(27);
-  expect(catalog.countries.flatMap(c=>c.life.cities)).toHaveLength(43);
-  expect(catalog.countries.find(c=>c.code==='US')!.life.cities.map(c=>c.name).sort()).toEqual(['Нью-Йорк','Остін','Сан-Франциско','Сіетл'].sort());
+  expect(catalog.countries.flatMap(c=>c.life.cities)).toHaveLength(48);
+  expect(catalog.countries.find(c=>c.code==='US')!.life.cities.map(c=>c.name).sort()).toEqual(['Нью-Йорк','Остін','Сан-Дієго','Сан-Франциско','Сіетл'].sort());
  });
  it('has resolvable dated evidence, separated clocks and no silently empty research fields',()=>{
   const ids=new Set(catalog.sources.map(s=>s.id));expect(ids.size).toBe(catalog.sources.length);
@@ -289,5 +289,47 @@ describe('CIT-46 geographic mobility context',()=>{
    expect(fact(code).assessment).toBe(true);
    expect(fact(code).sources.every(id=>catalog.sources.some(s=>s.id===id))).toBe(true);
   }
+ });
+});
+
+describe('CIT-53 coastal and family city options',()=>{
+ const get=(code:string)=>catalog.countries.find(c=>c.code===code)!;
+ const src=(id:string)=>catalog.sources.find(s=>s.id===id)!;
+ it('adds five non-fabricated coastal cities while preserving existing first cities and rating anchors',()=>{
+  const added:[string,string,string[]][]=[
+   ['AU','Сідней',['Мельбурн','Брисбен']],
+   ['ES','Мадрид',['Валенсія']],
+   ['PT','Лісабон',['Кашкайш / Оейраш']],
+   ['US','Сан-Франциско',['Сан-Дієго']],
+  ];
+  for(const [code,first,names] of added){
+   const cities=get(code).life.cities;
+   expect(cities[0].name).toBe(first);
+   expect(cities.some(c=>c.name===get(code).life.place.city)).toBe(true);
+   for(const name of names){
+    const city=cities.find(c=>c.name===name)!;
+    expect(city).toBeDefined();expect(city.rent).toBeNull();expect(city.housing.status).toBe('uncertain');
+    expect([...city.housing.sources,...city.character.sources].some(id=>src(id).checkedAt==='2026-11-28')).toBe(true);
+   }
+  }
+  for(const name of ['Мельбурн','Брисбен']){
+   const city=get('AU').life.cities.find(c=>c.name===name)!;
+   const urls=[...city.housing.sources,...city.character.sources].map(id=>src(id).url);
+   expect(urls.some(u=>u.startsWith('https://reg.bom.gov.au/'))).toBe(true);
+   expect(urls.every(u=>!u.startsWith('https://www.bom.gov.au/'))).toBe(true);
+  }
+  const sd=get('US').life.cities.find(c=>c.name==='Сан-Дієго')!;
+  expect(sd.localTax?.sources.map(id=>src(id).url)).toContain('https://www.sandiego.gov/treasurer/taxesfees/btax/btaxfaq');
+ });
+ it('keeps Barcelona coastal suburbs on Barcelona only and absent from Madrid',()=>{
+  const es=get('ES').life.cities;
+  const barcelona=es.find(c=>c.name==='Барселона')!;
+  const madrid=es.find(c=>c.name==='Мадрид')!;
+  expect(barcelona.character.text).toMatch(/Castelldefels.*Gavà.*Sitges.*R2 Sud.*Gavà Mar.*Gavabús/u);
+  expect(barcelona.character.sources.map(id=>src(id).url)).toEqual(expect.arrayContaining([
+   'https://rodalies.gencat.cat/ca/sobre-rodalies/linies-i-estacions/servei_rodalia_barcelona/r2s/',
+   'https://www.gavaciutat.cat/ciutat/mobilitat-i-transports/gavabus',
+  ]));
+  expect(madrid.character.text).not.toMatch(/Castelldefels|Gavà|Sitges|R2 Sud|Gavabús/u);
  });
 });

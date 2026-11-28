@@ -1,13 +1,14 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,it,expect} from 'vitest';
+import {formatScript} from './support/web-script';
 import {citizenshipCatalog} from '@/server/workspace/citizenship/catalog';
 import type {CitizenshipCatalog,CountryResearch} from '@/server/workspace/citizenship/model';
 import type {CitizenshipAdvice} from '../../scripts/citizenship-advice';
 type State={view:string;country:string;compare:string[];region:string;cand:boolean;dual:boolean;free:boolean;sort:string;dir:number;diff:boolean;picked:string[];open:string[];more:boolean;search:string};
 const catalog=JSON.parse(JSON.stringify(citizenshipCatalog)) as CitizenshipCatalog;
 const nav=runInNewContext(readFileSync('src/web/navigation.js','utf8').replaceAll('export function ','function ')+';({normalizeCitizenshipState,navigationUrl,readNavigationUrl})',{URLSearchParams});
-const uiSource=['citizenship-tax.js','citizenship-model.js','citizenship-model-ui.js','citizenship.js'].map(file=>readFileSync('src/web/'+file,'utf8').replace(/^import .*;$/gmu,'').replaceAll('export function ','function ').replaceAll('export const ','const ')).join('\n');
+const uiSource=formatScript+'\n'+['citizenship-tax.js','citizenship-model.js','citizenship-model-ui.js','citizenship.js'].map(file=>readFileSync('src/web/'+file,'utf8').replace(/^import .*;$/gmu,'').replaceAll('export function ','function ').replaceAll('export const ','const ')).join('\n');
 const ui=runInNewContext(uiSource+';({sortCitizenshipCountries,citizenshipSortKey,overallScore,renderCitizenship,shortBasis})') as {
  shortBasis:(basis:string)=>string;
  sortCitizenshipCountries:(c:CountryResearch[],s:State,advice?:CitizenshipAdvice|null)=>CountryResearch[];
@@ -369,5 +370,161 @@ describe('CIT-49 equal score blocks',()=>{
   expect(css.trimEnd().endsWith('.cit-m :is([class*=cit-col-r-],.cit-col-power){width:72px}')).toBe(true);
   // The one heading wider than that column wraps instead of crossing into its neighbour.
   expect(readFileSync('src/web/citizenship.js','utf8')).toContain("replace('Мобільність','Мобіль&shy;ність')");
+ });
+});
+describe('CIT-53 tax return column, card and comparison row',()=>{
+ const roiUi=runInNewContext(uiSource+';({taxReturnValue,selfTaxEstimate,formatRatingScore,fitCitizenshipTables})') as {
+  taxReturnValue:(code:string,advice:unknown,estimate:unknown)=>{score:number;service:number;taxRate:number}|null;
+  selfTaxEstimate:(code:string,scenario:unknown)=>{rate:number}|null;
+  formatRatingScore:(value:number)=>string;
+  fitCitizenshipTables:(root:{querySelectorAll:(selector:string)=>unknown[]})=>void;
+ };
+ const ids=['health','family','education','safety','alpha'];
+ const scenario={annualIncomeEur:50000,periodStart:'2090-01-01',periodEnd:'2090-12-31',observedAt:'2091-01-01',source:'Synthetic receipts'};
+ const base:CitizenshipAdvice={version:2,updatedAt:'2090-01-01',profile:[],notes:{},criteria:ids.map(id=>({id,title:`Synthetic ${id}`,short:id,basis:'Synthetic basis',weight:.2,uses:[]})),
+  scores:Object.fromEntries(codes.map((code,i)=>[code,Object.fromEntries(ids.map((id,j)=>[id,{score:1+(i*(j+3))%10,why:'Synthetic'}]))]))};
+ const withRoi:CitizenshipAdvice={...base,taxScenario:scenario};
+ const roiScore=(a:CitizenshipAdvice,code:string)=>roiUi.taxReturnValue(code,a,roiUi.selfTaxEstimate(code,a.taxScenario))?.score??null;
+ const missing=():CitizenshipAdvice=>{const a=structuredClone(withRoi);delete (a.scores.IE as Record<string,unknown>).safety;return a;};
+ const tr=(html:string,code:string)=>html.slice(html.indexOf(`data-cit-row="${code}"`)).split('</tr>')[0];
+ const text=(value:string)=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll("'",'&#39;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ it('appears only with the tax scenario and all four public-service criteria',()=>{
+  expect(ui.renderCitizenship(catalog,state(),false,withRoi)).toContain('data-cit-sort="taxRoi"');
+  expect(ui.renderCitizenship(catalog,state(),false,base)).not.toMatch(/taxRoi|cit-roi/u);
+  const partial={...withRoi,criteria:withRoi.criteria.filter(k=>k.id!=='education')};
+  expect(ui.renderCitizenship(catalog,state(),false,partial)).not.toMatch(/taxRoi|cit-roi/u);
+  expect(ui.renderCitizenship(catalog,state({view:'country',country:'NL'}),false,partial)).not.toContain('cit-tax-roi');
+  expect(ui.renderCitizenship(catalog,state({view:'compare',compare:['IE','NL']}),false,partial)).not.toContain('data-cit-xrow="tax-roi"');
+  expect(ui.citizenshipSortKey(state({sort:'taxRoi'}),base)).toBe('total');expect(ui.citizenshipSortKey(state({sort:'taxRoi'}),null)).toBe('years');
+  expect(ui.citizenshipSortKey(state({sort:'taxRoi'}),withRoi)).toBe('taxRoi');
+ });
+ it('adds one sortable column after ФОП without touching rating blocks or geometry of the rest',()=>{
+  const html=ui.renderCitizenship(catalog,state(),false,withRoi);
+  expect(html).toContain('<col class="cit-col-self"><col class="cit-col-taxRoi"><col class="cit-col-etf">');
+  expect((html.match(/data-cit-sort="r-/gu)??[])).toHaveLength(5);expect((html.match(/data-cit-sort="taxRoi"/gu)??[])).toHaveLength(1);
+  expect(html).toMatch(/<th colspan="5" scope="colgroup" class="cit-gs">Податки/u);
+  for(const code of codes){
+   const row=tr(html,code),score=roiScore(withRoi,code);
+   expect((row.match(/class="cit-score /gu)??[])).toHaveLength(5);
+   expect(score).not.toBeNull();
+   expect(row).toContain(`popovertarget="cit-tax_roi-${code}"`);
+   expect(row).toMatch(new RegExp(`<span class="cit-roi cit-t[0-4]">${roiUi.formatRatingScore(score!).replace('.','\\.')}</span>`,'u'));
+   expect(row).not.toMatch(/class="cit-roi[^"]*cit-score|class="cit-score[^"]*cit-roi/u);
+  }
+  const ref=html.slice(html.indexOf('class="cit-ref"')).split('</tr>')[0];expect(ref).not.toContain('cit-roi');expect(ref).not.toContain('cit-tax_roi');
+  // With the personal scenario ФОП is a rate trigger; ETF and crypto keep their one-line cells.
+  expect((html.match(/class="cit-line"/gu)??[]).length).toBe((catalog.countries.length+1)*2);
+  expect(html).not.toMatch(/\sstyle=/u);
+ });
+ it('sorts best first by default, reverses on demand and keeps missing values last',()=>{
+  const a=missing(),desc=ui.sortCitizenshipCountries(catalog.countries,state({sort:'taxRoi'}),a),asc=ui.sortCitizenshipCountries(catalog.countries,state({sort:'taxRoi',dir:-1}),a);
+  expect(desc.at(-1)!.code).toBe('IE');expect(asc.at(-1)!.code).toBe('IE');
+  const values=(list:CountryResearch[])=>list.slice(0,-1).map(c=>roiScore(a,c.code)!);
+  expect(values(desc)).toEqual([...values(desc)].sort((x,y)=>y-x));expect(values(asc)).toEqual([...values(asc)].sort((x,y)=>x-y));
+  const html=ui.renderCitizenship(catalog,state({sort:'taxRoi'}),false,a);
+  expect(html).toContain('data-cit-active-sort="taxRoi"');expect(rows(html).at(-1)).toBe('IE');
+  expect(tr(html,'IE')).not.toContain('cit-tax_roi-IE');
+  expect(html).toMatch(/<th scope="col" class="" aria-sort="descending"><button type="button" class="cit-sort" id="cit-sort-taxRoi"/u);
+  expect(ui.renderCitizenship(catalog,state({sort:'taxRoi',dir:-1}),false,a)).toMatch(/aria-sort="ascending"><button type="button" class="cit-sort" id="cit-sort-taxRoi"/u);
+  for(const dir of [1,-1]){
+   const s=state({sort:'taxRoi',dir}),url=nav.navigationUrl({page:'citizenship',citizenship:s});
+   expect(url).toContain('sort=taxRoi');expect(nav.readNavigationUrl(url,options).citizenship).toMatchObject({sort:'taxRoi',dir});
+  }
+ });
+ it('explains the score, burden, components, caveat and sourced facts in the overview disclosure',()=>{
+  const html=ui.renderCitizenship(catalog,state(),false,withRoi),nl=catalog.countries.find(c=>c.code==='NL')!;
+  const pop=html.split('id="cit-tax_roi-NL"')[1].split('</td>')[0],score=roiUi.formatRatingScore(roiScore(withRoi,'NL')!);
+  expect(pop).toContain(`${nl.name} · Віддача податків · ${score} / 10`);
+  expect(pop).toMatch(/Держсервіс \d\.\d \/ 10 при ефективному навантаженні ≈\d+,\d%/u);expect(pop).toContain('/рік із бази сценарію');
+  for(const part of ['Медицина 35%','Соцзахист і пенсія 30%','Освіта 20%','Безпека 15%'])expect(pop).toContain(part);
+  expect(pop).toContain('онкології');expect(pop).toContain('інвалідності');expect(pop).toContain('«Загалом»');expect(pop).toContain('не є актуарною віддачею в євро');
+  for(const label of ['Медицина й покриття лікування','Соцзахист і тривала хвороба','Безпека'])expect(pop).toContain(`<h4>${label}</h4>`);
+  for(const f of [nl.family.health,nl.family.protection,nl.life.safety])expect(pop).toContain(text(f.text));
+  expect(pop).toContain('href="https://');
+ });
+ it('keeps the overall rating and its order independent of the tax return',()=>{
+  for(const code of codes)expect(ui.overallScore(withRoi,code)).toBe(ui.overallScore(base,code));
+  expect(ui.sortCitizenshipCountries(catalog.countries,state(),withRoi).map(c=>c.code)).toEqual(ui.sortCitizenshipCountries(catalog.countries,state(),base).map(c=>c.code));
+  const totals=(html:string)=>[...html.matchAll(/class="cit-total-n">([\d.]+)</gu)].map(m=>m[1]);
+  expect(totals(ui.renderCitizenship(catalog,state(),false,withRoi))).toEqual(totals(ui.renderCitizenship(catalog,state(),false,base)));
+ });
+ it('adds one compact card under the country taxes and leaves the rating cards unchanged',()=>{
+  const html=ui.renderCitizenship(catalog,state({view:'country',country:'NL'}),false,withRoi);
+  expect((html.match(/class="cit-tax cit-tax-roi"/gu)??[])).toHaveLength(1);
+  const taxes=html.indexOf('id="cit-h-tax"'),card=html.indexOf('class="cit-tax cit-tax-roi"'),family=html.indexOf('id="cit-h-family"');
+  expect(taxes).toBeLessThan(card);expect(card).toBeLessThan(family);expect(html.indexOf('<div class="cit-taxes">')).toBeLessThan(card);
+  expect(html).toContain('popovertarget="cit-country-tax_roi-NL"');expect(html).toContain('id="cit-country-tax_roi-NL"');
+  const article=html.slice(card).split('</article>')[0];
+  expect(article).toContain('<h4>Віддача податків</h4>');expect(article).toContain('Медицина 35%');expect(article).toContain('онкології');expect(article).toContain('Соцзахист і тривала хвороба');
+  expect((html.match(/class="cit-rating cit-t/gu)??[])).toHaveLength(5);
+  const ratings=html.split('class="cit-ratings"')[1].split('</div></div>')[0];expect(ratings).not.toContain('Віддача');
+  expect(html).not.toMatch(/\sstyle=/u);
+  const gone=missing();expect(ui.renderCitizenship(catalog,state({view:'country',country:'IE'}),false,gone)).not.toContain('cit-tax-roi');
+ });
+ it('adds an expandable comparison row after ФОП with the full breakdown',()=>{
+  const closed=ui.renderCitizenship(catalog,state({view:'compare',compare:['IE','NL']}),false,withRoi);
+  const self=closed.indexOf('data-cit-xrow="self"'),roi=closed.indexOf('data-cit-xrow="tax-roi"'),etf=closed.indexOf('data-cit-xrow="etf"');
+  expect(self).toBeGreaterThan(0);expect(self).toBeLessThan(roi);expect(roi).toBeLessThan(etf);
+  expect(closed).toContain('Віддача податків</button>');expect(closed).toMatch(/class="cit-roi cit-t[0-4]">\d\.\d<\/span> <span class="cit-n">Держсервіс \d\.\d \/ 10 · ≈\d+,\d%/u);
+  expect(closed).not.toContain('Соцзахист і тривала хвороба');
+  const open=ui.renderCitizenship(catalog,state({view:'compare',compare:['IE','NL'],open:['tax-roi']}),false,withRoi);
+  const row=(open.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gu)??[]).find(r=>r.includes('data-cit-xrow="tax-roi"'))!;
+  for(const part of ['Медицина 35%','Безпека 15%','онкології','Медицина й покриття лікування','Соцзахист і тривала хвороба'])expect(row).toContain(part);
+  expect(row).toContain(text(catalog.countries.find(c=>c.code==='IE')!.family.protection.text));
+  const partial=ui.renderCitizenship(catalog,state({view:'compare',compare:['IE','NL'],open:['tax-roi']}),false,missing());
+  const gap=(partial.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gu)??[]).find(r=>r.includes('data-cit-xrow="tax-roi"'))!;
+  expect(gap).toContain('невідоме не прирівняно до нуля');expect(open).not.toMatch(/\sstyle=/u);
+ });
+ it('styles the column and chip while keeping the CIT-49 rule last',()=>{
+  const css=readFileSync('src/web/citizenship.css','utf8');
+  expect(css).toContain('.cit-m .cit-col-taxRoi{width:72px}');expect(css).toMatch(/\.cit-roi\{/u);expect(css).toMatch(/\.cit-tax-roi\{/u);
+  expect(css.trimEnd().endsWith('.cit-m :is([class*=cit-col-r-],.cit-col-power){width:72px}')).toBe(true);
+ });
+ it('keeps popover IDs collision-free when a valid criterion is named tax-roi',()=>{
+  const collisionIds=['health','family','education','safety','tax-roi'];
+  const colliding:CitizenshipAdvice={...withRoi,criteria:collisionIds.map(id=>({id,title:`Synthetic ${id}`,short:id,basis:'Synthetic basis',weight:.2,uses:[]})),
+   scores:Object.fromEntries(codes.map(code=>[code,Object.fromEntries(collisionIds.map(id=>[id,{score:7,why:'Synthetic'}]))]))};
+  for(const s of [state(),state({view:'country',country:'NL'})]){
+   const html=ui.renderCitizenship(catalog,s,false,colliding);
+   const found=[...html.matchAll(/\sid="([^"]+)"/gu)].map(m=>m[1]);
+   expect(new Set(found).size).toBe(found.length);
+  }
+  const overview=ui.renderCitizenship(catalog,state(),false,colliding);
+  expect(overview).toContain('id="cit-tax-roi-NL"');expect(overview).toContain('id="cit-tax_roi-NL"');
+  const country=ui.renderCitizenship(catalog,state({view:'country',country:'NL'}),false,colliding);
+  expect(country).toContain('id="cit-country-tax-roi"');expect(country).toContain('id="cit-country-tax_roi-NL"');
+ });
+ it('clamps valid high-burden scenarios to 1.0 instead of rendering missing',()=>{
+  const lowIncome:CitizenshipAdvice={...withRoi,taxScenario:{...scenario,annualIncomeEur:500}};
+  expect(roiUi.selfTaxEstimate('HR',lowIncome.taxScenario)!.rate).toBeGreaterThan(100);
+  const html=ui.renderCitizenship(catalog,state(),false,lowIncome);
+  expect(tr(html,'HR')).toContain('popovertarget="cit-tax_roi-HR"');
+  expect(tr(html,'HR')).toContain('<span class="cit-roi cit-t0">1.0</span>');
+ });
+ it('fits desktop ROI tables at 1366 px without breaking mobile/tablet scroll fallback',()=>{
+  const runFit=(room:number,natural:number,hasRoi:boolean)=>{
+   const style={zoom:''};
+   const th={getBoundingClientRect:()=>({width:72})};
+   const table={style,getBoundingClientRect:()=>({width:natural}),querySelector:(sel:string)=>sel==='col.cit-col-taxRoi'?(hasRoi?{}:null):sel==='#cit-sort-taxRoi'?(hasRoi?{closest:()=>th}:null):null};
+   const box={clientWidth:room,querySelector:(sel:string)=>sel==='table'?table:null};
+   roiUi.fitCitizenshipTables({querySelectorAll:()=>[box]});
+   return style.zoom;
+  };
+  expect(runFit(1318,1911,true)).toBe('0.689');
+  expect(runFit(1318,1911,false)).toBe('');
+  expect(runFit(980,1911,true)).toBe('');
+  expect(runFit(358,1911,true)).toBe('');
+ });
+ it('renders Barcelona suburbs and San Diego local tax sources on their own city cards only',()=>{
+  const es=ui.renderCitizenship(catalog,state({view:'country',country:'ES'}),false,withRoi);
+  const madrid=es.slice(es.indexOf('<h4>Мадрид</h4>')).split('</article>')[0];
+  const barcelona=es.slice(es.indexOf('<h4>Барселона</h4>')).split('</article>')[0];
+  expect(madrid).not.toMatch(/Castelldefels|Gavà|Sitges|R2 Sud|Gavabús/u);
+  expect(barcelona).toContain('Castelldefels');expect(barcelona).toContain('Gavà Mar');expect(barcelona).toContain('R2 Sud');expect(barcelona).toContain('Gavabús');
+  expect(barcelona).toContain('rodalies.gencat.cat');expect(barcelona).toContain('gavaciutat.cat');
+  const us=ui.renderCitizenship(catalog,state({view:'country',country:'US'}),false,withRoi);
+  const sd=us.slice(us.indexOf('<h4>Сан-Дієго</h4>')).split('</article>')[0];
+  expect(sd).toContain('sandiego.gov/treasurer/taxesfees/btax/btaxfaq');
+  expect(sd).toContain('sandiego.gov/lifeguards/beaches');
  });
 });

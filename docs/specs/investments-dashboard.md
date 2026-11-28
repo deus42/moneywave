@@ -12,16 +12,16 @@ From 1100 px wide, top to bottom:
      - the exact headline (36/600, currency set like the number);
      - the change over the selected period;
      - an allocation bar;
-     - one row per component: IBKR, Крипто, Гроші, each with its server subtotal and share. A component with positions opens to them (Interactive Brokers under IBKR; NEAR and Ethereum under Крипто); each position keeps its expandable detail. Owner correction, same day («виглядає дуже натикано»): positions stay closed by default, so the column shows only the three components.
+     - one row per component: IBKR, Крипто, Гроші, each with its server subtotal and share. A component with positions opens to them (Interactive Brokers under IBKR; NEAR and Ethereum under Крипто); each position keeps its expandable detail. Owner correction, same day («виглядає дуже натикано»): positions stay closed by default, so the column shows only the three components. Superseded 2026-11-28 by [UIP-08](ui-pro.md#uip-08--no-side-panels-sheets-or-accordions-one-control-language) (owner rule 2026-11-17, no accordions): each component lists its positions flat under it, with their parts and balance date in small quiet lines.
    - Right column: the existing capital history chart with its chips. Owner correction, 2026-10-07 («прибери рекорди і S&P вимкни за замовчуванням»): this chart marks no records (labels or tooltip marks; the overview keeps its own), and the S&P 500 chip starts off for the session ([IPF-11](investment-comparisons.md)).
-2. **Three tiles**: IBKR, NEAR, Гроші. Each tile shows:
+2. **Three tiles** (removed 2026-11-28, see [Simplification](#simplification-2026-11-28)): IBKR, NEAR, Гроші. Each tile showed:
    - its colour dot and name;
    - its value: IBKR and Гроші as the EUR server subtotals, NEAR as the USDT estimate;
    - the change over the selected period;
    - one existing fact: the IBKR report profit with the report's end month, the NEAR result, or the cash inflation estimate;
    - a sparkline of the same series over the selected period.
 
-   A tile links to its card.
+   A tile linked to its card.
 3. **Гроші and NEAR cards side by side.** Each keeps its figures (in two columns), key, chart and «Деталі».
 4. **IBKR card.**
    - Headline and figures.
@@ -30,7 +30,15 @@ From 1100 px wide, top to bottom:
      - «Найкращі угоди» as rows: symbol and realized gain.
    - The «N з M позицій у плюс» caption.
 
-Below 1100 px the two capital columns stack. The tiles and the paired cards stack below 900 px.
+Below 1100 px the two capital columns stack. The paired cards stack below 900 px.
+
+## Simplification (2026-11-28)
+
+Site audit, wave 4 ([UIP-09](ui-pro.md#uip-09--balanced-overview-and-one-mounted-wave)), under the owner's minimal-design rule of 2026-11-17:
+
+- The tile strip is removed. It repeated the IBKR, NEAR and Гроші values already shown in «Інвестиційний капітал» above it and in the three subject cards below it. Its sparklines and per-tile period changes go with it; the capital headline keeps its period change.
+- Each component header in «Інвестиційний капітал» whose card is on the page is a button (`type="button"`, `data-invest-jump`) that scrolls to that card: IBKR → «IBKR · мої результати», Крипто → «NEAR · результат», Гроші → «Гроші · рахунки та готівка». Without that card the header stays a plain row. Navigation to each subject stays one click and no figure is repeated.
+- Presentation only: no calculation, API or data change.
 
 ## Derived display values
 
@@ -40,12 +48,12 @@ Below 1100 px the two capital columns stack. The tiles and the paired cards stac
 
 ## Privacy and accessibility
 
-- With amounts hidden, these show `****`: the headline, the period change, every subtotal, share, tile value and fact, and the bar labels and axis of the IBKR years.
-- The allocation bar and the sparklines keep their shapes, as the overview allocation bar and the existing charts do. The IBKR year bars are hidden, as before.
-- Sparklines are decorative (`aria-hidden`); their values stay in the tile text. The years chart has an accessible label and a screen-reader list of the years and returns.
+- With amounts hidden, these show `****`: the headline, the period change, every subtotal and share, and the bar labels and axis of the IBKR years.
+- The allocation bar keeps its shape, as the overview allocation bar and the existing charts do. The IBKR year bars are hidden, as before.
+- The years chart has an accessible label and a screen-reader list of the years and returns. The component jump buttons are keyboard-focusable and named by their visible label, figure and share.
 
 ## Verification
 
-- Unit tests for period change (exact difference, percentage, omissions), shares, tile content and masking hooks, and the IBKR rows.
+- Unit tests for period change (exact difference, percentage, omissions), shares, the component jump buttons, the absent tile strip, masking hooks and the IBKR rows.
 - Rendering at 1440, 1100 and 390 px with no overflow or console errors, masked and unmasked on synthetic data.
 - The masked stage check before and after a restart.

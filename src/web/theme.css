@@ -6,7 +6,8 @@
  --mw-bg:#f5f6f5;--mw-surface:#fff;--mw-surface-2:#f6f8f7;--mw-surface-3:#edf1ef;
  --mw-hair:#e4e8e6;--mw-hair-2:#d3d9d6;
  --mw-neg:#b4381f;--mw-neg-soft:#fbefeb;--mw-warn:#8a5600;--mw-warn-soft:#fbf3e2;
- --mw-ibkr:#d4651f;--mw-crypto:#6450cf;--mw-cash:#0b7a5f;
+ /* Chart series (owner, 2026-10-24, option A «М'яко»): amber IBKR, violet crypto, emerald cash; the UI accent stays brand green. */
+ --mw-ibkr:#f59e0b;--mw-crypto:#7c5cff;--mw-cash:#10b981;--ov-c0:var(--mw-crypto);
  --mw-r-card:12px;--mw-r-block:10px;--mw-r-ctl:8px;
  --mw-shadow:0 0 0 1px var(--mw-hair);
  --mw-shadow-up:0 0 0 1px var(--mw-hair-2),0 16px 36px -20px rgba(17,26,24,.28);
@@ -21,9 +22,6 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 
 /* Ticker (UIN-02, UIP-02): one thin line per quote; source and date live in the quote's title and screen-reader text. */
 .market-strip{height:32px;padding:0 max(24px,calc((100vw - 1336px)/2 + 28px));gap:18px;background:var(--mw-surface);border-bottom:1px solid var(--mw-hair)}
-.market-strip-heading{flex-direction:row;align-items:baseline;gap:8px;padding-right:16px;border-right:1px solid var(--mw-hair)}
-.market-label{font-size:10.5px;font-weight:650;letter-spacing:.12em;color:var(--mw-ink-3)}
-.market-day{font-size:12px;color:var(--mw-ink-3)}
 .market-quote{position:relative;padding:0 12px;border-right:0}
 .market-quote-main{gap:7px;line-height:1.3}
 .market-pair{font-size:12px;font-weight:500;color:var(--mw-ink-3)}
@@ -33,8 +31,8 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .market-quote-meta{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .market-quote.is-stale .market-quote-main strong{color:var(--mw-ink-3)}
 .market-quote.is-stale .market-quote-main::after{content:"";flex:none;align-self:center;width:6px;height:6px;border-radius:99px;background:var(--mw-warn)}
-.market-pause,.market-strip .market-refresh{width:26px;height:26px;padding:5px;border-radius:6px;color:var(--mw-ink-3)}
-.market-pause:hover,.market-strip .market-refresh:hover{background:var(--mw-surface-3);color:var(--mw-ink)}
+.market-strip .market-refresh{width:26px;height:26px;padding:5px;border-radius:6px;color:var(--mw-ink-3)}
+.market-strip .market-refresh:hover{background:var(--mw-surface-3);color:var(--mw-ink)}
 
 /* Header (UIP-02): a white sticky bar with a hairline; the chapters are text tabs, the current one underlined in the brand colour. */
 .app-header{position:sticky;top:0;z-index:30;isolation:isolate;background:var(--mw-surface);border-bottom:1px solid var(--mw-hair)}
@@ -84,7 +82,7 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 :is(.capital-modes,.col-switch,.cash-switch),.mw-seg{display:inline-flex;flex:none;gap:2px;padding:2px;border-radius:var(--mw-r-ctl);background:var(--mw-surface-2);box-shadow:inset 0 0 0 1px var(--mw-hair)}
 :is(.capital-modes,.col-switch,.cash-switch) button,.mw-seg button{min-height:28px;padding:0 10px;border-radius:6px;font-size:12.5px;font-weight:500;color:var(--mw-ink-2);white-space:nowrap;transition:background .15s,color .15s}
 :is(.capital-modes,.col-switch,.cash-switch) button:hover,.mw-seg button:hover{color:var(--mw-ink)}
-:is(.capital-modes,.col-switch,.cash-switch) button[aria-pressed=true],.mw-seg button[aria-pressed=true]{background:#fff;color:var(--mw-ink);box-shadow:0 0 0 1px var(--mw-hair-2)}
+:is(.capital-modes,.col-switch,.cash-switch) button:is([aria-pressed=true],[aria-selected=true]),.mw-seg button:is([aria-pressed=true],[aria-selected=true]){background:#fff;color:var(--mw-ink);box-shadow:0 0 0 1px var(--mw-hair-2)}
 .budget-tabs{gap:22px;padding:0;border-radius:0;background:none;box-shadow:none}
 .budget-tabs a{min-height:40px;padding:0;border-radius:0;font-size:14px;font-weight:500;color:var(--mw-ink-2);background:none;box-shadow:none;transition:color .15s}
 .budget-tabs a:hover{color:var(--mw-ink)}
@@ -94,7 +92,7 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .button:hover{background:var(--mw-brand-ink);color:#fff}
 .button.outline{background:#fff;color:var(--mw-ink);box-shadow:inset 0 0 0 1px var(--mw-hair-2)}
 .button.outline:hover{background:var(--mw-surface-2);color:var(--mw-ink)}
-#page-heading .chip,.trip-actions .chip,.detail-page .chip,.record-panel .chip{border:0;border-radius:var(--mw-r-ctl);background:#fff;color:var(--mw-ink);box-shadow:inset 0 0 0 1px var(--mw-hair-2)}
+#page-heading .chip,.trip-actions .chip,.detail-page .chip,.record-modal .chip{border:0;border-radius:var(--mw-r-ctl);background:#fff;color:var(--mw-ink);box-shadow:inset 0 0 0 1px var(--mw-hair-2)}
 :is(input,select,textarea):focus-visible,:is(button,a):focus-visible{outline:2px solid var(--mw-brand);outline-offset:2px}
 .search,.select,.field input:not([type=checkbox]):not([type=radio]),.field select,.field textarea{border:1px solid var(--mw-hair-2);border-radius:var(--mw-r-ctl);background-color:#fff;color:var(--mw-ink)}
 
@@ -112,8 +110,9 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .mw-mono .mw-icon{width:15px;height:15px}
 
 /* Overview (UIN-04, UIP-03): Капітал with its history as one block, then accounts and income side by side, then Waves. */
-.ov-dashboard.mw-overview{grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:none;gap:16px;align-items:start}
-.mw-overview>.mw-networth{grid-column:1/-1}
+/* UIP-09: Капітал and Дохід side by side with equal heights; Рахунки spans the row below. */
+.ov-dashboard.mw-overview{grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr);grid-template-rows:none;gap:16px;align-items:stretch}
+.mw-overview>.mw-accounts{grid-column:1/-1}
 .mw-overview>.ov-summary{grid-row:auto;display:flex;flex-direction:column}
 .mw-overview>.ov-summary>.ov-row{align-self:stretch}
 .mw-networth{padding-bottom:12px}
@@ -128,9 +127,9 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .mw-networth>.capital-failed{margin-top:16px}
 .mw-accounts .ov-alloc{display:block;height:6px;margin:14px 0 4px}
 .mw-accounts .ov-alloc rect{stroke:#fff}
-.mw-accounts .ov-holdings{display:block}
+/* Holdings flow into as many columns as fit; the clip hides the hairline above each column's first row. */
+.mw-accounts .ov-holdings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));column-gap:32px;clip-path:inset(1px -8px -8px -8px)}
 .mw-accounts .ov-holding{display:grid;grid-template-columns:26px minmax(0,1fr) auto 48px;align-items:center;gap:0 12px;width:100%;min-height:44px;padding:6px 0;border:0;border-top:1px solid var(--mw-hair);text-align:left}
-.mw-accounts .ov-holding:first-child{border-top:0}
 .mw-accounts .ov-holding-name{min-width:0;overflow:hidden;font-size:14px;font-weight:500;line-height:1.3;white-space:nowrap;text-overflow:ellipsis}
 .mw-accounts .ov-holding-title{display:inline}
 .mw-accounts .ov-holding-name small{display:inline;margin:0 0 0 6px;font-size:12.5px;font-weight:400;color:var(--mw-ink-3)}
@@ -141,9 +140,9 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .ov-income .ov-row-b{margin-top:8px}
 .ov-income .ov-hero-amount{font-size:26px;font-weight:600;letter-spacing:-.02em}
 .ov-dashboard .ov-income .ov-flowbar{height:8px;margin:14px 0 4px}
-.mw-overview>.ov-summary>.ov-row-e{flex:0 0 auto}
+.mw-overview>.ov-summary>.ov-row-e{flex:1 0 auto}
 .ov-income .month-lines{margin-top:4px}
-.ov-income .month-lines>.line,.ov-income .month-lines>.line:not(.total-line){display:grid;grid-template-columns:minmax(0,1fr) auto 52px;align-items:center;gap:0 12px;flex:0 0 auto;min-height:44px;padding:8px 0;border:0;border-top:1px solid var(--mw-hair)}
+.ov-income .month-lines>.line,.ov-income .month-lines>.line:not(.total-line){display:grid;grid-template-columns:minmax(0,1fr) auto 52px;align-items:center;gap:0 12px;flex:1 0 auto;min-height:44px;padding:8px 0;border:0;border-top:1px solid var(--mw-hair)}
 .ov-income .month-lines>.line:first-child{border-top:0}
 .ov-income .month-lines>.line strong{font-size:14px;font-weight:600;text-align:right;white-space:nowrap}
 .ov-income .ov-line-label{gap:10px;font-size:14px}
@@ -153,18 +152,9 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .ov-income .line.total-line.red strong{color:var(--mw-neg)}
 .ov-dot{width:8px;height:8px;border-radius:2px}
 
-/* Waves (UIN-04): one diagram at a time; the others stay laid out behind it so each keeps its size. */
-.ov-waves .mw-wave-stack{position:relative;margin-top:6px}
-#overview-waves:not([data-show="spending"]) .wv-spending-block,
-#overview-waves:not([data-show="in"]) .wv-flow[data-wave-flow="in"],
-#overview-waves:not([data-show="out"]) .wv-flow[data-wave-flow="out"],
-#overview-waves:not([data-show="cash"]) .wv-flow[data-wave-flow="cash"],
-#overview-waves:not([data-show="wise"]) [data-bank-wave="wise"],
-#overview-waves:not([data-show="revolut"]) [data-bank-wave="revolut"],
-#overview-waves:not([data-show="erste"]) [data-bank-wave="erste"],
-#overview-waves:not([data-show="zen"]) [data-bank-wave="zen"],
-#overview-waves:not([data-show="privat"]) .wv-flow[data-wave-flow="privat"]{position:absolute;top:0;left:0;right:0;visibility:hidden;pointer-events:none}
-#overview-waves[data-show="spending"] .mw-wave-stack>:is(.ov-waves-plot,.capital-failed){display:none}
+/* Waves (UIN-04, UIP-09): only the shown diagram is in the page; Банки and Крипто add an inline second tab list. */
+.ov-waves .mw-wave-stack{margin-top:6px}
+.ov-wave-tabs{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;min-width:0;max-width:100%}
 #overview-waves .wv-canvas{border:0;border-radius:0;background:none;box-shadow:none}
 
 /* WAV-29: bank diagrams; all account evidence opens on interaction. */
@@ -179,20 +169,9 @@ body{background:var(--mw-bg);color:var(--mw-ink);font-family:-apple-system,Blink
 .mw-hero-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin-top:12px}
 .mw-hero{display:inline-flex;align-items:baseline;font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
 .mw-of{font-size:13.5px;font-weight:500;color:var(--mw-ink-3)}
-.mw-parts{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:14px}
-.mw-parts>div{display:flex;flex-direction:column;gap:2px}
-.mw-parts span{font-size:12.5px;color:var(--mw-ink-3)}
-.mw-parts strong{font-size:17px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .mw-lines{margin-top:12px}
 .mw-lines>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px 0;border-top:1px solid var(--mw-hair);font-size:14px}
 .mw-lines strong{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
-.mw-accent{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 14px;border-radius:var(--mw-r-block);background:var(--mw-surface-2);box-shadow:inset 0 0 0 1px var(--mw-hair)}
-.mw-accent b{display:block;font-size:14px;font-weight:600;color:var(--mw-ink)}
-.mw-accent small{display:block;margin-top:2px;font-size:12.5px;color:var(--mw-ink-3)}
-.mw-accent strong{font-size:20px;font-weight:600;letter-spacing:-.015em;color:var(--mw-brand);white-space:nowrap;font-variant-numeric:tabular-nums}
-.mw-accent.is-over{background:var(--mw-neg-soft);box-shadow:none}
-.mw-accent.is-over b,.mw-accent.is-over strong{color:var(--mw-neg)}
-.mw-accent.is-over small{color:#8a4f3e}
 
 /* Facts strip (UIP-04): one card with a fact per column, divided by hairlines. */
 .mw-kpis{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;margin:0 0 16px;padding:0}
@@ -215,8 +194,9 @@ table.data.bg-table .bg-name button{display:inline-flex;align-items:center;gap:1
 table.data.bg-table .bg-name button:hover span{color:var(--mw-brand)}
 table.data.bg-table tbody tr{transition:background .15s}
 table.data.bg-table tbody tr:hover{background:#f7f9f8}
-.bg-table .bg-edit-button{opacity:0;transition:opacity .15s}
-.bg-table tr:hover .bg-edit-button,.bg-table .bg-edit-button:focus-visible{opacity:1}
+/* UIP-08: the pencil stays faintly visible at rest so editing is discoverable; hover, focus and touch show it fully. */
+.bg-table .bg-edit-button{opacity:.42;transition:opacity .15s}
+.bg-table tr:hover .bg-edit-button,.bg-table tr:focus-within .bg-edit-button,.bg-table .bg-edit-button:focus-visible{opacity:1}
 @media(hover:none){.bg-table .bg-edit-button{opacity:1}}
 .ov-budget-bar svg{height:6px}
 .ov-card.ol-section{margin:16px 0;padding:14px 20px 8px;border:0;box-shadow:var(--mw-shadow)}
@@ -258,32 +238,26 @@ button.mw-tag:hover{text-decoration:underline}
 .tx-amount small{margin:0;font-size:12px;color:var(--mw-ink-3)}
 .tx-amount b{font-size:14px;font-weight:600}
 .tx-row.is-excluded :is(.tx-name,.tx-amount b){color:var(--mw-ink-2);font-weight:400}
-.has-record-panel #screen .tx-row.is-open{padding-inline:10px;background:var(--mw-brand-soft);box-shadow:inset 2px 0 0 var(--mw-brand)}
-.has-record-panel .tx-row{grid-template-columns:20px minmax(0,1fr) auto;grid-template-areas:"tile main amount" "tile cat amount" ". links links";padding:6px 10px}
+.has-record-modal #screen .tx-row.is-open{padding-inline:10px;background:var(--mw-brand-soft);box-shadow:inset 2px 0 0 var(--mw-brand)}
 #page-aside{display:none;height:auto;padding:0;border:0;background:none}
 @media(min-width:1180px){
- body[data-page=transactions] .workspace,body[data-page=transactions].has-record-panel .workspace{display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:24px;align-items:start;max-width:1336px;padding-right:28px}
+ body[data-page=transactions] .workspace{display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:24px;align-items:start;max-width:1336px;padding-right:28px}
  body[data-page=transactions] .workspace>.masthead{grid-column:1/-1}
  body[data-page=transactions] #screen{grid-column:1;grid-row:2;min-width:0}
  body[data-page=transactions] #page-aside:not([hidden]){display:block;grid-column:2;grid-row:2;position:sticky;top:72px}
- body[data-page=transactions].has-record-panel #page-aside{display:none}
- body[data-page=transactions] #detail-page:not(.record-panel){grid-column:1/-1;grid-row:2}
- body[data-page=transactions].has-record-panel #detail-page.record-panel{position:sticky;top:72px;grid-column:2;grid-row:2;width:auto;max-height:calc(100vh - 88px);margin:0;padding:20px 22px 24px;border:0;border-radius:var(--mw-r-card);box-shadow:var(--mw-shadow);z-index:5;overflow-y:auto}
+ body[data-page=transactions] #detail-page:not(.record-modal){grid-column:1/-1;grid-row:2}
  body[data-page=transactions] :is(.results-line,.transaction-adjustment){display:none}
  body[data-page=transactions] .transaction-toolbar{flex-wrap:nowrap}
  body[data-page=transactions] .transaction-toolbar .tx-search{flex:1 1 200px;min-width:0}
  body[data-page=transactions] .transaction-toolbar .select{flex:0 1 180px;min-width:118px;max-width:none}
- body[data-page=transactions].has-record-panel .tx-row{grid-template-columns:20px minmax(0,1fr) auto 168px 150px;grid-template-areas:"tile main links cat amount";gap:0 12px;padding:0 10px}
- body[data-page=transactions].has-record-panel .tx-list.no-cat .tx-row{grid-template-columns:20px minmax(0,1fr) auto 150px;grid-template-areas:"tile main links amount"}
- body[data-page=transactions].has-record-panel #screen .tx-row.is-open{padding-inline:10px}
 }
 .mw-tx-aside .mw-hero{font-size:26px}
-.record-panel .panel-button{border-radius:var(--mw-r-ctl);background:var(--mw-surface-2)}
-.record-panel .panel-button:not(:disabled):hover{background:var(--mw-surface-3)}
-.record-panel .op-budget{padding:10px 12px;border:0;border-radius:var(--mw-r-ctl);background:none;box-shadow:inset 0 0 0 1px var(--mw-hair)}
-.record-panel .op-fill{fill:var(--mw-brand)}
-.record-panel .op-hero-amount{font-size:28px;font-weight:600;letter-spacing:-.02em}
-.record-panel .op-hero-currency{font-size:1em;font-weight:inherit;color:inherit}
+.record-modal .panel-button{border-radius:var(--mw-r-ctl);background:var(--mw-surface-2)}
+.record-modal .panel-button:not(:disabled):hover{background:var(--mw-surface-3)}
+.record-modal .op-budget{padding:10px 12px;border:0;border-radius:var(--mw-r-ctl);background:none;box-shadow:inset 0 0 0 1px var(--mw-hair)}
+.record-modal .op-fill{fill:var(--mw-brand)}
+.record-modal .op-hero-amount{font-size:28px;font-weight:600;letter-spacing:-.02em}
+.record-modal .op-hero-currency{font-size:1em;font-weight:inherit;color:inherit}
 
 /* Trips and purchases (UIN-07): summaries as cards, the purchase page in the trip page's grammar. */
 .bg-summary.col-summary{padding:20px;border:0;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
@@ -311,17 +285,16 @@ button.mw-tag:hover{text-decoration:underline}
 .cash-hero strong{font-size:30px;font-weight:600;letter-spacing:-.02em}
 .cash-wallet-name,.cash-recent-name{font-size:14px;font-weight:500}
 .cash-wallet strong,.cash-recent-value strong{font-size:14px;font-weight:600}
-.cash-parts strong{font-size:17px;font-weight:600}
 
 /* Reports (UIN-07): full width, one card. */
-#detail-page:not(.record-panel){max-width:none}
-#detail-page:not(.record-panel):not(:has(form))>:not(.detail-heading):not(#discard-changes):not(#form-error):not([hidden]){margin-inline:0}
-#detail-page:not(.record-panel):not(:has(#collection-form)){padding:24px;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
-#detail-page:not(.record-panel) .detail-heading h1{font-size:20px;font-weight:600;letter-spacing:-.015em}
-#detail-page:not(.record-panel) table.data th{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--mw-ink-3)}
-#detail-page:not(.record-panel) table.data td{font-size:14px}
-#detail-page:not(.record-panel) table.data tbody tr:hover{background:#f7f9f8}
-#detail-page:not(.record-panel) .account-detail{border-radius:var(--mw-r-block)}
+#detail-page:not(.record-modal){max-width:none}
+#detail-page:not(.record-modal):not(:has(form))>:not(.detail-heading):not(#discard-changes):not(#form-error):not([hidden]){margin-inline:0}
+#detail-page:not(.record-modal):not(:has(#collection-form)){padding:24px;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
+#detail-page:not(.record-modal) .detail-heading h1{font-size:20px;font-weight:600;letter-spacing:-.015em}
+#detail-page:not(.record-modal) table.data th{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--mw-ink-3)}
+#detail-page:not(.record-modal) table.data td{font-size:14px}
+#detail-page:not(.record-modal) table.data tbody tr:hover{background:#f7f9f8}
+#detail-page:not(.record-modal) .account-detail{border-radius:var(--mw-r-block)}
 
 /* Forms (UIN-07): the trip and purchase form in two cards, fields left and payments right. */
 .detail-page form#collection-form{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px;align-items:start;max-width:none}
@@ -350,8 +323,6 @@ button.mw-tag:hover{text-decoration:underline}
 @media(max-width:700px){
  :root{--mw-header-h:53px}
  .market-strip{height:30px;padding:0 12px;gap:12px}
- .market-strip-heading{padding-right:10px}
- .market-day{display:none}
  .app-header .header-inner{grid-template-columns:auto minmax(0,1fr) auto;row-gap:0;min-height:52px;padding-top:6px;padding-bottom:6px;column-gap:8px}
  .app-header a.brand{font-size:0;gap:0}
  .app-header .brand-logo{width:26px;height:26px}
@@ -378,6 +349,7 @@ button.mw-tag:hover{text-decoration:underline}
  .mw-networth-row{gap:8px 18px}
  .mw-networth .capital-card-overview .capital-chart{height:200px}
  .mw-networth .ov-card-head,.ov-waves .ov-card-head{flex-wrap:wrap}
+ .ov-wave-tabs{justify-content:flex-start}
  .ov-waves .mw-seg{display:flex;flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}
  .mw-accounts .ov-holding{grid-template-columns:26px minmax(0,1fr) auto 44px}
  .mw-kpis{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -388,7 +360,7 @@ button.mw-tag:hover{text-decoration:underline}
  .bg-categories.ov-card{padding:4px 16px 6px}
  .tx-list{padding:0 14px 8px}
  .tx-day-head{margin:0 -14px;padding:8px 14px}
- .tx-row,.has-record-panel .tx-row,.tx-list.no-cat .tx-row{grid-template-columns:20px minmax(0,1fr) auto;grid-template-areas:"tile main amount" "tile cat amount" ". links links";min-height:56px;padding:8px 10px;column-gap:12px;row-gap:2px}
+ .tx-row,.tx-list.no-cat .tx-row{grid-template-columns:20px minmax(0,1fr) auto;grid-template-areas:"tile main amount" "tile cat amount" ". links links";min-height:56px;padding:8px 10px;column-gap:12px;row-gap:2px}
  .tx-row>.mw-cat{grid-row:1/3}
  .tx-meta{display:none}
  .tx-name{display:block;white-space:nowrap}
@@ -400,16 +372,12 @@ button.mw-tag:hover{text-decoration:underline}
  .tx-amount{flex-direction:column-reverse;align-items:flex-end;gap:0}
  .col-summary .bg-summary-side{padding-left:0;border-left:0}
  .col-summary .bg-total strong{font-size:26px}
- #detail-page:not(.record-panel):not(:has(#collection-form)){padding:16px}
+ #detail-page:not(.record-modal):not(:has(#collection-form)){padding:16px}
  .detail-page form#collection-form{grid-template-columns:minmax(0,1fr);gap:12px}
  .mw-form-main,.mw-form-side{padding:16px}
  .buy-list{padding:2px 14px}
- .has-record-panel #detail-page.record-panel{top:auto;bottom:0;height:auto;max-height:88vh;padding-top:8px;border-radius:16px 16px 0 0;box-shadow:0 -12px 32px -16px rgba(17,26,24,.35)}
- .has-record-panel #detail-page.record-panel::before{content:"";display:block;width:36px;height:4px;margin:0 auto 10px;border-radius:99px;background:var(--mw-hair-2)}
- .has-record-panel .app::after{content:"";position:fixed;inset:0;z-index:79;background:rgba(17,26,24,.32)}
- body.has-record-panel .app-header .nav{display:none}
 }
-@media(min-width:701px) and (max-width:1100px){
+@media(min-width:701px) and (max-width:999px){
  .ov-dashboard.mw-overview{grid-template-columns:minmax(0,1fr)}
  .mw-overview .mw-networth .ov-hero-amount{font-size:32px}
 }
@@ -417,10 +385,13 @@ button.mw-tag:hover{text-decoration:underline}
 /* UIP-01 (owner, 2026-10-06): explanations that left the page appear on hover and keyboard focus and stay readable by screen readers. */
 .mw-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .mw-info{display:inline-block;flex:none;width:14px;height:14px;margin-left:5px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--mw-ink-3)}
-.mw-tip{display:inline-flex;align-items:center;border-radius:50%;cursor:help;outline-offset:2px;vertical-align:middle}
+.mw-tip{display:inline-flex;align-items:center;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:none;color:inherit;font:inherit;cursor:help;outline-offset:2px;vertical-align:middle}
 .mw-tip .mw-info{margin-left:6px}
+/* UIP-08: one popover for ⓘ marks, opened by click or tap as well as hover and focus, clamped to the viewport by script. */
+.mw-tip-pop{position:fixed;z-index:120;width:max-content;max-width:min(280px,calc(100vw - 16px));padding:7px 10px;border-radius:8px;background:#17211f;color:#fff;font-size:12px;font-weight:450;line-height:1.4;text-align:left;white-space:normal;overflow-wrap:anywhere;pointer-events:none}
+.mw-tip-pop[hidden]{display:none}
 [data-tip]{position:relative}
-[data-tip]:hover::after,[data-tip]:focus-visible::after,.mw-tip:focus::after{content:attr(data-tip);position:absolute;z-index:60;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);width:max-content;max-width:min(280px,80vw);padding:7px 10px;border-radius:8px;background:#17211f;color:#fff;font-size:12px;font-weight:450;line-height:1.4;letter-spacing:0;text-align:left;text-transform:none;white-space:normal;pointer-events:none}
+[data-tip]:not(.mw-tip):hover::after,[data-tip]:not(.mw-tip):focus-visible::after{content:attr(data-tip);position:absolute;z-index:60;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);width:max-content;max-width:min(280px,80vw);padding:7px 10px;border-radius:8px;background:#17211f;color:#fff;font-size:12px;font-weight:450;line-height:1.4;letter-spacing:0;text-align:left;text-transform:none;white-space:normal;pointer-events:none}
 .bg-left{color:var(--mw-ink-2)}
 .mw-title-line{display:flex;align-items:center;gap:6px;min-width:0}
 .mw-title-line .mw-tip .mw-info{margin-left:0}
@@ -470,8 +441,8 @@ button.mw-tag:hover{text-decoration:underline}
  .tx-filters[data-open=true]{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%}
 }
 
-/* Design pass 2026-10-23 (UIP-02): the phone tab bar keeps the five money chapters; «Громадянство» sits in the header as an
-   icon, like «Виписки». Desktop keeps it as a chapter tab. */
+/* Design pass 2026-10-23 (UIP-02, confirmed 2026-11-28): the phone tab bar keeps the five money chapters while «Громадянство»
+   sits in the mobile header as an icon; desktop keeps «Громадянство» as a visible chapter tab. */
 .app-header .citizenship-page-link{display:none}
 @media(max-width:700px){
  .app-header .nav a[data-page=citizenship]{display:none}
@@ -481,3 +452,21 @@ button.mw-tag:hover{text-decoration:underline}
    slimmer icon buttons. */
 @media(max-width:430px){.app-header .period-trigger .period-icon{display:none}}
 @media(max-width:380px){.header-tools :is(.history-button,.privacy-button),.header-tools .account-page-link{width:30px}.app-header .period-trigger{padding:0 6px}}
+
+/* Chart series follow the --mw-* palette on every chart, dot and bar (option A, 2026-10-24). */
+.capital-line-ibkr{--capital-color:var(--mw-ibkr)}.capital-line-crypto{--capital-color:var(--mw-crypto)}
+.capital-line-banks,.capital-line-net-worth{--capital-color:var(--mw-cash)}
+.ov-dot.k-ibkr,rect.k-ibkr{background:var(--mw-ibkr);fill:var(--mw-ibkr)}
+.ov-parts span::before{background:var(--mw-cash)}
+.ov-parts .ov-group-ibkr span::before{background:var(--mw-ibkr)}
+
+/* UIP-08 (owner, 2026-11-17): one control language and quiet status marks. */
+.header-tools .account-page-link[data-stale=true]{position:relative}
+.header-tools .account-page-link[data-stale=true]::after{content:"";position:absolute;top:6px;left:22px;width:7px;height:7px;border-radius:50%;background:var(--mw-warn);box-shadow:0 0 0 2px var(--mw-surface)}
+.toast-undo{margin-left:12px;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.near-residual{margin:6px 0 12px;font-size:13px;color:var(--mw-warn)}
+.col-switch{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.col-switch-counts button b{margin-left:6px;font-weight:500;color:var(--mw-ink-3)}
+.col-switch-counts button.is-review{color:var(--mw-warn)}
+.cash-category>label{font-weight:550}
+.cash-category>input{margin-top:8px}

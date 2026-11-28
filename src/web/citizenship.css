@@ -2,14 +2,11 @@
 .citizenship{--cit-line:var(--mw-hair,#e4e8e6);--cit-hover:#f3f6f5;--cit-soft:var(--mw-surface-2,#f6f8f7);padding-bottom:32px;line-height:1.45;font-variant-numeric:tabular-nums}
 :where(.citizenship) :is(button,select,input){font:inherit;color:inherit}
 :where(.citizenship) button{background:none;border:0;padding:0;cursor:pointer}
-.citizenship details>summary{cursor:pointer;list-style:none}.citizenship details>summary::-webkit-details-marker{display:none}
 .cit-v{font-weight:550}.cit-n{color:var(--mw-ink-3,#63716e);font-size:12px;font-weight:400}.cit-q{color:var(--mw-ink-3,#63716e)}
 .cit-cond{color:var(--mw-ink-3,#63716e);font-size:10px;margin-left:1px}.cit-yr{color:var(--mw-warn,#8a5600);font-size:12px}.cit-unc{color:var(--mw-warn,#8a5600)}
 .cit-ok{color:var(--mw-brand,#0b7a5f)}.cit-warn{color:var(--mw-warn,#8a5600)}.cit-neg{color:var(--mw-neg,#b4381f)}
-.cit-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin:0 0 12px}
 .cit-page-top select{height:34px;border:1px solid var(--mw-hair-2,#d3d9d6);border-radius:8px;padding:0 10px;background:var(--mw-surface,#fff)}
 .cit-chk{display:flex;align-items:center;gap:6px;color:var(--mw-ink-2,#4a5855);font-size:13px;cursor:pointer}.cit-chk input,.cit-cty input{margin:0;accent-color:var(--mw-brand,#0b7a5f)}
-.cit-grow{flex:1}
 .cit-link{color:var(--mw-brand,#0b7a5f);font-weight:500}.cit-link:hover{text-decoration:underline;text-underline-offset:3px}
 .cit-card{background:var(--mw-surface,#fff);border:1px solid var(--cit-line);border-radius:var(--mw-r-card,12px);overflow:hidden}
 .cit-scroll{overflow-x:auto}
@@ -20,13 +17,7 @@
 /* The 20-column table keeps a wide page; narrower screens scale it to fit (owner, 2026-10-23: no horizontal scroller). */
 body[data-page=citizenship] .workspace:has(.cit-m){max-width:1920px}
 .cit-m{table-layout:fixed;min-width:1080px}
-.cit-m col{width:60px}.cit-m .cit-col-name{width:144px}.cit-m .cit-col-total{width:70px}
-.cit-m .cit-col-r-sea{width:76px}.cit-m .cit-col-r-city{width:70px}.cit-m .cit-col-r-invest{width:76px}
-.cit-m .cit-col-r-health{width:70px}.cit-m .cit-col-r-education{width:66px}
-.cit-m .cit-col-power{width:92px}
-.cit-m .cit-col-years{width:58px}.cit-m .cit-col-dual{width:80px}.cit-m .cit-col-lang{width:80px}
-.cit-m .cit-col-free{width:124px}.cit-m .cit-col-pit{width:86px}.cit-m .cit-col-self{width:160px}
-.cit-m .cit-col-etf,.cit-m .cit-col-crypto{width:116px}
+.cit-m col{width:60px}
 .cit-m th{padding:8px 6px;border-bottom:1px solid var(--cit-line);background:var(--mw-surface,#fff);white-space:normal;vertical-align:middle;line-height:1.3}
 .cit-m th button{color:inherit;font-weight:inherit;text-align:left}.cit-m th button:hover{color:var(--mw-ink,#111a18)}
 .cit-m th[aria-sort] button{color:var(--mw-ink,#111a18);font-weight:600}
@@ -116,7 +107,7 @@ body[data-page=citizenship] .workspace:has(.cit-m){max-width:1920px}
 .cit-fact{padding:10px 0;border-top:1px solid var(--cit-line);min-width:0}
 .cit-fact h4{margin:0 0 4px;font-size:13px;font-weight:600}.cit-fact p{margin:0;color:var(--mw-ink-2,#4a5855);overflow-wrap:anywhere}
 .cit-evidence,.cit-next{margin-top:4px;font-size:12px;color:var(--mw-ink-3,#63716e)}.cit-evidence ul{margin:6px 0 0;padding:0 0 0 16px}.cit-evidence li{margin:2px 0;overflow-wrap:anywhere}
-.cit-next>summary{color:var(--mw-ink-2,#4a5855);padding:4px 0}.cit-next>summary::before{content:"› "}.cit-next .cit-fact{border-top:0;padding:8px 0 0}
+.cit-evidence-head{margin:0}.cit-next-title{margin:8px 0 0;font-size:12px;font-weight:600;color:var(--mw-ink-2,#4a5855)}.cit-next .cit-fact{border-top:0;padding:8px 0 0}
 .cit-status-uncertain{color:var(--mw-warn,#8a5600)}.cit-status-future,.cit-status-proposal{color:var(--mw-brand,#0b7a5f)}
 /* Comparison */
 .cit-c{table-layout:fixed}.cit-c col.cit-lab{width:170px}
@@ -136,7 +127,6 @@ body[data-page=citizenship] .workspace:has(.cit-m){max-width:1920px}
 body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy,body[data-page=citizenship] #history{display:none!important}
 @media(max-width:1000px){.cit-ratings{grid-template-columns:repeat(3,minmax(0,1fr))}.cit-rating-total{grid-column:1/-1}}
 @media(max-width:700px){
- .app-header .nav{grid-template-columns:repeat(6,minmax(0,1fr))}
  .cit-m tr.cit-grp th:first-child,.cit-m td:first-child{width:118px}
  .cit-hero h2{font-size:24px}.cit-verdict{font-size:15px}
  .cit-ratings{grid-template-columns:repeat(2,minmax(0,1fr))}.cit-rating-total{grid-column:1/-1}
@@ -145,7 +135,6 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
  .cit-c2{min-width:490px}.cit-c3{min-width:680px}.cit-c4{min-width:870px}.cit-c col.cit-lab{width:110px}.cit-c th,.cit-c td{padding:10px}
 }
 .citizenship .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-@media(max-width:700px){.app-header .nav [data-page=citizenship] span{font-size:9px}}
 /* CIT-32–36: compact controls; long evidence stays behind explicit disclosure. */
 .cit-model{max-width:1120px}.cit-model>section>p{max-width:880px}
 .cit-model-bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px;margin:0 0 16px}
@@ -156,7 +145,7 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 .cit-model-bar input[type=number]{max-width:82px}
 .cit-model-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:20px}
 .cit-model-detail{margin:16px 0;border-top:1px solid var(--cit-line);padding:12px 0 0}
-.cit-model-detail>summary{font-weight:550}.cit-model-detail>summary::before{content:'›';display:inline-block;margin-right:8px}.cit-model-detail[open]>summary::before{transform:rotate(90deg)}
+.cit-model-title{margin:0 0 6px;font-size:inherit;font-weight:550}
 .cit-model-detail p{max-width:880px}.cit-model-detail a{overflow-wrap:anywhere}
 .cit-model-table th,.cit-model-table td{padding:10px 14px;border-bottom:1px solid var(--cit-line);vertical-align:top}
 .cit-model-table th{font-weight:550}.cit-model-table tbody tr:last-child :is(th,td){border-bottom:0}
@@ -167,7 +156,7 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 .cit-budget-results dd,.cit-coverage-scale dd{font-size:19px;margin:3px 0 0;overflow-wrap:anywhere}
 .cit-pop .cit-budget-results{grid-template-columns:repeat(2,minmax(0,1fr))}.cit-pop .cit-budget-results dd{font-size:16px}
 .cit-scale h4{margin:16px 0 8px}.cit-scale dl{display:grid;grid-template-columns:28px 1fr;gap:8px 12px;margin:10px 0}.cit-scale dt{font-weight:650}.cit-scale dd{margin:0}
-.citizenship :is(input,select,button,summary):focus-visible{outline:2px solid var(--mw-brand,#0b7a5f);outline-offset:3px}
+.citizenship :is(input,select,button):focus-visible{outline:2px solid var(--mw-brand,#0b7a5f);outline-offset:3px}
 .citizenship button:disabled{opacity:.45;cursor:default}
 @media(max-width:700px){.cit-model-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cit-model-bar{gap:12px}.cit-model-bar .cit-model-label{flex-direction:column;align-items:flex-start}.cit-model-bar .cit-model-label select{max-width:210px}.cit-budget-results,.cit-coverage-scale{grid-template-columns:repeat(2,minmax(0,1fr))}.cit-model-table th,.cit-model-table td{padding:10px}.cit-model-table:not(.cit-stability){min-width:450px}}
 
@@ -262,24 +251,17 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 .cit-w95{width:95%}
 .cit-w100{width:100%}
 /* ===== One toolbar, inline filters, pages instead of tabs (owner, 2026-10-22). ===== */
-.cit-tool{display:inline-flex;align-items:center;height:34px;box-sizing:border-box;padding:0 12px;border:1px solid var(--mw-hair-2,#d3d9d6);border-radius:8px;background:var(--mw-surface,#fff);color:var(--mw-ink-2,#4a5855);font-size:13px;white-space:nowrap}
-.cit-tool:hover{border-color:#b9c3bf;color:var(--mw-ink,#111a18)}
-.cit-bar{gap:10px}.cit-bar .cit-grow+.cit-tool{margin-right:2px}
 .cit-nm{display:flex;align-items:center;white-space:nowrap}
 .cit-m .cit-cty .cit-info{display:inline-flex;width:auto;min-width:0;min-height:0;padding:0 0 0 5px}
 .cit-page .cit-hero{margin:0 0 18px}
 .cit-page .cit-page-top .cit-chk{margin-left:auto}
 .cit-model>.cit-model-bar{padding:12px 0 0}
 .cit-model>.cit-sec:first-of-type{margin-top:18px}
-@media(max-width:700px){
-}
 /* Narrower table (owner, 2026-10-23): columns at their content width, no stretching; toolbar and table centred as one block. */
 .cit-home{width:fit-content;max-width:100%;margin-inline:auto}
 .cit-home>.cit-card{width:fit-content;max-width:100%}
 .citizenship table.cit-m{width:1px}
-.cit-m .cit-col-name{width:140px}.cit-m .cit-col-total{width:62px}.cit-m:has(.cit-col-power) .cit-col-total{width:74px}.cit-m .cit-col-power{width:96px}
-.cit-m :is(.cit-col-r-career,.cit-col-r-family,.cit-col-r-education,.cit-col-r-city){width:54px}.cit-m .cit-col-r-safety{width:56px}.cit-m .cit-col-r-passport{width:57px}
-.cit-m .cit-col-r-health{width:69px}.cit-m .cit-col-r-invest{width:66px}.cit-m .cit-col-r-sea{width:60px}
+.cit-m .cit-col-name{width:140px}.cit-m .cit-col-total{width:62px}.cit-m:has(.cit-col-power) .cit-col-total{width:74px}
 .cit-m thead th.cit-rh{padding-inline:3px}
 .cit-m .cit-col-years{width:50px}.cit-m .cit-col-dual{width:80px}.cit-m .cit-col-lang{width:74px}.cit-m .cit-col-free{width:128px}
 .cit-m .cit-col-pit{width:72px}.cit-m .cit-col-self{width:96px}.cit-m :is(.cit-col-etf,.cit-col-crypto){width:88px}
@@ -287,8 +269,13 @@ body[data-page=citizenship] #periods,body[data-page=citizenship] #amount-privacy
 .cit-m td:not(.cit-rc){padding-inline:6px}
 .cit-m td:first-child{padding-left:12px}
 
-/* CIT-40: new criteria retain the existing content-width table geometry. */
-.cit-m .cit-col-r-tax{width:66px}.cit-m .cit-col-r-culture{width:72px}
-.cit-m .cit-col-r-english{width:80px}.cit-m .cit-col-r-mobility{width:84px}
+/* CIT-53: the derived tax return is an outlined chip, distinct from the filled criterion blocks. */
+.cit-m .cit-col-taxRoi{width:72px}
+.cit-m td.cit-roic{text-align:center;padding-inline:4px}
+.cit-roi{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:26px;box-sizing:border-box;padding:0 6px;border:1px solid currentColor;border-radius:6px;background:var(--mw-surface,#fff);color:var(--cit-tone,var(--mw-ink-2,#4a5855));font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.cit-roi.cit-t4{color:var(--mw-brand-ink,#086a52)}.cit-roi.cit-t3{color:#24745d}
+.cit-score-trigger:hover .cit-roi{background:var(--cit-hover)}
+.cit-tax-roi{margin-top:12px}.cit-tax-roi p{margin:4px 0 0;color:var(--mw-ink-2,#4a5855)}.cit-tax-roi .cit-tax-v .cit-roi{height:30px;font-size:16px}
+
 /* CIT-49: every rating column the same width, so blocks and the gaps between them are equal. */
 .cit-m :is([class*=cit-col-r-],.cit-col-power){width:72px}

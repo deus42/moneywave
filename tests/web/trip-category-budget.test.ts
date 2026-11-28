@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 const source=readFileSync('src/web/app.js','utf8');
 const declaration=(name:string)=>source.split('\n').find(line=>line.startsWith(`const ${name} =`))!;
@@ -12,7 +13,7 @@ function render(plan:number|null,selected=trips,categoryBudget=true){
  const context={view:{categories:plan===null?[]:[{category,plan}]},totals:(c:{net:number})=>({net:c.net}),selected,category,collectionKind:'all',
   budgetPeriodRange:()=>({from:'2090-01-01',to:'2090-12-31'}),date:(value:string)=>value,dateRange:(from:string,to:string)=>`${from} – ${to}`,categoryName:(value:string)=>value,purchasesWord:()=>'покупки',
   budgetBar:({plan,actual}:{plan:number;actual:number})=>`<bar ${actual}/${plan}>`};
- return runInNewContext(['esc','euro'].map(declaration).join('\n')+'\n'+summary+`\ncollectionSummary(selected${categoryBudget?',category':''});`,context) as string;
+ return runInNewContext(formatDeclarations('esc')+'\n'+['euro'].map(declaration).join('\n')+'\n'+summary+`\ncollectionSummary(selected${categoryBudget?',category':''});`,context) as string;
 }
 
 describe('trip summary category budget',()=>{

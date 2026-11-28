@@ -1,9 +1,10 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,it,expect} from 'vitest';
+import {webScript} from './support/web-script';
 import * as echarts from 'echarts';
-const src=readFileSync('src/web/investment-analytics.js','utf8').replaceAll('export function','function');
-const api=runInNewContext(src+'\n({cashChartOption,cashAnalysisHtml,cashChartPoints,withCashAlternatives,cashAnnouncement})',{}) as Record<string,(...args:unknown[])=>Record<string,unknown>>;
+const src=webScript('investment-analytics.js');
+const api=runInNewContext(src+'\n({cashChartOption,cashAnalysisHtml,cashChartPoints,withCashAlternatives,cashAnnouncement,scaleSteps})',{}) as Record<string,(...args:unknown[])=>Record<string,unknown>>;
 const money=(v:string)=>`€${Number(v)/100}`,date=(s:string)=>s.slice(0,10),options={money,date},goals=[{title:'SYNTHETIC reserve',targetMinor:30000,targetMonth:'2091-03'}];
 const cash=[{asOf:'2090-01-31',bankMinor:'10000',bankValuedCount:1},{asOf:'2090-02-28',bankMinor:'12000',bankValuedCount:1}];
 describe('cash chart',()=>{
@@ -11,6 +12,11 @@ describe('cash chart',()=>{
   for(const width of [900,350])for(const masked of [false,true])for(const option of [api.cashChartOption(cash,goals,{...options,masked})]){
    const chart=echarts.init(null,undefined,{renderer:'svg',ssr:true,width,height:380});try{chart.setOption(option);expect(chart.renderToSVGString()).toContain('<svg');}finally{chart.dispose();}
   }
+ });
+ it('spaces the scale evenly from zero to a nice step just above the goal or the highest line (owner, 2026-10-24: «акуратно»)',()=>{
+  expect([120,300,310,701,999].map(top=>api.scaleSteps(top))).toEqual([{step:50,max:150},{step:100,max:400},{step:100,max:400},{step:200,max:800},{step:500,max:1500}]);
+  const y=(api.cashChartOption(cash,goals,options) as unknown as {yAxis:{min:number;max:number;interval:number}}).yAxis;
+  expect(y).toMatchObject({min:0,interval:100,max:400});expect(Number.isInteger(y.max/y.interval)).toBe(true);
  });
  it('retains exact balances and target labels without adding the goal as wealth',()=>{
   const o=api.cashChartOption(cash,goals,options) as {xAxis:{max:number};series:Array<{id:string;data:unknown[];markLine:{data:Array<{yAxis?:number;xAxis?:number;label:{formatter:()=>string}}>}}>};
@@ -54,19 +60,25 @@ describe('one cash chart: inflation, the same euros in the S&P 500 and the proje
   expect(api.cashAnnouncement(points[1],options)).toBe('2090-02-28; кеш €120; S&P 500 €131; після інфляції €118');
   expect(api.withCashAlternatives(cash,null)).toBe(cash);
  });
- it('follows the shared chart design: muted axes, dashed hairline grid, compact amounts, white tooltip, palette and an end dot (UIP-02)',()=>{
+ it('follows the soft chart design: a quiet scale, a floating tooltip, the series palette and an end dot (option A, 2026-10-24)',()=>{
   type Axis={axisTick:{show:boolean};axisLabel:{color:string;fontSize:number;formatter?:(v:number)=>string};splitLine:{lineStyle:{color:string;type:number[]}}};
   const o=api.cashChartOption(points,goal,{...options,projection}) as unknown as {animation:boolean;xAxis:Axis;yAxis:Axis;tooltip:{extraCssText:string;borderColor:string};series:Array<{id:string;lineStyle:{color:string;type?:unknown};areaStyle?:{color:{colorStops:Array<{color:string}>}};markPoint?:{data:Array<{coord:number[]}>};markLine?:{data:Array<{label:{formatter:()=>string}}>}}>};
-  expect(o.animation).toBe(false);expect(o.tooltip.borderColor).toBe('#d3d9d6');expect(o.tooltip.extraCssText).toContain('border-radius:8px');
-  for(const axis of [o.xAxis,o.yAxis]){expect(axis.axisTick.show).toBe(false);expect(axis.axisLabel.color).toBe('#7d8e8f');}
-  expect(o.yAxis.splitLine.lineStyle).toEqual({color:'#e3ebe6',type:[3,5]});
-  expect([12500,850,0].map(v=>o.yAxis.axisLabel.formatter!(v))).toEqual(['€12,5k','€850','€0']);
-  expect((api.cashChartOption(points,goal,{...options,masked:true}) as unknown as typeof o).yAxis.axisLabel.formatter!(12500)).toBe('****');
+  expect(o.animation).toBe(false);expect(o.tooltip.extraCssText).toContain('border-radius:12px');expect(o.tooltip.extraCssText).toContain('box-shadow');
+  for(const axis of [o.xAxis,o.yAxis])expect(axis.axisTick.show).toBe(false);
+  expect(o.xAxis.axisLabel.color).toBe('#7d8e8f');expect(o.yAxis).toMatchObject({position:'right',splitNumber:3,axisLine:{show:false},axisTick:{show:false},axisLabel:{color:'#9aa6a4',fontSize:11},splitLine:{lineStyle:{color:'#eef2f0'}}});
+  expect(o.yAxis.axisLabel.formatter!(150000)).toBe('€150k');expect((api.cashChartOption(points,goal,{...options,masked:true}) as unknown as {yAxis:Axis}).yAxis.axisLabel.formatter!(150000)).toBe('****');
   const by=(id:string)=>o.series.find(s=>s.id===id)!;
-  expect([by('cash').lineStyle.color,by('real').lineStyle.color,by('spx').lineStyle.color]).toEqual(['#0b7a5f','#b4381f','#8d9a97']);
-  expect(by('cash').areaStyle!.color.colorStops.map(c=>c.color)).toEqual(['rgba(11,122,95,.14)','rgba(11,122,95,0)']);
+  expect([by('cash').lineStyle.color,by('real').lineStyle.color,by('spx').lineStyle.color]).toEqual(['#10b981','#b4381f','#8d9a97']);
+  expect(by('cash').areaStyle!.color.colorStops.map(c=>c.color)).toEqual(['rgba(16,185,129,.25)','rgba(16,185,129,0)']);
   expect(by('cash').markPoint!.data).toEqual([{coord:[Date.parse('2090-02-28'),120]}]);
   expect(by('cash').markLine!.data[0]!.label.formatter()).not.toMatch(/\p{Extended_Pictographic}/u);
+  // Prettier charts (owner, 2026-10-23): quiet solid comparison lines, a dashed forecast over a faintly tinted future,
+  // the goal named at the start of its line and the deadline right-aligned above its line.
+  for(const id of ['spx','real'])expect(by(id).lineStyle.type).toBeUndefined();
+  const forecast=o.series.find(s=>s.id==='projection') as unknown as {lineStyle:{type:number[]};markArea:{data:Array<Array<{xAxis:number}>>}};
+  expect(forecast.lineStyle.type).toEqual([6,5]);expect(forecast.markArea.data[0]![0]!.xAxis).toBe(Date.parse('2090-02-28'));
+  const marks=(by('cash') as unknown as {markLine:{data:Array<{label:{position:string;align?:string}}>}}).markLine.data;
+  expect(marks[0]!.label.position).toBe('insideStartTop');expect(marks.at(-1)!.label).toMatchObject({position:'end',align:'right'});
  });
  it('states three short figures: inflation, the S&P 500 difference and the monthly saving or the planned result',()=>{
   const lossPoints=[{date:'2090-01-31',lossMinor:'0'},{date:'2090-02-28',lossMinor:'200'}];
@@ -79,5 +91,24 @@ describe('one cash chart: inflation, the same euros in the S&P 500 and the proje
   const done={...projection,goals:[{...projection.goals[0]!,requiredMonthlyMinor:'0'}]};expect(api.cashAnalysisHtml({journal:{goals:goal},comparisons:{cash:{points:lossPoints,through:'2090-02-28',alternatives,projection:done}}},{bankNetMinor:'1'},options)).toContain('<span>Ціль</span><strong>досягнута</strong>');expect(html.match(/data-investment-analysis=/gu)).toHaveLength(1);
   expect(api.cashAnalysisHtml({cashPending:true,comparisons:{cash:null}},{bankNetMinor:'1'},options)).toContain('Завантаження');
   const failed=api.cashAnalysisHtml({cashError:true,comparisons:{cash:null}},{bankNetMinor:'1'},options);expect(failed).toContain('data-action="retryInvestmentCash"');expect(failed).not.toContain('бракує довідника');
+ });
+});
+
+describe('investment dashboard mount (UIP-09)',()=>{
+ it('fills only the capital period change, draws no sparklines and scrolls a component header to its card',()=>{
+  const inits:unknown[]=[],handlers:Array<()=>void>=[],scrolled:unknown[]=[];
+  const change={dataset:{investChange:'knownMinor'},hidden:true,innerHTML:'',title:''};
+  const jump={dataset:{investJump:'invest-broker-title'},addEventListener:(_type:string,handler:()=>void)=>{handlers.push(handler);}};
+  const root={querySelectorAll:(selector:string)=>selector==='[data-invest-change]'?[change]:selector==='[data-invest-jump]'?[jump]:[],querySelector:()=>null};
+  const Observer=class{observe(){}disconnect(){}};
+  const context={window:{echarts:{init:(...args:unknown[])=>{inits.push(args);return {};}},ResizeObserver:Observer,MutationObserver:Observer,matchMedia:()=>({matches:false})},
+   document:{body:{classList:{contains:()=>false}},getElementById:(id:string)=>id==='invest-broker-title'?{closest:()=>({scrollIntoView:(options:unknown)=>{scrolled.push(options);}})}:null}};
+  const mount=runInNewContext(src+'\nmountInvestmentAnalytics',context) as (...args:unknown[])=>void;
+  const history=[{asOf:'2090-01-31',valuedCount:1,knownMinor:'10000'},{asOf:'2090-02-28',valuedCount:1,knownMinor:'12500'}];
+  mount(root,{broker:null,comparisons:null},history,{range:{from:'2090-01-01',to:'2090-02-28'},money,date});
+  expect(change.hidden).toBe(false);expect(change.innerHTML).toContain('+€25');expect(change.innerHTML).toContain('з 2090-01-31');
+  expect(inits).toHaveLength(0);
+  expect(handlers).toHaveLength(1);handlers[0]!();expect(scrolled).toEqual([{behavior:'smooth',block:'start'}]);
+  expect(src).not.toMatch(/invest-spark|investSpark|hexAlpha/u);
  });
 });

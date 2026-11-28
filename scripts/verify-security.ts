@@ -74,7 +74,8 @@ const checks: Check[] = [
     code: "NO_DIRECT_OPENAI_FETCH",
     run: async () => {
       const files = (await gitOutput(["ls-files", "--cached", "--others", "--exclude-standard", "src"])).split("\n").filter(Boolean);
-      const contents = await Promise.all(files.filter((path) => /\.[cm]?[jt]sx?$/.test(path)).map((path) => readFile(path, "utf8")));
+      // A tracked file deleted in the working tree (deletion not yet staged) has no content to scan.
+      const contents = await Promise.all(files.filter((path) => /\.[cm]?[jt]sx?$/.test(path)).map((path) => readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => error.code === "ENOENT" ? "" : Promise.reject(error))));
       return contents.every((content) => !content.includes("api.openai.com") && !content.includes("dangerouslySetInnerHTML") && !/\beval\s*\(/.test(content));
     },
   },

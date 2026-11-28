@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 const source=readFileSync('src/web/app.js','utf8');
 const monogram=runInNewContext(readFileSync('src/web/identity.js','utf8').replaceAll('export function','function').replaceAll('export const','const')+';monogram',{}) as (name:string,options?:{cash?:boolean})=>string;
@@ -15,7 +16,7 @@ function render(){
   crypto:[{chain:'near',eurMinor:'2000000',market:{capturedAt:'2090-09-19T08:00:00Z'},observedAt:'2090-09-18T08:00:00Z'},{chain:'ethereum',eurMinor:'100000',historical:{quantityBasis:'unknown'},observedAt:'2090-09-18T08:00:00Z'}],
   cryptoMinor:'2100000',
  };
- const summary=runInNewContext(['esc','euro','shortMonths','date','providerNames','prettyProvider','cryptoValued','byValue'].map(line).join('\n')+'\n'+holdings+'\ncapitalHoldings(capital)',{capital,monogram}) as Summary;
+ const summary=runInNewContext(formatDeclarations('esc','shortMonths','providerNames','prettyProvider')+'\n'+['euro','date','cryptoValued','byValue'].map(line).join('\n')+'\n'+holdings+'\ncapitalHoldings(capital)',{capital,monogram}) as Summary;
  // Intl groups thousands with a no-break space; compare with plain spaces.
  return Object.fromEntries(Object.entries(summary).map(([key,value])=>[key,value.replace(/[\u00a0\u202f]/gu,' ')])) as Summary;
 }
@@ -28,8 +29,8 @@ describe('overview history placeholder',()=>{
   expect(html.startsWith('<figure class="capital-card capital-card-overview">')).toBe(true);expect(html).not.toContain('<section');
   expect(html.match(/class="capital-chart capital-skeleton" aria-hidden="true"/gu)).toHaveLength(1);
   expect(html.match(/role="status"/gu)).toHaveLength(1);expect(html).toContain('Завантаження історії');
-  // The block's head keeps the view switch while the history loads; the block is busy.
-  expect(source).toContain("${history||loading?capitalModeSwitch():''}");expect(source).toContain("${loading?' aria-busy=\"true\"':''}");
+  // One stacked chart without a view switch (owner, 2026-10-24); the block is busy while the history loads.
+  expect(source).not.toContain('capitalModeSwitch');expect(source).toContain("${loading?' aria-busy=\"true\"':''}");
  });
  it('offers a retry after a failed load and renders nothing once the history is ready',()=>{
   const html=placeholder('failed');
@@ -52,9 +53,9 @@ describe('overview holdings',()=>{
  });
  it('summarises cash, IBKR and crypto above the allocation bar with their detail links; prices refresh from the header (owner, 2026-10-08)',()=>{
   const {groups}=render();
-  expect(groups).toContain('<button data-action="accounts" class="ov-group-cash"><span>Гроші</span><strong data-account-total>€17 700</strong></button>');
-  expect(groups).toContain('<button class="ov-group-ibkr" data-provider="Interactive Brokers"><span>IBKR</span><strong>€75</strong></button>');
-  expect(groups).toContain('<div class="ov-crypto-group"><button data-action="crypto"><span>Крипто</span><strong>€21 000</strong></button></div>');expect(groups).not.toContain('crypto-refresh');
+  expect(groups).toContain('<button type="button" data-action="accounts" class="ov-group-cash"><span>Гроші</span><strong data-account-total>€17 700</strong></button>');
+  expect(groups).toContain('<button type="button" class="ov-group-ibkr" data-provider="Interactive Brokers"><span>IBKR</span><strong>€75</strong></button>');
+  expect(groups).toContain('<div class="ov-crypto-group"><button type="button" data-action="crypto"><span>Крипто</span><strong>€21 000</strong></button></div>');expect(groups).not.toContain('crypto-refresh');
  });
  it('stacks the crypto link like the others, with no refresh button beside it (owner, 2026-10-08)',()=>{
   const css=readFileSync('src/web/style.css','utf8');

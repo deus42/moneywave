@@ -1,13 +1,11 @@
+import {esc,monthAbbr,fullMonths} from './format.js';
 /* Cash balance history (CSH-05) drawn by Apache ECharts (vendor script served locally as window.echarts):
    one currency's month-end balances, and below them each month's flow — recorded movements, recorded spending and
    the neutral remainder «без запису» (CSH-04). Presentation only: amounts stay exact minor-unit strings from the server. */
 const font='-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
 const ink='#193d40',muted='#56696a',axisMuted='#7d8e8f',gridColor='#e3ebe6',axisColor='#dce5df',green='#087d68';
-const monthAbbr=['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'];
-const monthNames=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
 const signs={EUR:'€',USD:'$',UAH:'₴'};
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fullMonth=period=>`${monthNames[Number(period.slice(5))-1]} ${period.slice(0,4)}`;
+const fullMonth=period=>`${fullMonths[Number(period.slice(5))-1]} ${period.slice(0,4)}`;
 
 /** Native cash amount with the currency sign after the number: exact cents, or whole units with `digits:0`. */
 export function cashAmount(minor,currency,{digits=2,signed=false}={}){

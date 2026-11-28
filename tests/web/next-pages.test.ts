@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 // UIN-07 (owner, 2026-09-30): the purchase page in the trip page's grammar, reports in words. Synthetic values only.
 const source=readFileSync('src/web/app.js','utf8');
@@ -12,7 +13,7 @@ const purchase=(extra:Record<string,unknown>={})=>({id:'synthetic-buy',kind:'pur
  purchaseDetails:{category:'Техніка',items:[{id:'i1',name:'SYNTHETIC ноутбук',category:'Техніка',classification:'source',sourceTitle:'SYNTHETIC ноутбук 14',quantity:1,displayedUnitPrice:185000}],sources:[{kind:'workbook',label:'SYNTHETIC таблиця',reference:'syn-ref',amounts:[{label:'Total',eur:189900}]}]},...extra});
 function render(c:Record<string,unknown>,rows:Row[],status='matched',extra:Record<string,unknown>={}){
  const net=rows.reduce((n,r)=>n+r.eur,0),paid=rows.filter(r=>r.eur>0).reduce((n,r)=>n+r.eur,0);
- const code=['esc','euro','shortMonths','date','dateRange','fullMonths','paymentDate','providerNames','prettyProvider','tripDates','shareBar','pencilIcon'].map(declaration).join('\n')+'\n'
+ const code=formatDeclarations('esc','shortMonths','fullMonths','providerNames','prettyProvider')+'\n'+['euro','date','dateRange','paymentDate','tripDates','shareBar','pencilIcon','linkIcon'].map(declaration).join('\n')+'\n'
   +slice('function purchaseLinkInfo(','function operationPurchaseLinks(')+slice('function purchaseReference(','function purchaseItemsEdit(')+slice('/** Two cards of a trip or event','function collections(kind) {')+'\npurchasePage(c)';
  return plain(runInNewContext(code,{c,Intl,workspace:{purchaseLinkAudit:{links:{[String(c.id)]:{status,reason:status==='unmatched'?'no_transaction':null,transactionCount:rows.length,amountVerified:true}}}},
   totals:()=>({net,paid,recovered:paid-net,count:rows.length,rows,types:[]}),purchaseRowMoney:(r:Row)=>'€'+(r.eur/100).toFixed(2).replace('.',','),purchaseMoney:(t:Record<string,number>,k:string)=>'€'+(t[k]/100).toFixed(2),nativeAmount:()=>'',
@@ -22,7 +23,9 @@ describe('purchase page (UIN-07)',()=>{
  it('is a page of the Покупки tab with its actions, spending card, items card and budget card',()=>{
   const html=render(purchase(),[{id:'p1',date:'2090-03-05',eur:189900,description:'SYNTHETIC оплата',provider:'wise'}]);
   expect(html).toContain('<h1>SYNTHETIC ноутбук</h1><nav class="budget-tabs"></nav><div class="trip-actions">');
-  expect(html).toContain('data-trip-settings="synthetic-buy" aria-label="Редагувати"');expect(html).toMatch(/class="button budget-add" data-payment="synthetic-buy">\+<span class="budget-add-label"> Оплата<\/span>/u);
+  expect(html).toContain('data-trip-settings="synthetic-buy" aria-label="Редагувати"');
+  // UIP-08: bank payments link from the purchase page as from a trip, between «Редагувати» and «+ Оплата».
+  expect(html).toMatch(/aria-label="Редагувати">[\s\S]*?<button type="button" class="chip trip-edit" data-link-payments="synthetic-buy" aria-label="Прив’язати оплату"><svg[\s\S]*?<span>Прив’язати оплату<\/span><\/button><button type="button" class="button budget-add" data-payment="synthetic-buy">/u);expect(html).toMatch(/class="button budget-add" data-payment="synthetic-buy">\+<span class="budget-add-label"> Оплата<\/span>/u);
   expect(html).toContain('<h2 id="purchase-title">SYNTHETIC ноутбук</h2><span>5 бер 2090 · Техніка</span>');
   expect(html).toContain('<strong data-private><span class="ov-currency">€</span>1 899</strong>');
   expect(html).toContain('<button type="button" class="trip-pay" data-row="p1"><i class="ov-dot k-b0" aria-hidden="true"></i><span class="trip-pay-name">SYNTHETIC оплата<small>5 бер 2090 · Wise</small></span><strong class="">€1899,00</strong></button>');
@@ -55,19 +58,19 @@ describe('purchase page (UIN-07)',()=>{
 describe('reports in words (UIN-07)',()=>{
  function monthly(months:Record<string,unknown>[]){
   const html:string[]=[];
-  runInNewContext(['esc','euro','fullMonths','paymentDate','shortMonths','date','dateRange','infoIcon','infoTip'].map(declaration).join('\n')+'\n'+slice('function showMonthly(','function showCosts(')+'\nshowMonthly()',{Intl,view:{months},monthSpending:()=>100,open:(_t:string,body:string)=>html.push(body)});
+  runInNewContext(formatDeclarations('esc','fullMonths','shortMonths','infoIcon','infoTip')+'\n'+['euro','paymentDate','date','dateRange'].map(declaration).join('\n')+'\n'+slice('function showMonthly(','function showCosts(')+'\nshowMonthly()',{Intl,view:{months},monthSpending:()=>100,open:(_t:string,body:string)=>html.push(body)});
   return plain(html[0]);
  }
  it('names months in words and prints a note shared by every month once, in its column heading',()=>{
   const all=monthly([{month:'2090-01',income:520000,tax:1,bank:1,fx:null},{month:'2090-02',income:520000,tax:1,bank:1,fx:null}]);
   expect(all).toContain('<td>Січень 2090</td>');expect(all).toContain('<td>Лютий 2090</td>');expect(all).not.toContain('<td>2090-01</td>');
   // UIP-01: a note shared by every month moves into the heading's tooltip; a single month keeps its own short note.
-  expect(all.match(/Курсову різницю ще не оцінено/gu)?.length).toBeGreaterThan(0);expect(all).toContain('<th>Податки й комісії<span class="mw-tip"');expect(all).not.toContain('курсова різниця не оцінена');expect(all).toContain('<th>Не витрачено</th>');
+  expect(all.match(/Курсову різницю ще не оцінено/gu)?.length).toBeGreaterThan(0);expect(all).toContain('<th>Податки й комісії<button type="button" class="mw-tip"');expect(all).not.toContain('курсова різниця не оцінена');expect(all).toContain('<th>Не витрачено</th>');
   const mixed=monthly([{month:'2090-01',income:1,tax:1,bank:1,fx:null},{month:'2090-02',income:1,tax:1,bank:1,fx:5}]);
   expect(mixed.match(/курсова різниця не оцінена/gu)).toHaveLength(1);expect(mixed).toContain('<th>Податки й комісії</th>');
  });
  it('shows edit reasons in words, with the internal code only as a title',()=>{
-  const block=slice('async function showHistory(','function tripPrintReport(');
+  const block=slice('async function showHistory(','function paymentList(');
   expect(block).toContain("wave_history_projection:'Оновлення історії хвиль'");
   expect(block).toContain("<span title=\"${esc(r.action)}\">${esc(labels[r.action]??'Службове оновлення даних')}");
   expect(source).toContain("events:'До поїздок'");expect(source).not.toContain("'До подій'");

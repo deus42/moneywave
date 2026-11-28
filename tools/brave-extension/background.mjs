@@ -1,5 +1,5 @@
 import {capability} from './local-config.mjs';
-import {ersteStep,armExportCapture,hasCapturedExport,collectExport,cancelExportCapture} from './export-flow.mjs';
+import {ersteStep,ersteBalance,armExportCapture,hasCapturedExport,collectExport,cancelExportCapture} from './export-flow.mjs';
 import {privatStep,privatMailStep,privatProbe,readPrivatMail,personalMailOrigins} from './privat-flow.mjs';
 import {wiseStep} from './wise-flow.mjs';
 import {revolutStep,armRevolutCapture} from './revolut-flow.mjs';
@@ -106,6 +106,11 @@ async function run(job){
     if(!armed?.result)throw new Error('CAPTURE_BUSY');
    }
    if(!active.has(job.id))return;
+   // CAP-08: the balance George displays, sent once; the host stores it only after the verified import.
+   if(job.provider==='erste'&&stage==='account'&&!job.balanceSent){
+    const [read]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'ISOLATED',func:ersteBalance}).catch(()=>[]);
+    if(typeof read?.result==='string'){job.balanceSent=true;await call('/balance',job,{amount:read.result}).catch(()=>{});}
+   }
    const [step]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:job.provider==='revolut'?'MAIN':'ISOLATED',func:stepper,args:[job,stage]});
    const result=step?.result;if(result?.state==='layout'&&stage==='account'&&loading++<20){await pause();continue;}if(!result||result.state==='layout'){await call('/done',job,'layout');return;}
    await call('/state',job,result.state);

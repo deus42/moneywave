@@ -1,11 +1,12 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {webScript} from './support/web-script';
 
 // Design pass of 2026-10-23 (owner: «роби в цьому порядку»). Each case names the review item it settles.
 const app=readFileSync('src/web/app.js','utf8'),theme=readFileSync('src/web/theme.css','utf8'),style=readFileSync('src/web/style.css','utf8');
 const formatters=['euro','shortMonths','date'].map(name=>app.split('\n').find(line=>line.startsWith(`const ${name}=`)||line.startsWith(`const ${name} =`))).join('\n');
-const chartModule=readFileSync('src/web/capital-chart.js','utf8').replaceAll('export function','function').replaceAll('export const','const');
+const chartModule=webScript('capital-chart.js');
 type Option={series:Array<{id:string;name:string;data:Array<Array<number|null>>;tooltip?:{show:boolean};lineStyle:{type?:number[]}}>;tooltip:{formatter:(params:object[])=>string}};
 const chart=runInNewContext(formatters+'\n'+chartModule+'\n({capitalGaps,capitalChartOption,euro,date})',{}) as {capitalGaps:(times:number[])=>Set<number>;capitalChartOption:(o:object)=>Option;euro:(v:unknown)=>string;date:(v:string)=>string};
 const day=(d:string)=>Date.parse(`${d}T00:00:00Z`);
@@ -30,27 +31,31 @@ describe('design pass 2026-10-23',()=>{
   // After daily points, sparse refresh days keep every missing stretch dashed; month-end history resuming stays solid.
   expect([...chart.capitalGaps(['2090-09-28','2090-09-29','2090-09-30','2090-10-12','2090-10-19','2090-10-20','2090-10-21','2090-10-23'].map(day))]).toEqual([3,4]);
   expect(chart.capitalGaps(['2090-06-14','2090-06-15','2090-06-30','2090-07-31','2090-08-31'].map(day)).size).toBe(0);
-  const o=chart.capitalChartOption({points:daily,kind:'components',money:chart.euro,date:chart.date,hidden:new Set()});
-  const crypto=o.series.find(s=>s.id==='cryptoMinor')!,join=o.series.find(s=>s.id==='cryptoMinor-gap')!;
-  expect(crypto.data[10]).toEqual([(day('2090-09-30')+day('2090-10-23'))/2,null,-1]);expect(crypto.data[11]).toEqual([day('2090-10-23'),300,10]);
-  expect(join).toMatchObject({name:crypto.name,tooltip:{show:false},lineStyle:{type:[4,4]}});
-  expect(join.data).toEqual([[day('2090-09-30'),300],[day('2090-10-23'),300],[day('2090-10-23')+1,null]]);
+  // The single Капітал line keeps the break; the stacked bands (2026-10-24) run straight across missing days.
+  const o=chart.capitalChartOption({points:daily,kind:'net-worth',money:chart.euro,date:chart.date});
+  const line=o.series.find(s=>s.id==='knownMinor')!,join=o.series.find(s=>s.id==='knownMinor-gap')!;
+  expect(line.data[10]).toEqual([(day('2090-09-30')+day('2090-10-23'))/2,null,-1]);expect(line.data[11]).toEqual([day('2090-10-23'),460,10]);
+  expect(join).toMatchObject({name:line.name,tooltip:{show:false},lineStyle:{type:[4,4]}});
+  expect(join.data).toEqual([[day('2090-09-30'),459],[day('2090-10-23'),460],[day('2090-10-23')+1,null]]);
   // The tooltip reads the point's own index, not the shifted data index; the break shows nothing.
-  expect(o.tooltip.formatter([{seriesId:'cryptoMinor',dataIndex:11,value:[day('2090-10-23'),300,10]}])).toContain('23 жов 2090');
-  expect(o.tooltip.formatter([{seriesId:'cryptoMinor',dataIndex:10,value:[0,null,-1]}])).toBe('');
-  // Without gaps the data keeps its plain form.
-  expect(chart.capitalChartOption({points:daily.slice(0,10),kind:'components',money:chart.euro,date:chart.date,hidden:new Set()}).series.some(s=>s.id.endsWith('-gap'))).toBe(false);
+  expect(o.tooltip.formatter([{seriesId:'knownMinor',dataIndex:11,value:[day('2090-10-23'),460,10]}])).toContain('23 жов 2090');
+  expect(o.tooltip.formatter([{seriesId:'knownMinor',dataIndex:10,value:[0,null,-1]}])).toBe('');
+  // Without gaps the data keeps its plain form; the bands never break.
+  expect(chart.capitalChartOption({points:daily.slice(0,10),kind:'net-worth',money:chart.euro,date:chart.date}).series.some(s=>s.id.endsWith('-gap'))).toBe(false);
+  expect(chart.capitalChartOption({points:daily,kind:'components',money:chart.euro,date:chart.date,hidden:new Set()}).series.some(s=>s.id.endsWith('-gap'))).toBe(false);
  });
  it('lets cards side by side keep their own height (item 7)',()=>{
   const invest=readFileSync('src/web/investments.css','utf8');
-  expect(theme).toContain('.ov-dashboard.mw-overview{grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:none;gap:16px;align-items:start}');
+  // UIP-09 (2026-11-28) supersedes item 7 for the overview only: Капітал and Дохід share one row at equal height and Рахунки spans the next.
+  expect(theme).toContain('.ov-dashboard.mw-overview{grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr);grid-template-rows:none;gap:16px;align-items:stretch}');
+  expect(theme).toContain('.mw-overview>.mw-accounts{grid-column:1/-1}');
   expect(style).toContain('.cash-dash{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px;align-items:start');
   expect(invest).toContain('.invest-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}');
  });
- it('makes the Investments pair equally tall with aligned figures, keys and charts; open NEAR details lengthen only NEAR (owner, 2026-10-23)',()=>{
+ it('makes the Investments pair equally tall with aligned figures, keys and charts; NEAR warnings lengthen only NEAR (owner, 2026-10-23; UIP-08)',()=>{
   const invest=readFileSync('src/web/investments.css','utf8'),analytics=readFileSync('src/web/investment-analytics.js','utf8');
   expect(invest).toContain('.invest-pair>section{display:grid;grid-row:span 5;grid-template-rows:subgrid;align-items:start}');
-  expect(invest).toContain('.invest-pair:has(.near-method[open])>.investment-cash{grid-row:span 4}');
+  expect(invest).not.toContain('near-method');
   // Both cards show their figures two per row, so the figure rows match.
   expect(invest).toContain('.invest-pair .near-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}');
   expect(invest).not.toContain('cash-metrics{grid-template-columns:repeat(3');
@@ -88,8 +93,15 @@ describe('design pass 2026-10-23',()=>{
   // The period label keeps its words from 360 px: no calendar mark on phones, slimmer icons and padding on the narrowest.
   expect(theme).toContain("@media(max-width:430px){.app-header .period-trigger .period-icon{display:none}}");
   expect(theme).toContain("@media(max-width:380px){.header-tools :is(.history-button,.privacy-button),.header-tools .account-page-link{width:30px}.app-header .period-trigger{padding:0 6px}}");
-  // account-updates.css loads after the theme and shows every .account-page-link, so the desktop hide needs the header scope.
+  // Desktop keeps «Громадянство» as a visible chapter tab; phones keep five money tabs in the bottom bar and the header globe icon.
   expect(theme).toContain(".app-header .citizenship-page-link{display:none}");expect(theme).toContain(" .app-header .nav a[data-page=citizenship]{display:none}");
+  expect(html.slice(html.indexOf('<nav class="nav"'),html.indexOf('</nav>'))).toContain('data-page="citizenship"');
+ });
+ it('draws prettier charts: plain legend toggles instead of pills and the investments history across the whole card (owner, 2026-10-23)',()=>{
+  const legend=style.slice(style.indexOf('.capital-legend-item{'),style.indexOf('.capital-legend-item[aria-pressed=false]'));
+  expect(legend).toContain('border:0');expect(legend).toContain('background:none');expect(legend).not.toContain('999px');
+  expect(style).not.toContain('.capital-legend-item[aria-pressed=true]{border-color');
+  expect(chartModule).toContain("investments:{left:8,right:54,top:24,bottom:30}");
  });
  it("scales a citizenship table wider than its card to fit instead of scrolling, down to 70 % (owner, 2026-10-23)",()=>{
   const source=readFileSync("src/web/citizenship.js","utf8"),fn=source.slice(source.indexOf("export function fitCitizenshipTables("),source.indexOf("let fitWatch=")).replace("export function","function");

@@ -96,9 +96,11 @@ describe('capital history cache (synthetic only)',()=>{
   await db.run("UPDATE cash_opening_balances SET balance_minor=12000 WHERE account_id='synthetic-cash'");
   await vi.waitFor(()=>expect(runs).toBe(2));
   // The period read before the change is recomputed too, so the next read is served from memory.
-  await vi.waitFor(()=>expect(capitals).toBeGreaterThan(read));
+  // The background warm makes three capital reads (today's history point, then the period's cutoff and today); a slow
+  // host can stretch each one, so wait for all three and then for quiet.
+  await vi.waitFor(()=>expect(capitals).toBeGreaterThanOrEqual(read+3),{timeout:10000});
   let last=-1;
-  while(last!==capitals){last=capitals;await new Promise(done=>setTimeout(done,100));}
+  while(last!==capitals){last=capitals;await new Promise(done=>setTimeout(done,300));}
   const warmed=capitals;
   expect((await period()).currentCapital.knownNetMinor).toBe('12000');expect(capitals).toBe(warmed);
   day='2090-03-13';await vi.waitFor(()=>expect(runs).toBe(3));

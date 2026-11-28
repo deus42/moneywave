@@ -1,11 +1,11 @@
-import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,it,expect} from 'vitest';
+import {webScript} from './support/web-script';
 import {syntheticFlow} from '../fixtures/synthetic/wave-flow';
 import {buildWaveLineage} from '@/server/workspace/wave-lineage';
 import {estimateCashLineage} from '@/server/workspace/wave-cash-estimates';
 import type {WavesView} from '@/server/workspace/waves';
-const source=readFileSync('src/web/wave-sankey.js','utf8').replaceAll('export function','function').replaceAll('export const','const');
+const source=webScript('wave-sankey.js');
 const invoke=(expression:string,data:WavesView,extra:Record<string,unknown>={})=>runInNewContext(source+'\n'+expression,{data,...extra});
 function fixture(){
  const d=syntheticFlow();Object.assign(d.accounts[2]!,{provider:'cash',type:'cash'});

@@ -26,9 +26,7 @@ Owner-approved on 2026-09-29 («роби») after the v2 mockup of 2026-09-28: p
 Owner clarification, 2026-09-30: finish record and transaction drill-downs; preserve the current Overview, Investments and the Budget summary/table, including all difference/comparison columns. Panel styling is scoped to record views; these chapter renderers and investment assets are not redesigned.
 
 - **Beside the page:** operations (with their split view), cash expenses, collection payments, category names, budget settings and budget periods open in one record panel. The chapter page stays visible with its filters, list and scroll position:
-  - at 1180 px and wider, the page narrows beside the panel; Operations instead keeps a fixed list column with the panel in its right column ([UIN-06](ui-next.md#uin-06--operations));
-  - from 701 to 1179 px, the panel covers the page's right side;
-  - on phones it is a bottom sheet over the dimmed page, which becomes inert (UIN-06).
+  - superseded on 2026-11-28 by [UIP-08](ui-pro.md#uip-08--no-side-panels-sheets-or-accordions-one-control-language) (owner rule 2026-11-17): the panel is a centered modal on every width over the dimmed, inert page, which keeps its layout; there is no side column, right-side cover or bottom sheet. History, focus, stepping and discard rules below are unchanged.
   Trip and purchase pages, reports (accounts, crypto, months, costs, savings, history, budget years, printing) and records opened from those full pages keep the full-page view in this step.
 - **Header:** × closes the panel. Operations add up/down steppers for the previous and next record of the list beside it; a stepper is disabled at the list's end or when the record is not listed. Esc closes the panel. The open record's row is highlighted in the list.
 - **Operation:** from top to bottom:

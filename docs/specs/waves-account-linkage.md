@@ -123,4 +123,6 @@ For a confirmed provider-described currency sale missing its debit, inspect prio
 
 ## Diagram laws — WAV-11, 2026-09-25
 
+Retired 2026-11-28: the grouped-route list, its ×N folded-transfer list and list-row marks lived in `src/web/waves.js`, which no page loaded after the Хвилі card replaced the Waves page; the module and its tests were removed. The card renders through `wave-sankey.js` and `wave-banks.js`; the `/api/waves` contract below is unchanged.
+
 The requester adopted the BATS Catalog diagram-building laws for Waves. [Waves diagram laws](waves-diagram-laws.md) is the rulebook and acceptance for the diagram, the ×N folded-transfer list and the list-row account marks. Grouping, matching, cash, endpoints and every WAV-01–10 financial, privacy and navigation invariant above remain unchanged.

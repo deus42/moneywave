@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it,vi} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 const source=readFileSync('src/web/app.js','utf8');
 const switches=source.slice(source.indexOf('function showPanel('),source.indexOf('/** Records listed beside'));
@@ -9,7 +10,7 @@ function panelFixture(){
  const focus=vi.fn(),remember=vi.fn(),visit=vi.fn(),render=vi.fn(async()=>{}),fingerprint=vi.fn(()=>'saved');
  let pending:(()=>Promise<void>)|undefined;
  const context={activePanel:{type:'row',id:'synthetic-a'},recordPanels:new Set(['row','operationSplit','budget','categories']),
-  sidePanel:()=>true,formBaseline:'saved',formFingerprint:fingerprint,detailPage:{querySelector:()=>({focus})},
+  recordModal:()=>true,formBaseline:'saved',formFingerprint:fingerprint,detailPage:{querySelector:()=>({focus})},
   $:()=>({focus}),showActivePanel:render,markOpenRecord:vi.fn(),navigation:{remember,visit},
   captureNavigation:()=>({page:'transactions',period:'2090',category:'SYNTHETIC food',query:'SYNTHETIC search',scroll:360}),
   requestLeave:(resume:()=>Promise<void>)=>{pending=resume;},window:{scrollY:360}};
@@ -57,7 +58,7 @@ describe('record panel navigation',()=>{
 
 describe('category drill-down context',()=>{
  const contextRenderer=source.slice(source.indexOf('function transactionContext('),source.indexOf('let categoryInsightKey='));
- const declarations=['esc','euro'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name} =`))).join('\n');
+ const declarations=formatDeclarations('esc')+'\n'+['euro'].map(name=>source.split('\n').find(line=>line.startsWith(`const ${name} =`))).join('\n');
  const difference=source.slice(source.indexOf('function budgetDifference('),source.indexOf('function budgetSummary('));
  function render(category:string,categories:{category:string;actual:number;plan:number}[]){
   return runInNewContext(declarations+'\n'+difference+'\n'+contextRenderer+'\ntransactionContext()',{
@@ -77,4 +78,32 @@ describe('category drill-down context',()=>{
   const html=render('SYNTHETIC <food>',[]);expect(html).toContain('SYNTHETIC &lt;food&gt;');expect(html).not.toContain('Витрачено');
  });
  it('adds no category block to the ordinary Operations chapter',()=>{expect(render('',[])).toBe('');});
+});
+
+describe('record modal presentation (UIP-08, owner 2026-11-17)',()=>{
+ const style=readFileSync('src/web/style.css','utf8'),theme=readFileSync('src/web/theme.css','utf8'),insights=readFileSync('src/web/category-insights.css','utf8'),html=readFileSync('src/web/index.html','utf8');
+ const css=style+theme+insights;
+ it('opens records as a centered modal with a backdrop on every width',()=>{
+  expect(style).toContain('.has-record-modal #detail-page.record-modal{position:fixed;inset:16px;z-index:90;width:calc(100% - 32px);max-width:560px;height:fit-content;max-height:calc(100dvh - 32px);margin:auto;');
+  expect(style).toMatch(/\.has-record-modal #detail-page\.record-modal\{[^}]*border-radius:16px;[^}]*overflow-y:auto/u);
+  expect(style).toContain('.record-backdrop{position:fixed;inset:0;z-index:85;');
+  expect(html).toContain('<div id="record-backdrop" class="record-backdrop" hidden></div>');
+ });
+ it('keeps no side drawer, sheet handle or record-panel classes',()=>{
+  expect(css+source+html).not.toMatch(/record-panel|--panel-top|--record-panel-width|syncPanelTop|sidePanel/u);
+  expect(css).not.toMatch(/record-modal::before|border-radius:16px 16px 0 0|border-left:1px solid var\(--line\);background:#fff;z-index:60/u);
+ });
+ it('marks the page behind inert, labels the dialog and closes from the backdrop through the guarded close',()=>{
+  const sync=source.slice(source.indexOf('function syncModalInert('),source.indexOf('function goBack('));
+  expect(sync).toContain("[$('#market-ticker'),$('.app-header'),$('.masthead'),$('#screen'),$('#page-aside')])if(el)el.inert=modal");
+  expect(sync).toContain("detailPage.setAttribute('role','dialog');detailPage.setAttribute('aria-modal','true')");
+  expect(sync).toContain("$('#record-backdrop').addEventListener('click',()=>{if(recordModal()&&!detailPage.hidden)close();});");
+  expect(source).toContain("if(event.key==='Escape'&&recordModal()&&!detailPage.hidden)");
+  // Scrolling locks under the modal; only a page that had a scrollbar keeps its gutter, so nothing behind reflows.
+  expect(style).toContain('html:has(>body.has-record-modal){overflow:hidden}');
+  expect(source).toContain("function lockPageScroll(on){const root=document.documentElement;root.style.scrollbarGutter=on&&window.innerWidth>root.clientWidth?'stable':'';}");
+  expect(source).toContain(" lockPageScroll(side);detailPage.classList.toggle('record-modal',side);");
+  // close() goes through navigation, whose dirty check asks before leaving an edited form.
+  expect(source).toContain('dirty:()=>statementDraft()||!detailPage.hidden&&formBaseline!==formFingerprint(),confirm:requestLeave');
+ });
 });

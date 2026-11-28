@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {describe,expect,it} from 'vitest';
+import {formatDeclarations} from './support/web-script';
 
 const source=readFileSync('src/web/app.js','utf8');
 const declaration=(name:string)=>source.split('\n').find(line=>line.startsWith(`const ${name} =`)||line.startsWith(`const ${name}=`)||line.startsWith(`function ${name}(`))!;
@@ -11,7 +12,7 @@ function render(fx:number|null,income=100000,fxMissingMonths:string[]=[]){
  let html='';
  const context={view:{fx,fxMissingMonths,income,tax:5000,bank:1000,manualOnly:false,costRows:[]},
   open:(_title:string,value:string)=>{html=value;},titlePeriod:()=> 'SYNTHETIC period'};
- const overview=runInNewContext(['esc','euro','percent','line','stats','fullMonths','paymentDate'].map(declaration).join('\n')+'\n'+note+detail+'\nshowCosts(); costsNote();',context) as string;
+ const overview=runInNewContext(formatDeclarations('esc','fullMonths')+'\n'+['euro','percent','line','stats','paymentDate'].map(declaration).join('\n')+'\n'+note+detail+'\nshowCosts(); costsNote();',context) as string;
  return {html,overview};
 }
 
