@@ -13,6 +13,12 @@
  --mw-shadow-up:0 0 0 1px var(--mw-hair-2),0 16px 36px -20px rgba(17,26,24,.28);
  --mw-ease:cubic-bezier(.2,.7,.2,1);
  --mw-header-h:57px;
+ /* One spacing, control, type and focus scale for every chapter (UIP-10, MW-061). */
+ --mw-space-1:4px;--mw-space-2:8px;--mw-space-3:12px;--mw-space-4:16px;--mw-space-5:24px;--mw-space-6:32px;
+ --mw-ctl-h:36px;--mw-field-h:38px;--mw-r-modal:16px;
+ --mw-fs-label:12px;--mw-fs-meta:12.5px;--mw-fs-body:14px;--mw-fs-title:20px;
+ --mw-focus-halo:0 0 0 3px color-mix(in srgb,var(--mw-brand) 14%,transparent);
+ --mw-shadow-toast:0 10px 28px -14px rgba(17,26,24,.45);
  /* The legacy tokens follow the new palette, so older rules move with it. */
  --ink:var(--mw-ink);--muted:var(--mw-ink-2);--green:var(--mw-brand);--paper:var(--mw-bg);--soft:#eef3f1;--line:var(--mw-hair);--red:var(--mw-neg);
  --ov-card:#fff;--ov-card-line:var(--mw-hair);--ov-card-soft:var(--mw-surface-2);--ov-track:var(--mw-surface-3);
@@ -193,7 +199,7 @@ table.data.bg-table th{font-size:12px;font-weight:500;text-transform:none;letter
 table.data.bg-table .bg-name button{display:inline-flex;align-items:center;gap:10px;font-size:14px;font-weight:500}
 table.data.bg-table .bg-name button:hover span{color:var(--mw-brand)}
 table.data.bg-table tbody tr{transition:background .15s}
-table.data.bg-table tbody tr:hover{background:#f7f9f8}
+table.data.bg-table tbody tr:hover{background:var(--mw-surface-2)}
 /* UIP-08: the pencil stays faintly visible at rest so editing is discoverable; hover, focus and touch show it fully. */
 .bg-table .bg-edit-button{opacity:.42;transition:opacity .15s}
 .bg-table tr:hover .bg-edit-button,.bg-table tr:focus-within .bg-edit-button,.bg-table .bg-edit-button:focus-visible{opacity:1}
@@ -206,7 +212,7 @@ table.data.bg-table tbody tr:hover{background:#f7f9f8}
 .tx-list{margin-top:12px;padding:0 20px 8px;border-radius:var(--mw-r-card);background:#fff;box-shadow:var(--mw-shadow)}
 .tx-day+.tx-day{margin-top:0}
 .tx-day:first-child .tx-day-head{border-radius:var(--mw-r-card) var(--mw-r-card) 0 0}
-.tx-day-head{position:sticky;top:var(--mw-header-h);z-index:2;margin:0 -20px;padding:8px 20px;border-bottom:1px solid var(--mw-hair);background:#f7f9f8;font-size:12px;font-weight:500;color:var(--mw-ink-3)}
+.tx-day-head{position:sticky;top:var(--mw-header-h);z-index:2;margin:0 -20px;padding:8px 20px;border-bottom:1px solid var(--mw-hair);background:var(--mw-surface-2);font-size:12px;font-weight:500;color:var(--mw-ink-3)}
 .tx-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto 168px 150px;grid-template-areas:"tile main links cat amount";align-items:center;gap:0 12px;min-height:46px;margin:0 -10px;padding:0 10px;border:0;border-radius:0}
 .tx-list.no-cat .tx-row{grid-template-columns:20px minmax(0,1fr) auto 150px;grid-template-areas:"tile main links amount"}
 .tx-main{grid-area:main;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-width:0;min-height:0;align-self:stretch;padding:0;text-align:left}
@@ -222,7 +228,7 @@ button.mw-tag:hover{text-decoration:underline}
 .op-bank-text{margin:-6px 0 12px;font-size:12px;color:var(--mw-ink-3);overflow-wrap:anywhere}
 .op-bank-text span{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mw-ink-2)}
 .tx-row+.tx-row{box-shadow:inset 0 1px 0 var(--mw-hair)}
-.tx-row:hover{background:#f7f9f8}
+.tx-row:hover{background:var(--mw-surface-2)}
 .tx-tile{grid-area:tile}
 .tx-name{display:block;flex:0 1 auto;min-width:0;overflow:hidden;font-size:14px;font-weight:500;color:var(--mw-ink);white-space:nowrap;text-overflow:ellipsis}
 /* QA, 2026-10-07: the name keeps its line. A note tag beside it (a trip, «частина переказу») shortens first, down to a few
@@ -293,7 +299,7 @@ button.mw-tag:hover{text-decoration:underline}
 #detail-page:not(.record-modal) .detail-heading h1{font-size:20px;font-weight:600;letter-spacing:-.015em}
 #detail-page:not(.record-modal) table.data th{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--mw-ink-3)}
 #detail-page:not(.record-modal) table.data td{font-size:14px}
-#detail-page:not(.record-modal) table.data tbody tr:hover{background:#f7f9f8}
+#detail-page:not(.record-modal) table.data tbody tr:hover{background:var(--mw-surface-2)}
 #detail-page:not(.record-modal) .account-detail{border-radius:var(--mw-r-block)}
 
 /* Forms (UIN-07): the trip and purchase form in two cards, fields left and payments right. */
@@ -332,7 +338,7 @@ button.mw-tag:hover{text-decoration:underline}
  .app-header .period-trigger{width:100%;height:36px;min-width:0}
  .app-header .period-trigger-text{min-width:0}
  .app-header .period-trigger small{display:none}
- .app-header .period-trigger strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .app-header .period-trigger strong{white-space:normal;text-align:left}
  .header-tools :is(.history-button,.privacy-button){width:34px;height:34px}
  .header-tools .account-page-link{width:34px;padding:0;justify-content:center}
  .header-tools .account-page-link span{display:none}
@@ -470,3 +476,150 @@ button.mw-tag:hover{text-decoration:underline}
 .col-switch-counts button.is-review{color:var(--mw-warn)}
 .cash-category>label{font-weight:550}
 .cash-category>input{margin-top:8px}
+@media print{
+ .app{min-height:0}
+ .tx-bulk-bar,.tx-select,.cp-dialog,.cp-backdrop,.ic-pop,.mw-tip-pop{display:none!important}
+ .monthly-chart{break-inside:avoid}
+}
+
+/* Craft pass (UIP-10, MW-061): the shared details of modals, forms, tables, rows, switches and the toast, on the tokens above.
+   Same surfaces and words as before: no new blocks, prose, gradients or glass; the citizenship matrix keeps its own geometry. */
+.has-record-modal #detail-page.record-modal{--mw-modal-pad:var(--mw-space-5);padding:var(--mw-modal-pad);border-radius:var(--mw-r-modal);animation:mw-modal-in .18s var(--mw-ease)}
+.record-backdrop:not([hidden]){animation:mw-fade-in .18s var(--mw-ease)}
+@keyframes mw-modal-in{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes mw-fade-in{from{opacity:0}to{opacity:1}}
+.record-modal .detail-heading,.record-modal:has(#row-form) .detail-heading{margin:0 calc(-1 * var(--mw-modal-pad)) var(--mw-space-4);padding:0 var(--mw-modal-pad) var(--mw-space-4);border-bottom:1px solid var(--mw-hair)}
+.record-modal .panel-bar{margin-bottom:var(--mw-space-3)}
+.record-modal .detail-heading h1,.record-modal:has(#row-form) .detail-heading h1{font-size:var(--mw-fs-title);letter-spacing:-.015em}
+.record-modal .panel-button{width:var(--mw-ctl-h);height:var(--mw-ctl-h);border:0;color:var(--mw-ink-2);transition:background .15s,color .15s}
+.record-modal .op-actions{bottom:calc(-1 * var(--mw-modal-pad))}
+:is(#detail-page,#screen) .field{gap:6px}
+:is(#detail-page,#screen) .field>span{font-size:var(--mw-fs-label);font-weight:500;color:var(--mw-ink-2)}
+:is(#detail-page,#screen) .field>:is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select){min-height:var(--mw-field-h);padding:8px 12px;border-radius:var(--mw-r-ctl)}
+:is(.search,.select,.field>input:not([type=checkbox]):not([type=radio]),.field>select,.field>textarea){transition:border-color .15s,box-shadow .15s}
+:is(.search,.select,.field>input:not([type=checkbox]):not([type=radio]),.field>select,.field>textarea):focus-visible{outline:none;border-color:var(--mw-brand);box-shadow:var(--mw-focus-halo)}
+:is(.form-actions,.op-actions){gap:var(--mw-space-2) var(--mw-space-3)}
+table.data thead th{font-size:var(--mw-fs-label);font-weight:500;text-transform:none;letter-spacing:0;color:var(--mw-ink-3)}
+table.data :is(td,th){border-bottom-color:var(--mw-hair)}
+table.data tbody tr{transition:background .15s}
+table.data tbody tr:hover{background:var(--mw-surface-2)}
+.trip-card{transition:box-shadow .15s,border-color .15s}
+.category-item,.cash-recent-row,.cash-regular-row,.buy-row{transition:background .15s,color .15s,border-color .15s}
+.category-item:hover{background:var(--mw-surface-2)}
+:is(.capital-modes,.col-switch,.cash-switch) button,.mw-seg button{transition:background .15s,color .15s,box-shadow .15s}
+:is(.capital-modes,.col-switch,.cash-switch) button:focus-visible,.mw-seg button:focus-visible{outline-offset:0}
+.toast{padding:10px 18px;border-radius:22px;font-size:13px;line-height:1.4;box-shadow:var(--mw-shadow-toast)}
+.toast-undo{margin-left:var(--mw-space-3);color:color-mix(in srgb,var(--mw-brand) 35%,#fff);text-decoration:none}
+.toast-undo:hover,.toast-undo:focus-visible{text-decoration:underline}
+@media(max-width:700px){
+ .has-record-modal #detail-page.record-modal{--mw-modal-pad:var(--mw-space-4);padding-bottom:calc(var(--mw-modal-pad) + env(safe-area-inset-bottom))}
+ .record-modal .panel-button{width:40px;height:40px}
+ .record-modal .op-actions{bottom:calc(-1 * var(--mw-modal-pad) - env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){.has-record-modal #detail-page.record-modal,.record-backdrop:not([hidden]){animation:none}}
+
+/* UIP-11 (MW-062): power tools. Quick search (⌘K), the inline category list and bulk edit on Операції. At rest nothing new
+   shows: a row's checkbox lies over its icon until the row is hovered or focused, or something is chosen (on touch screens a
+   tap on the icon chooses the row); the bulk bar exists only while operations are chosen. */
+.header-tools .command-button{width:34px;height:34px;border-radius:var(--mw-r-ctl);color:var(--mw-ink-2)}
+.header-tools .command-button:hover{background:var(--mw-surface-3);color:var(--mw-ink)}
+/* Five header icons on phones: slimmer icon buttons side by side and a tighter period trigger keep the period words from 360 px. */
+@media(max-width:700px){
+ .app-header .header-inner{column-gap:6px}
+ .header-tools{gap:0}
+ .header-tools :is(.history-button,.privacy-button,.command-button),.header-tools .account-page-link{width:30px}
+ .app-header .period-trigger{gap:4px;padding:0 8px}
+}
+@media(max-width:380px){
+ .header-tools :is(.history-button,.privacy-button,.command-button),.header-tools .account-page-link{width:28px}
+ .app-header .period-trigger{padding:0 6px}
+}
+.ic-pop{position:fixed;z-index:110;display:flex;flex-direction:column;width:min(280px,calc(100vw - 16px));max-height:min(360px,calc(100dvh - 16px));padding:6px;border-radius:var(--mw-r-block);background:var(--mw-surface);box-shadow:0 0 0 1px var(--mw-hair),0 16px 40px -18px rgba(17,26,24,.45)}
+.ic-search{flex:none;height:34px;margin:0 0 6px;padding:0 10px;border:1px solid var(--mw-hair-2);border-radius:var(--mw-r-ctl);background:#fff;color:var(--mw-ink);font-size:14px}
+.ic-search:focus-visible{outline:none;border-color:var(--mw-brand);box-shadow:var(--mw-focus-halo)}
+.ic-list{flex:1;min-height:0;margin:0;padding:0;list-style:none;overflow-y:auto;overscroll-behavior:contain}
+.ic-option{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;border-radius:6px;color:var(--mw-ink);font-size:13.5px;cursor:pointer}
+.ic-option i,.cp-dot{flex:none;width:8px;height:8px;border-radius:99px;background:var(--c,#8f9d9e)}
+.ic-option span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ic-option svg{flex:none;width:16px;height:16px;fill:none;stroke:var(--mw-brand);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ic-option[aria-selected=true],.cp-option[aria-selected=true]{background:var(--mw-surface-3)}
+.ic-option.is-current{font-weight:600}
+.ic-empty,.cp-empty{margin:0;padding:10px 8px;color:var(--mw-ink-3);font-size:13px}
+.tx-select{grid-area:tile;z-index:1;justify-self:center;align-self:center;width:18px;height:18px;margin:0;accent-color:var(--mw-brand);cursor:pointer;opacity:0;transition:opacity .12s}
+.tx-select:is(:checked,:focus-visible),.has-tx-selection .tx-select{opacity:1}
+.tx-select:is(:checked,:focus-visible)+.tx-tile,.has-tx-selection .tx-select+.tx-tile{opacity:0}
+@media(hover:hover){.tx-row:hover .tx-select{opacity:1}.tx-row:hover .tx-select+.tx-tile{opacity:0}}
+.tx-row.is-selected,.tx-row.is-selected:hover{background:var(--mw-brand-soft)}
+.tx-bulk-bar{position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));z-index:45;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);margin:0 auto;padding:8px 8px 8px 16px;border-radius:var(--mw-r-block);background:var(--mw-surface);box-shadow:0 0 0 1px var(--mw-hair),0 16px 40px -18px rgba(17,26,24,.45);animation:mw-modal-in .16s var(--mw-ease)}
+.tx-bulk-count{flex:none;color:var(--mw-ink);font-size:13.5px;font-weight:600;white-space:nowrap}
+.tx-bulk-bar .select{width:180px;min-width:0;height:34px;padding-block:0;font-size:13.5px}
+.tx-bulk-clear{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:var(--mw-r-ctl);color:var(--mw-ink-2);font-size:20px;line-height:1}
+.tx-bulk-clear:hover{background:var(--mw-surface-3);color:var(--mw-ink)}
+.has-tx-selection .workspace{padding-bottom:96px}
+.has-tx-selection .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
+.cp-backdrop{position:fixed;inset:0;z-index:100;background:rgba(17,26,24,.32)}
+.cp-dialog{position:fixed;left:0;right:0;top:min(14vh,120px);z-index:101;display:flex;flex-direction:column;width:min(600px,calc(100vw - 32px));max-height:min(520px,calc(100dvh - 2 * min(14vh,120px)));margin:0 auto;overflow:hidden;border-radius:var(--mw-r-modal);background:var(--mw-surface);box-shadow:0 24px 64px -24px rgba(17,26,24,.45);animation:mw-modal-in .18s var(--mw-ease)}
+.cp-search{display:flex;flex:none;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--mw-hair)}
+.cp-search svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--mw-ink-3);stroke-width:1.8;stroke-linecap:round}
+.cp-search input{flex:1;min-width:0;height:52px;padding:0;border:0;background:none;color:var(--mw-ink);font-size:16px;outline:none}
+.cp-list{flex:1;min-height:0;padding:6px;overflow-y:auto;overscroll-behavior:contain}
+.cp-group+.cp-group{margin-top:4px}
+.cp-group-title{padding:8px 10px 4px;color:var(--mw-ink-3);font-size:var(--mw-fs-label);font-weight:500}
+.cp-option{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 10px;border-radius:var(--mw-r-ctl);color:var(--mw-ink);font-size:14px;cursor:pointer}
+.cp-label{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cp-meta{flex:0 1 auto;max-width:45%;min-width:0;overflow:hidden;color:var(--mw-ink-3);font-size:12.5px;white-space:nowrap;text-overflow:ellipsis}
+.cp-amount{flex:none;font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums}
+@media(hover:none){.ic-search{font-size:16px}}
+@media(max-width:700px){
+ .tx-bulk-bar{left:12px;right:12px;bottom:calc(66px + env(safe-area-inset-bottom));width:auto;max-width:none;padding:6px 6px 6px 12px;gap:6px}
+ .tx-bulk-bar .select{flex:1 1 0;width:auto}
+ .has-tx-selection .workspace{padding-bottom:calc(140px + env(safe-area-inset-bottom))}
+ .has-tx-selection .toast{bottom:calc(132px + env(safe-area-inset-bottom))}
+ .cp-dialog{top:12px;max-height:calc(100dvh - 24px)}
+}
+@media(prefers-reduced-motion:reduce){.cp-dialog,.tx-bulk-bar{animation:none}.tx-select{transition:none}}
+
+/* UIP-12 (MW-063): financial clarity without clutter. The action inbox icon exists only while something needs attention
+   (a quiet amber count, nothing at zero); its list opens in the centered modal. The Капітал period change, the monthly cash
+   run-rate, the «За місяцями» chart and the Waves jump to Операції each add one quiet element where the figure belongs. */
+.header-tools .inbox-button{position:relative;width:34px;height:34px;border-radius:var(--mw-r-ctl);color:var(--mw-ink-2)}
+.header-tools .inbox-button[hidden]{display:none}
+.header-tools .inbox-button:hover{background:var(--mw-surface-3);color:var(--mw-ink)}
+.inbox-badge{position:absolute;top:2px;right:1px;min-width:15px;height:15px;padding:0 4px;border-radius:8px;background:var(--mw-warn-soft);box-shadow:0 0 0 1.5px var(--mw-surface);color:var(--mw-warn);font-size:10px;font-weight:650;line-height:15px;text-align:center;font-variant-numeric:tabular-nums}
+body[data-page=citizenship] #action-inbox{display:none!important}
+.inbox-list{margin:0;padding:0;list-style:none}
+.inbox-list li+li{border-top:1px solid var(--mw-hair)}
+.inbox-item{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 4px;text-align:left;color:var(--mw-ink);font-size:var(--mw-fs-body)}
+.inbox-item:hover .inbox-title,.inbox-item:focus-visible .inbox-title{color:var(--mw-brand)}
+.inbox-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--mw-warn)}
+.inbox-dot.is-report{background:var(--mw-brand)}
+.inbox-title{flex:1 1 auto;min-width:0;font-weight:500}
+.inbox-title small{display:block;margin-top:2px;color:var(--mw-ink-3);font-size:var(--mw-fs-meta);font-weight:400}
+.inbox-count{flex:none;min-width:24px;padding:2px 8px;border-radius:10px;background:var(--mw-warn-soft);color:var(--mw-warn);font-size:12px;font-weight:650;text-align:center;font-variant-numeric:tabular-nums}
+.inbox-go{flex:none;color:var(--mw-ink-3)}
+@media(max-width:700px){.header-tools .inbox-button{width:30px}}
+@media(max-width:380px){
+ .header-tools .inbox-button{width:28px}
+ /* Six icons at the narrowest phones: each gives two pixels so the period words keep their room. */
+ .header-tools:has(.inbox-button:not([hidden])) :is(.inbox-button,.history-button,.privacy-button,.command-button),.header-tools:has(.inbox-button:not([hidden])) .account-page-link{width:26px}
+}
+.ov-capital-hero{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;min-width:0}
+.ov-capital-change{display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--mw-ink-3);font-size:13.5px;min-width:0;flex-wrap:wrap}
+.ov-capital-change>span:first-child{font-weight:600;font-variant-numeric:tabular-nums}
+.ov-capital-change .is-up{color:var(--mw-brand)}
+.ov-capital-change .is-down{color:var(--mw-neg)}
+.ov-capital-change .is-flat{color:var(--mw-ink-3)}
+.cash-regular-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 2px}
+.cash-regular-head h3{margin:0}
+.cash-regular-head strong{color:var(--mw-ink-2);font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.cash-regular-head+.cash-regular-row{border-top:0}
+.monthly-chart{margin:0 0 20px}
+.monthly-chart[hidden]{display:none}
+.monthly-chart-canvas{height:260px;border-radius:var(--mw-r-block)}
+.monthly-chart-canvas:focus-visible{outline:none;box-shadow:var(--mw-focus-halo)}
+.monthly-tip-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:2px;vertical-align:baseline}
+.monthly-tip-dot.is-income{background:#10b981}
+.monthly-tip-dot.is-outflow{background:#d9694c}
+.monthly-tip-dot.is-rate{background:#3f5a67;border-radius:50%}
+@media(max-width:700px){.monthly-chart-canvas{height:220px}}
+.wv-detail-head .wv-spend-open{flex:none;margin-left:auto;font-size:13px;white-space:nowrap}
