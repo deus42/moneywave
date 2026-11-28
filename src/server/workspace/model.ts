@@ -14,6 +14,7 @@ const day = z.iso.date();
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/u);
 const text = z.string().trim().min(1).max(240);
 const id = z.string().min(1).max(180);
+const reservedRowId=(value:string)=>['__proto__','constructor','prototype'].includes(value);
 const spendingType = z.enum(['transport','lodging','food','shopping','activities','settlement','other']);
 const paymentScope = z.enum(['cashflow','trip_only','purchase_only']);
 // `cash_only`: legacy scope of recorded cash outside the budget (CSH-01); since CSH-07 nothing creates it and a stored row with it stays outside.
@@ -125,6 +126,11 @@ export const mutationSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('cashBalance'), revision: z.number().int().nonnegative(), mode:z.enum(['create','update']), balance:cashBalanceInputSchema }),
   z.object({ action: z.literal('deleteCashBalance'), revision: z.number().int().nonnegative(), id }),
   z.object({ action: z.literal('undo'), revision: z.number().int().positive() }),
+  // UIP-11 (MW-062): one atomic edit of up to 200 operations; every other stored field of each row stays as it is.
+  z.object({ action: z.literal('bulkRow'), revision: z.number().int().nonnegative(), ids: z.array(id).min(1).max(200), category: text.optional(), tripId: id.nullable().optional(), excluded: z.boolean().optional() })
+    .refine(v=>v.category!==undefined||v.tripId!==undefined||v.excluded!==undefined,'BULK_EMPTY')
+    .refine(v=>new Set(v.ids).size===v.ids.length,'BULK_DUPLICATE')
+    .refine(v=>!v.ids.some(reservedRowId),'ID_INVALID'),
 ]);
 export type Mutation = z.infer<typeof mutationSchema>;
 
@@ -376,6 +382,38 @@ export function annualComparison(report: WorkspaceReport, state: WorkspaceState,
   }).sort((a,b)=>(b.current??-Infinity)-(a.current??-Infinity)||a.category.localeCompare(b.category,'uk'));
   return { mode:request.mode,current,previous,delta,percent:delta!==null&&previous.net!>0 ? delta/previous.net!*100 : null,categories };
 }
+type RowMutation = Extract<Mutation,{action:'row'}>;
+/** Applies one operation correction to `next` in place (the `row` rules, shared by `bulkRow`). */
+function applyRow(report: WorkspaceReport, next: WorkspaceState, mutation: RowMutation,writeCorrection=true) {
+  const row = report.rows.find(r => r.id === mutation.id);
+  if (!row) throw new Error('ROW_NOT_FOUND');
+  if (reservedRowId(mutation.id)) throw new Error('ID_INVALID');
+  const previous = Object.hasOwn(next.overrides,mutation.id)?next.overrides[mutation.id]:undefined;
+  const type = mutation.operationType ?? (previous?.excluded===mutation.excluded ? previous?.operationType : undefined);
+  if (type==='cash_fx' && (row.eur<=0 || row.purchaseId)) throw new Error('CASH_FX_REQUIRES_DEBIT');
+  if(writeCorrection)next.overrides[mutation.id] = { category: mutation.category, ...(mutation.name===undefined?{}:{name:mutation.name}), note: mutation.note, excluded: mutation.excluded, ...(type?{operationType:type}:{}) };
+  if (mutation.tripId !== undefined) {
+    const owner = next.collections.find(c=>c.kind!=='purchase'&&c.rowIds.includes(row.id));
+    const target = mutation.tripId===null ? undefined : next.collections.find(c=>c.id===mutation.tripId&&c.kind!=='purchase');
+    if (mutation.tripId!==null&&!target) throw new Error('COLLECTION_NOT_FOUND');
+    if (owner?.id!==target?.id) {
+      if (owner?.payments?.some(p=>p.linkedRowId===row.id)) throw new Error('PAYMENT_LINK_LOCKED');
+      if (target && (mutation.excluded||row.unresolved||row.eur===0||next.operationSplits?.[row.id]||effectiveRows(report,next).find(r=>r.id===row.id)?.excluded)) throw new Error('LINK_INELIGIBLE');
+      next.collections=next.collections.map(c=>c.kind!=='purchase'?{...c,rowIds:c.rowIds.filter(id=>id!==row.id)}:c);
+      if (target) {
+        const current=next.collections.find(c=>c.id===target.id)!;
+        next.collections=changeState(report,next,{action:'collection',revision:mutation.revision,collection:{...current,rowIds:[...current.rowIds,row.id]}}).collections;
+      }
+    }
+  }
+  if(!writeCorrection)return;
+  // Linked reimbursements follow the purchase category, even when received in a later month.
+  for (const r of report.rows.filter(r => r.purchaseId === mutation.id)) {
+    if(reservedRowId(r.id))throw new Error('ID_INVALID');
+    const edit=Object.hasOwn(next.overrides,r.id)?next.overrides[r.id]:undefined;
+    next.overrides[r.id] = { ...edit, category: mutation.category, note: edit?.note ?? '', excluded: mutation.excluded, operationType:mutation.excluded?'excluded':'expense' };
+  }
+}
 export function changeState(report: WorkspaceReport, state: WorkspaceState, mutation: Exclude<Mutation, {action:'undo'|'cashExpense'|'cashRecurring'|'cashBalance'}>): WorkspaceState {
   const next = structuredClone(state);
   if (mutation.action === 'categoryName') {
@@ -394,30 +432,20 @@ export function changeState(report: WorkspaceReport, state: WorkspaceState, muta
     next.budgets = next.budgets.filter(b => b.category !== mutation.category || b.from !== mutation.from);
     next.budgets.push(budgetSchema.parse(mutation));
   } else if (mutation.action === 'row') {
-    const row = report.rows.find(r => r.id === mutation.id);
-    if (!row) throw new Error('ROW_NOT_FOUND');
-    if (['__proto__', 'constructor', 'prototype'].includes(mutation.id)) throw new Error('ID_INVALID');
-    const previous = next.overrides[mutation.id];
-    const type = mutation.operationType ?? (previous?.excluded===mutation.excluded ? previous.operationType : undefined);
-    if (type==='cash_fx' && (row.eur<=0 || row.purchaseId)) throw new Error('CASH_FX_REQUIRES_DEBIT');
-    next.overrides[mutation.id] = { category: mutation.category, ...(mutation.name===undefined?{}:{name:mutation.name}), note: mutation.note, excluded: mutation.excluded, ...(type?{operationType:type}:{}) };
-    if (mutation.tripId !== undefined) {
-      const owner = next.collections.find(c=>c.kind!=='purchase'&&c.rowIds.includes(row.id));
-      const target = mutation.tripId===null ? undefined : next.collections.find(c=>c.id===mutation.tripId&&c.kind!=='purchase');
-      if (mutation.tripId!==null&&!target) throw new Error('COLLECTION_NOT_FOUND');
-      if (owner?.id!==target?.id) {
-        if (owner?.payments?.some(p=>p.linkedRowId===row.id)) throw new Error('PAYMENT_LINK_LOCKED');
-        if (target && (mutation.excluded||row.unresolved||row.eur===0||next.operationSplits?.[row.id]||effectiveRows(report,next).find(r=>r.id===row.id)?.excluded)) throw new Error('LINK_INELIGIBLE');
-        next.collections=next.collections.map(c=>c.kind!=='purchase'?{...c,rowIds:c.rowIds.filter(id=>id!==row.id)}:c);
-        if (target) {
-          const current=next.collections.find(c=>c.id===target.id)!;
-          next.collections=changeState(report,next,{action:'collection',revision:mutation.revision,collection:{...current,rowIds:[...current.rowIds,row.id]}}).collections;
-        }
-      }
-    }
-    // Linked reimbursements follow the purchase category, even when received in a later month.
-    for (const r of report.rows.filter(r => r.purchaseId === mutation.id)) {
-      next.overrides[r.id] = { ...next.overrides[r.id], category: mutation.category, note: next.overrides[r.id]?.note ?? '', excluded: mutation.excluded, operationType:mutation.excluded?'excluded':'expense' };
+    applyRow(report,next,mutation);
+  } else if (mutation.action === 'bulkRow') {
+    // Every row passes the single-row rules on one working copy; the first failure throws before anything is stored.
+    const writeCorrection=mutation.category!==undefined||mutation.excluded!==undefined;
+    for (const rowId of mutation.ids) {
+      const row = report.rows.find(r => r.id === rowId);
+      if (!row) throw new Error('ROW_NOT_FOUND');
+      const previous = Object.hasOwn(next.overrides,rowId) ? next.overrides[rowId] : undefined;
+      const excluded = mutation.excluded ?? previous?.excluded ?? row.excluded;
+      const existingType=previous?.operationType??(previous?.excluded&&previous.category==='Купівля валюти'?'fx':undefined);
+      const type=mutation.excluded===undefined?existingType:mutation.excluded?(existingType==='cash_fx'||existingType==='fx'?existingType:'excluded'):'expense';
+      applyRow(report,next,{action:'row',revision:mutation.revision,id:rowId,category:mutation.category ?? previous?.category ?? row.homeGroup ?? row.group,
+        ...(previous?.name===undefined?{}:{name:previous.name}),note:previous?.note ?? '',excluded,...(type?{operationType:type}:{}),
+        ...(mutation.tripId===undefined?{}:{tripId:mutation.tripId})},writeCorrection);
     }
   } else if(mutation.action==='operationSplit'){
     if(['__proto__','constructor','prototype'].includes(mutation.id))throw new Error('ID_INVALID');
